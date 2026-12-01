@@ -304,6 +304,73 @@ input:disabled { opacity: .6; }
 .week-chip.on small { color: rgb(255 255 255 / .85); }
 .week-chip.free:not(.on) { opacity: .5; }
 
+/* Kleine Kennzeichen (Vertretung, Diese Woche, bezahlt …) */
+.pill { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.45; white-space: nowrap; letter-spacing: 0; }
+.pill.info { background: var(--accent-soft); color: var(--accent); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.gray { background: var(--fill); color: var(--text-2); }
+
+/* Strecke als Zeile (Karte „Heute“) */
+.route-row { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 8px; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--fill); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.route-row:active { opacity: .8; }
+.route-row-ic { width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+.route-row-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Wochen */
+.week-top { position: relative; }
+.week-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px 12px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.list.week:not(.ind) .week-head { padding-bottom: 14px; }
+.week-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.week-title strong { font-size: 20px; font-weight: 700; letter-spacing: -.015em; font-family: var(--font-d); }
+.week-sum { display: flex; flex-direction: column; align-items: flex-end; text-align: right; flex: none; }
+.week-sum strong { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.week-sum small { font-size: 12px; color: var(--text-2); }
+.week-drivers { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 0 16px 12px; font-size: 13px; color: var(--text-2); }
+.week-drivers .av { width: 22px; height: 22px; font-size: 10px; }
+.day-amount { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.day-row.is-today { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.day-row .row-inline .pill { vertical-align: 1px; }
+
+/* Tag: Karte, abgerechnete Strecke, Kosten */
+.day-map-card { padding: 0; overflow: hidden; position: relative; gap: 0; }
+.day-map { height: 210px; width: 100%; background: var(--fill); z-index: 0; }
+.day-map.is-empty { display: grid; place-items: center; color: var(--text-2); font-size: 14px; }
+.map-legend { position: absolute; top: 10px; right: 10px; z-index: 500; display: flex; gap: 10px; align-items: center; background: rgb(255 255 255 / .92); color: #3a3a3f; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 600; pointer-events: none; }
+.map-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.map-legend i { display: inline-block; width: 14px; }
+.lg-now { height: 4px; border-radius: 2px; background: #0a7cff; }
+.lg-usual { border-top: 2.5px dashed #c75b00; }
+.dm-pin { width: 26px; height: 26px; border-radius: 50%; background: var(--pc); color: #fff; font: 700 11px var(--font); display: grid; place-items: center; border: 2.5px solid #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .3); box-sizing: border-box; }
+.dm-pin.dest { background: #111114; }
+.dm-pin.dest::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.dm-pin.via { background: #5856d6; border-radius: 8px; }
+.route-card { gap: 6px; }
+.route-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.route-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.timeline { display: flex; flex-direction: column; margin-top: 4px; }
+.tl-stop { display: grid; grid-template-columns: 44px 28px 1fr; column-gap: 10px; align-items: center; min-height: 42px; }
+.tl-stop .av { width: 28px; height: 28px; font-size: 11px; }
+.tl-time { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+.tl-place { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.tl-pin { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #111114; }
+@media (prefers-color-scheme: dark) { .tl-pin { background: #f5f5f7; color: #000; } }
+.tl-pin.via { background: #5856d6; color: #fff; border-radius: 9px; }
+.tl-leg { display: grid; grid-template-columns: 44px 28px 1fr; column-gap: 10px; min-height: 26px; }
+.tl-bar { width: 3px; justify-self: center; border-radius: 2px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.tl-leg .row-sub { align-self: center; }
+.route-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; padding-top: 10px; border-top: .5px solid var(--line); }
+.car-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--pc, var(--text-2)); background: color-mix(in srgb, var(--pc, #8e8e93) 14%, transparent); }
+.car-ic.none { --pc: #8e8e93; }
+
+/* Mein Auto: So wird gerechnet */
+.calc-box { background: var(--accent-soft); border-radius: var(--r-s); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.calc-title { font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .03em; }
+.calc-grid { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; row-gap: 4px; }
+.calc-grid strong { text-align: right; font-variant-numeric: tabular-nums; }
+.calc-grid .calc-sum { padding-top: 6px; border-top: .5px solid color-mix(in srgb, var(--accent) 35%, transparent); font-weight: 700; }
+.calc-box p { color: var(--text-2); }
+
 /* Hinweise */
 .banner {
   display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 14px 16px; border-radius: var(--r); border: 0; text-align: left; font: inherit; color: var(--text);

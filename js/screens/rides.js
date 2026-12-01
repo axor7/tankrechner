@@ -1,18 +1,21 @@
 // Bildschirm „Fahrten“: Wann fahre ich, wer holt mich ab, bin ich dabei?
 // Oben die nächste Fahrt, darunter die nächsten Tage – jeder Tag mit einem Tipp an- oder abzusagen.
 import { state, update, model, personById, activePersons, todayIso } from '../state.js';
+import { FUELS } from '../calc.js';
+import { dayTrip, usualTrip, weekSummary, weekMondays, placeName } from '../dayroute.js';
+import { miniMap } from '../minimap.js';
 import { addDays, mondayOf, weekDates, isoWeek, fmtTime, weekdayIndex } from '../calc.js';
 import { planOn, absenceOn, activeDetours, isActive } from '../model.js';
 import { isAdmin, inGroup } from '../account.js';
 import { me, setDay, setDriver, setDayOff, volunteerDrive, setPlan, addAbsence, removeAbsence } from '../actions.js';
-import { dirsNow, tripResult } from '../derived.js';
+import { dirsNow, tripResult, debtItems } from '../derived.js';
 import { relevantClosures, getTraffic, refreshTraffic } from '../engine.js';
 import { openTripCalc } from './tripcalc.js';
 import { cleanTitle, trafficStamp } from '../traffic.js';
 import { planFor } from '../model.js';
 import { h, icon, header, section, list, card, row, switchRow, seg, btn, note, banner, field, avatar, noApp, registerSheet, openSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
 import { relDay, longDay, span, weekdayShort, nameOf, shortLabel, rhythmText, absenceText, absencesOf, REASONS, nextRideDate, timedStops, personTime, driverGaps, datesText } from '../plan.js';
-import { fmtDate, fmtEuro } from '../ui.js';
+import { fmtDate, fmtEuro, fmtPrice } from '../ui.js';
 
 const DIR = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
 
@@ -51,7 +54,7 @@ function nextRide(mine) {
       atMine.length ? h('div', { class: 'hero-note' }, `${atMine.map(nameOf).join(', ')} ${atMine.length > 1 ? 'steigen' : 'steigt'} bei dir zu`) : null,
       missing.length ? h('div', { class: 'hero-note' }, `${missing.map((p) => p.name).join(', ')} ${missing.length > 1 ? 'fahren' : 'fährt'} nicht mit`) : null,
       backTime != null ? h('div', { class: 'hero-sub' }, `Zurück ab ${fmtTime(backTime)}`) : null,
-      btn('Tag ansehen', { kind: 'plain', small: true, onClick: open }));
+      routeRow(date, mine) || btn('Tag ansehen', { kind: 'plain', small: true, onClick: open }));
   }
 
   const inNow = myDirs.length > 0;
@@ -74,12 +77,37 @@ function nextRide(mine) {
     ].filter(Boolean).join(' · ');
   }
   const set = (v) => attempt(() => setDay(mine, date, Object.fromEntries(dirs.map((dir) => [dir, v]))));
+  const rr = inNow && !noDriver ? routeRow(date, mine) : null;
   return h('div', { class: `card hero ${!inNow ? 'is-out' : noDriver ? 'is-warn' : ''}` },
     h('div', { class: 'hero-label' }, relDay(date)),
     h('div', { class: 'hero-big' }, big),
     h('div', { class: 'hero-sub' }, sub),
+    rr,
     mine ? seg([['in', 'Dabei'], ['out', 'Nicht dabei']], inNow ? 'in' : 'out', (v) => set(v === 'in')) : null,
-    btn('Tag ansehen', { kind: 'plain', small: true, onClick: open }));
+    rr ? null : btn('Tag ansehen', { kind: 'plain', small: true, onClick: open }));
+}
+
+const km = (v) => `${Math.round(v || 0).toLocaleString('de-DE')}\u00a0km`;
+const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+/** „Skoda Octavia von Benni“, „dein Opel Corsa“, „Auto der Gruppe“ */
+function carLabel(car, driver, mine) {
+  if (!car.own) return driver === mine ? 'Auto der Gruppe' : `Auto der Gruppe (${nameOf(driver)})`;
+  if (!car.name) return driver === mine ? 'dein Auto' : `Auto von ${nameOf(driver)}`;
+  return driver === mine ? `dein ${car.name}` : `${car.name} von ${nameOf(driver)}`;
+}
+
+/** Strecke eines Tages als antippbare Zeile: „Bretten → Weingarten → Karlsruhe“ · km · Auto · dein Anteil. */
+function routeRow(date, mine) {
+  const dir = dirsNow().find((d) => tripResult(date, d));
+  const dt = dir ? dayTrip(date, dir) : null;
+  if (!dt || dt.places.length < 2) return null;
+  const share = dirsNow().reduce((a, d) => a + (tripResult(date, d)?.result.shares[mine] || 0), 0);
+  return h('button', { type: 'button', class: 'route-row', onclick: () => openSheet('day', { date }) },
+    h('span', { class: 'route-row-ic' }, icon('route', { size: 18 })),
+    h('span', { class: 'row-main' },
+      h('span', { class: 'route-row-title' }, dt.places.join(' → ')),
+      h('span', { class: 'row-sub' }, [km(dt.km), carLabel(dt.car, dt.driver, mine), share > 0.004 ? `dein Anteil ${fmtEuro(share)}` : null].filter(Boolean).join(' · '))),
+    h('span', { class: 'row-chev' }, icon('chevron-right', { size: 17 })));
 }
 
 // ---------- Hinweise (nur wenn man etwas tun kann oder es die nächsten Fahrten betrifft) ----------
@@ -148,23 +176,21 @@ function myStatus(date, info, mine) {
   }, on ? icon('check', { size: 16 }) : null);
 }
 
-function dayItems(from, count) {
-  const m = model();
+/** Tage einer Woche als Zeilen: Wochenende ohne Fahrt fehlt, fahrfreie Tage am Stück werden eine Zeile. */
+function weekItems(w) {
   const out = [];
-  for (let k = 0; k < count; k++) {
-    const date = addDays(from, k);
-    const info = m.dayInfo(date);
+  for (const d of w.days) {
+    const { date, info } = d;
     const any = dirsNow().some((dir) => info.riders[dir]?.length);
-    const wd = weekdayIndex(date);
-    if (!any && wd >= 5) continue;
+    if (!any && weekdayIndex(date) >= 5) continue;
     if (!any && (info.free || info.off)) {
       const name = info.off ? 'Freier Tag' : info.free.name;
-      const last = out[out.length - 1]; // Wochenenden ohne Fahrt fehlen ohnehin – so werden ganze Ferien eine Zeile
+      const last = out[out.length - 1];
       if (last?.type === 'free' && last.name === name) { last.end = date; continue; }
       out.push({ type: 'free', name, start: date, end: date });
       continue;
     }
-    out.push({ type: 'day', date, info, any });
+    out.push({ type: 'day', ...d, any });
   }
   return out;
 }
@@ -178,31 +204,82 @@ function dayRow(item, mine) {
       cls: 'day-row is-free', onClick: () => openSheet('day', { date: item.start }), chevron: false,
     });
   }
-  const { date, info } = item;
+  const { date, info, trips } = item;
   const dirs = dirsNow();
   const riders = [...new Set(dirs.flatMap((dir) => info.riders[dir] || []))];
   const driver = info.driver.hin || info.driver.rueck || null;
   const noDriver = item.any && dirs.some((dir) => info.riders[dir]?.length && !info.driver[dir]);
   const others = riders.filter((id) => id !== driver && id !== mine);
+  const sub = !item.any || noDriver ? null : [
+    personById(driver)?.address?.label ? `ab ${placeName(personById(driver).address.label)}` : null,
+    (trips.hin || trips.rueck)?.result.km ? km((trips.hin || trips.rueck).result.km) : null,
+    others.length ? `mit ${others.map(nameOf).join(', ')}` : riders.includes(mine) || driver === mine ? 'nur ihr' : 'ohne dich',
+  ].filter(Boolean).join(' · ');
+  const share = dirs.reduce((a, dir) => a + (trips[dir]?.result.shares[mine] || 0), 0);
+  const sub2 = driver && driver !== info.regular && !noDriver ? h('span', { class: 'pill warn' }, 'Vertretung') : null;
   const title = !item.any ? 'Keine Fahrt' : noDriver ? 'Kein Fahrer' : driver === mine ? 'Du fährst' : `${nameOf(driver)} fährt`;
-  const sub = !item.any ? null : others.length ? `mit ${others.map(nameOf).join(', ')}` : riders.includes(mine) || driver === mine ? 'nur ihr' : 'ohne dich';
   return row({
     lead: h('span', { class: `date-box ${date === t0 ? 'today' : ''}` }, h('small', {}, weekdayShort(date)), date.slice(8, 10)),
-    title, sub, tone: noDriver ? 'warn' : null, cls: `day-row ${date < t0 ? 'past' : ''}`,
-    trail: myStatus(date, info, mine), chevron: false,
+    title: sub2 ? h('span', { class: 'row-inline' }, title, sub2) : title, sub, tone: noDriver ? 'warn' : null,
+    cls: `day-row ${date < t0 ? 'past' : ''} ${date === t0 ? 'is-today' : ''}`,
+    trail: h('span', { class: 'row-inline' }, share > 0.004 ? h('span', { class: 'day-amount' }, fmtEuro(share)) : null, myStatus(date, info, mine)),
+    chevron: false,
     onClick: () => openSheet('day', { date }),
   });
 }
 
-function upcoming(mine) {
-  const t0 = todayIso();
-  const count = state.ui.ridesDays || 21;
-  const past = state.ui.ridesPast;
-  const items = dayItems(past ? addDays(t0, -14) : t0, (past ? 14 : 0) + count);
-  return section(past ? 'Letzte & nächste Tage' : 'Nächste Tage', h('div', {},
-    list(...items.map((it) => dayRow(it, mine))),
-    h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.ridesDays = count + 21; }) }, 'Weitere Tage')),
-  { action: h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.ridesPast = !past; }) }, past ? 'Ab heute' : 'Frühere') });
+const MONTHS_SHORT = ['Jan', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const dayMonth = (iso) => `${Number(iso.slice(8, 10))}. ${MONTHS_SHORT[Number(iso.slice(5, 7)) - 1]}`;
+
+/** Ist eine Woche aufgeklappt? Standard: diese Woche, am Wochenende auch die nächste. */
+function weekOpen(monday) {
+  const set = state.ui.openWeeks || {};
+  if (set[monday] != null) return set[monday];
+  const thisMonday = mondayOf(todayIso());
+  return monday === thisMonday || (monday === addDays(thisMonday, 7) && weekdayIndex(todayIso()) >= 5);
+}
+
+/** Stand der Zahlungen einer vergangenen Woche aus meiner Sicht: 'paid' | 'open' | null */
+function weekPaid(monday, mine, debts) {
+  const items = (debts || []).filter((d) => d.week === monday && (d.from === mine || d.to === mine));
+  if (!items.length) return null;
+  return items.every((d) => d.open <= 0.004) ? 'paid' : 'open';
+}
+
+function weekCard(w, mine, debts) {
+  const thisMonday = mondayOf(todayIso());
+  const future = w.monday > thisMonday;
+  const open = weekOpen(w.monday);
+  const friday = addDays(w.monday, 4);
+  const paid = w.monday < thisMonday ? weekPaid(w.monday, mine, debts) : null;
+  const tag = w.monday === thisMonday ? h('span', { class: 'pill info' }, 'Diese Woche')
+    : paid === 'paid' ? h('span', { class: 'pill good' }, 'bezahlt') : paid === 'open' ? h('span', { class: 'pill warn' }, 'offen') : null;
+  const facts = w.free ? w.free : [`${dayMonth(w.monday)} – ${dayMonth(friday)}`, w.trips ? `${w.trips} ${w.trips === 1 ? 'Fahrt' : 'Fahrten'}` : 'keine Fahrten', w.km ? km(w.km) : null].filter(Boolean).join(' · ');
+  const toggle = () => update((s) => { s.ui.openWeeks = { ...(s.ui.openWeeks || {}), [w.monday]: !open }; });
+  const head = h('button', { type: 'button', class: 'week-head', 'aria-expanded': String(open), onclick: toggle },
+    h('span', { class: 'row-main' },
+      h('span', { class: 'week-title' }, h('strong', {}, `KW ${isoWeek(w.monday).week}`), tag),
+      h('span', { class: 'row-sub' }, w.free ? `${dayMonth(w.monday)} – ${dayMonth(friday)} · ${facts}` : facts)),
+    w.share > 0.004 ? h('span', { class: 'week-sum' }, h('strong', {}, `${future ? 'ca. ' : ''}${fmtEuro(w.share)}`), h('small', {}, future ? 'geplant' : 'dein Anteil')) : null,
+    h('span', { class: 'row-chev' }, icon(open ? 'chevron-down' : 'chevron-right', { size: 17 })));
+  if (!open) return h('div', { class: 'list week' }, head);
+  const who = w.drivers.length ? h('div', { class: 'week-drivers' }, h('span', {}, w.monday < thisMonday ? 'Gefahren:' : 'Fahrer:'),
+    ...w.drivers.map(([pid, n]) => h('span', { class: 'row-inline' }, avatar(pid, 's'), `${pid === mine ? 'du' : nameOf(pid)} ${n}×`))) : null;
+  const items = weekItems(w);
+  return h('div', { class: 'list week ind' },
+    h('div', { class: 'week-top' }, head, who),
+    ...(items.length ? items.map((it) => dayRow(it, mine)) : [row({ title: 'Keine Fahrten', sub: 'In dieser Woche ist nichts geplant' })]));
+}
+
+function weeks(mine) {
+  const count = state.ui.ridesWeeks || 3;
+  const past = state.ui.ridesPast ? 3 : 0;
+  const debts = past ? debtItems() : null;
+  const list2 = weekMondays(count, past).map((mon) => weekCard(weekSummary(mon, mine), mine, debts));
+  return section('Wochen', h('div', { class: 'stack' },
+    ...list2,
+    h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.ridesWeeks = count + 2; }) }, 'Weitere Wochen')),
+  { action: h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.ridesPast = !state.ui.ridesPast; }) }, past ? 'Ab dieser Woche' : 'Frühere') });
 }
 
 function myPlan(mine) {
@@ -220,12 +297,109 @@ export function renderRides(el) {
     header({ title: 'Fahrten', sub: longDay(todayIso()), action: btn('Einzelfahrt', { kind: 'tinted', small: true, ic: 'route', onClick: openTripCalc }) }),
     ...alerts(mine),
     nextRide(mine),
-    upcoming(mine),
+    weeks(mine),
     myPlan(mine) || h('span'),
   );
 }
 
 // ---------- Fenster: ein Tag ----------
+
+/** „Jonas ist krank“, „Jonas hat Urlaub“, „Jonas fährt nicht“ */
+function absentText(pid, date) {
+  const abs = absenceOn(personById(pid), date);
+  const n = nameOf(pid);
+  if (abs?.reason === 'sick') return `${n} ist krank`;
+  if (abs?.reason === 'vacation') return `${n} hat Urlaub`;
+  if (abs) return `${n} ist nicht da`;
+  return `${n} fährt nicht`;
+}
+
+const who = (pids, mine) => pids.map((pid) => (pid === mine ? 'du' : nameOf(pid)));
+const joinNames = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} und ${xs.at(-1)}` : xs[0] || '');
+
+/** Markierung eines Halts: Person (Kreis in ihrer Farbe), Ziel oder Umleitung. */
+function stopPin(st) {
+  if (st.kind === 'dest') return h('span', { class: 'tl-pin dest' }, icon('flag', { size: 13 }));
+  if (st.kind === 'via') return h('span', { class: 'tl-pin via' }, icon('signpost', { size: 13 }));
+  return avatar(st.people[0], 's');
+}
+
+function stopSub(st, dt, mine) {
+  const names = joinNames(who(st.people.filter((p) => p !== dt.driver), mine));
+  const drv = dt.driver === mine ? 'dir' : nameOf(dt.driver);
+  switch (st.kind) {
+    case 'start': return `Start bei ${drv}${names ? ` · ${names} ${st.people.length > 2 ? 'steigen' : 'steigt'} zu` : ''}`;
+    case 'end': return `Ende bei ${drv}`;
+    case 'pickup': return `Abholung ${names}`;
+    case 'drop': return `${names} ${st.people.length > 1 ? 'steigen' : 'steigt'} aus`;
+    case 'dest': return dt.dir === 'rueck' ? 'Abfahrt am Ziel' : 'Ziel';
+    default: return 'Umleitung';
+  }
+}
+
+/** Karte + abgerechnete Strecke Halt für Halt (km je Stück, wer dort im Auto sitzt) + Vergleich mit der üblichen Route. */
+function routeCard(dt, usual, mine) {
+  const legs = dt.legs;
+  const pinOf = (st) => (st.kind === 'dest' ? { cls: 'dest', text: '' } : st.kind === 'via' ? { cls: 'via', text: '' } : { color: personById(st.people[0])?.color, text: (nameOf(st.people[0])[0] || '?').toUpperCase() });
+  const map = miniMap({
+    key: [dt.dir, dt.stops.map((st) => `${st.lat},${st.lng}`).join(';'), dt.geom?.coords?.length || 0, usual?.geom?.coords?.length || 0].join('|'),
+    stops: dt.stops.map((st) => ({ lat: st.lat, lng: st.lng, ...pinOf(st) })),
+    coords: dt.geom?.coords, usual: usual?.geom?.coords,
+    color: dt.dir === 'rueck' ? '#f06a00' : '#0a7cff',
+  });
+  const timeline = [];
+  dt.stops.forEach((st, i) => {
+    timeline.push(h('div', { class: 'tl-stop' },
+      h('span', { class: 'tl-time' }, st.time != null ? fmtTime(st.time) : ''),
+      stopPin(st),
+      h('span', { class: 'row-main' }, h('span', { class: 'tl-place' }, st.place), h('span', { class: 'row-sub' }, stopSub(st, dt, mine)))));
+    const leg = legs[i];
+    if (leg && i < dt.stops.length - 1) {
+      const riders = leg.riders || [];
+      const txt = riders.length === 1 ? `nur ${riders[0] === mine ? 'du' : nameOf(riders[0])}` : joinNames(who(riders, mine));
+      timeline.push(h('div', { class: 'tl-leg' }, h('span'), h('span', { class: 'tl-bar' }), h('span', { class: 'row-sub' }, `${dec(leg.km)}\u00a0km · ${txt}`)));
+    }
+  });
+  const diff = usual && usual.km ? dt.km - usual.km : null;
+  const usualStart = usual ? usual.stops.find((x) => x.kind === 'start' || x.kind === 'end')?.town : null;
+  return h('div', { class: 'stack' },
+    h('div', { class: 'card day-map-card' }, map,
+      usual?.geom ? h('span', { class: 'map-legend' }, h('span', {}, h('i', { class: 'lg-now' }), 'heute'), h('span', {}, h('i', { class: 'lg-usual' }), 'sonst')) : null),
+    h('div', { class: 'card route-card' },
+      h('div', { class: 'route-head' }, h('h3', {}, 'Abgerechnete Strecke'), h('span', { class: 'row-sub' }, `${dt.estimated ? 'ca. ' : ''}${dec(dt.km)} km${dt.minutes ? ` · ${Math.round(dt.minutes)} min` : ''}`)),
+      h('div', { class: 'timeline' }, ...timeline),
+      usual && diff != null ? h('div', { class: 'route-foot' },
+        Math.abs(diff) >= 0.5 ? h('span', { class: `pill ${diff > 0 ? 'warn' : 'good'}` }, `${diff > 0 ? '+' : '−'}${dec(Math.abs(diff))} km`) : null,
+        h('span', { class: 'row-sub' }, `Sonst fährt ${nameOf(usual.driver)}${usualStart ? ` ab ${usualStart}` : ''}: ${dec(usual.km)} km · ${fmtEuro(usual.result.total)}`)) : null));
+}
+
+/** Auto des Fahrers (Kosten je km) und wer wie viel für diese Fahrt zahlt. */
+function costList(dt, mine) {
+  const c = dt.car;
+  const ct = Number(c.consumption) * Number(c.price) + (state.split?.includeExtra !== false ? Number(c.extraPerKm) || 0 : 0);
+  const order = [];
+  for (const st of dt.stops) for (const p of st.people) if (!order.includes(p)) order.push(p);
+  for (const p of Object.keys(dt.result.shares)) if (!order.includes(p)) order.push(p);
+  const where = (pid) => {
+    const st = dt.stops.find((x) => x.people.includes(pid) && x.kind !== 'start' && x.kind !== 'end');
+    return st ? `${dt.dir === 'rueck' ? 'bis' : 'ab'} ${st.town}` : null;
+  };
+  return list(
+    row({
+      lead: h('span', { class: 'car-ic', style: { '--pc': personById(dt.driver)?.color } }, icon('car', { size: 19 })),
+      title: c.own ? (c.name || `Auto von ${nameOf(dt.driver)}`) : 'Auto der Gruppe',
+      sub: [dt.driver === mine ? 'du' : nameOf(dt.driver), `${FUELS[c.fuel]?.label || ''} ${fmtPrice(c.price)}/l${c.fixedPrice ? ' (fest)' : ''}`, `${dec(c.consumption)}\u00a0l/100\u00a0km`, Number(c.extraPerKm) > 0 && state.split?.includeExtra !== false ? `${dec(c.extraPerKm)}\u00a0ct/km Verschleiß` : null].filter(Boolean).join(' · '),
+      value: `${dec(ct)}\u00a0ct/km`,
+    }),
+    ...order.map((pid) => row({
+      lead: avatar(pid, 'm'),
+      title: pid === mine ? 'Du' : nameOf(pid),
+      sub: [pid === dt.driver ? 'Fahrer' : where(pid), dt.result.kmPerPerson[pid] ? `${dec(dt.result.kmPerPerson[pid])} km` : null].filter(Boolean).join(' · '),
+      trail: h('span', { class: 'day-amount' }, dt.result.shares[pid] > 0.004 ? fmtEuro(dt.result.shares[pid]) : '–'),
+    })),
+    row({ title: h('strong', {}, `${DIR[dt.dir]} gesamt`), trail: h('span', { class: 'day-amount' }, fmtEuro(dt.result.total)) }),
+  );
+}
 
 registerSheet('day', ({ date }) => {
   const m = model();
@@ -237,7 +411,10 @@ registerSheet('day', ({ date }) => {
   const people = m.persons.filter((p) => isActive(p) || dirs.some((dir) => info.riders[dir]?.includes(p.id)));
   const myP = personById(mine);
   const canEdit = (pid) => admin || pid === mine;
-  const sub = info.off ? 'Freier Tag – niemand fährt' : info.free ? `${info.free.name} – nach Plan fährt niemand` : date < t0 ? 'Vergangen – Änderungen ändern die Abrechnung' : null;
+  const dir = dirs.includes(state.ui.dayDir) ? state.ui.dayDir : dirs[0];
+  const drvNow = info.driver[dir] || info.driver.hin || info.driver.rueck;
+  const subbed = !info.off && drvNow && info.regular && drvNow !== info.regular ? `${absentText(info.regular, date)} · ${drvNow === mine ? 'du springst ein' : `${nameOf(drvNow)} springt ein`}` : null;
+  const sub = info.off ? 'Freier Tag – niemand fährt' : [subbed, info.free ? `${info.free.name} – nach Plan fährt niemand` : null, date < t0 ? 'Vergangen – Änderungen ändern die Abrechnung' : null].filter(Boolean).join(' · ') || null;
 
   const block = (dir) => {
     const ts = timedStops(date, dir);
@@ -251,7 +428,7 @@ registerSheet('day', ({ date }) => {
           riders.map((pid) => h('option', { value: pid, selected: pid === drv }, nameOf(pid)))) : null })
       : riders.length ? row({ lead: h('span', { class: 'av av-m ph' }, '?'), title: 'Kein Fahrer', sub: `${nameOf(info.regular)} fährt nicht`, tone: 'warn',
         trail: iCan && date >= t0 ? btn('Ich fahre', { kind: 'primary', small: true, onClick: () => attempt(() => volunteerDrive(mine, [date], true)) }) : null }) : null;
-    return section(`${DIR[dir]}${times ? ` · ${times}` : ''}`, list(
+    return section(dirs.length > 1 ? `Wer fährt mit · ${DIR[dir]}` : 'Wer fährt mit', list(
       driverLine,
       ...people.filter((p) => p.id !== drv).map((p) => {
         const on = riders.includes(p.id);
@@ -269,10 +446,16 @@ registerSheet('day', ({ date }) => {
   const costs = dirs.map((dir) => tripResult(date, dir)).filter(Boolean);
   const total = costs.reduce((a, r) => a + r.result.total, 0);
   const myShare = costs.reduce((a, r) => a + (r.result.shares[mine] || 0), 0);
+  const dt = info.off ? null : dayTrip(date, dir);
+  const usual = dt ? usualTrip(date, dir) : null;
+  const firstTime = (d) => { const ts = timedStops(date, d); const t = ts?.stops?.[0]?.time; return t != null ? ` · ${fmtTime(t)}` : ''; };
   return sheet({
     title: longDay(date), sub,
     body: [
-      info.off ? null : dirs.map(block),
+      dirs.length > 1 && !info.off ? seg(dirs.map((d) => [d, `${DIR[d]}${firstTime(d)}`]), dir, (v) => update((st) => { st.ui.dayDir = v; })) : null,
+      dt && dt.stops.length > 1 ? routeCard(dt, usual, mine) : null,
+      dt ? costList(dt, mine) : null,
+      info.off ? null : block(dir),
       costs.length ? note(`Kosten an diesem Tag ${fmtEuro(total)}${myShare ? ` · dein Anteil ${fmtEuro(myShare)}` : ''}`) : null,
       admin ? list(switchRow({ title: 'Freier Tag', sub: 'Niemand fährt, es fallen keine Kosten an', checked: info.off, onChange: (v) => attempt(() => setDayOff(date, v)) })) : null,
     ],

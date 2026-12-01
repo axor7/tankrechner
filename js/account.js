@@ -147,7 +147,7 @@ function seedAccount() {
   if (!acc.address?.lat && p.address?.lat) patch.address = p.address;
   if (!acc.paypal && p.paypal) patch.paypal = p.paypal;
   if (!acc.car) {
-    if (Number(p.car?.consumption) > 0) patch.car = { consumption: Number(p.car.consumption), fuel: p.car.fuel || state.car.fuel };
+    if (Number(p.car?.consumption) > 0) patch.car = { name: p.car.name || null, consumption: Number(p.car.consumption), fuel: p.car.fuel || state.car.fuel, extraPerKm: Number(p.car.extraPerKm) || 0, price: Number(p.car.price) || null };
     else if (pid === state.defaultDriver && state.setupCar && Number(state.car?.consumption) > 0) {
       patch.car = { consumption: Number(state.car.consumption), fuel: state.car.fuel, extraPerKm: Number(state.car.extraPerKm) || 0, price: Number(state.price?.manual) || null };
     }
@@ -164,6 +164,7 @@ function freshGroupData() {
   if (acc.address?.lat) me.address = { ...pickAddress(acc.address), at: Date.now() };
   if (acc.paypal) { me.paypal = acc.paypal; me.paypalAt = Date.now(); }
   if (Number(acc.car?.consumption) > 0) d.car = { ...d.car, consumption: Number(acc.car.consumption), fuel: acc.car.fuel || d.car.fuel, extraPerKm: Number(acc.car.extraPerKm) || 0 };
+  if (Number(acc.car?.consumption) > 0) me.car = { name: acc.car.name || null, consumption: Number(acc.car.consumption), fuel: acc.car.fuel || d.car.fuel, extraPerKm: Number(acc.car.extraPerKm) || 0, price: Number(acc.car.price) || null, at: Date.now() };
   if (Number(acc.car?.price) > 0) d.price = { ...d.price, manual: Number(acc.car.price) };
   return sharedData(d);
 }

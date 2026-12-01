@@ -11,9 +11,9 @@ Handy: drei Reiter unten · Tablet/Computer: Seitenleiste links. Alles Weitere �
 
 | Bereich | Frage | Inhalt |
 |---|---|---|
-| **Fahrten** | Was steht an? | Oben **Einzelfahrt** (was kostet eine Fahrt außer der Reihe?); Hinweise nur, wenn man etwas tun kann („Daniel fällt aus · Übernimmst du?“, Sperrung auf eurer Strecke, Umleitung); **nächste Fahrt** (Fahrer: Abfahrt und Abholzeiten, Mitfahrer: eigene Abholzeit mit **Dabei / Nicht dabei**); **nächste Tage** als Liste (Ferien als eine Zeile, Status mit einem Tipp umschalten, Tag antippen = Details); **Mein Plan** (Rhythmus, Abwesend) |
+| **Fahrten** | Was steht an? | Oben **Einzelfahrt** (was kostet eine Fahrt außer der Reihe?); Hinweise nur, wenn man etwas tun kann („Daniel fällt aus · Übernimmst du?“, Sperrung auf eurer Strecke, Umleitung); **nächste Fahrt** (Fahrer: Abfahrt und Abholzeiten, Mitfahrer: eigene Abholzeit mit **Dabei / Nicht dabei**) mit der Strecke als Zeile („Bretten → Weingarten → Karlsruhe · 37 km · Auto · dein Anteil“); **Wochen** als Karten (KW, Datum, Fahrten, km, dein Anteil, wer wie oft gefahren ist; diese Woche aufgeklappt, „Frühere“ zeigt vergangene Wochen mit bezahlt/offen) – darin je Tag Fahrer (mit „Vertretung“), Startort, km, dein Betrag und Status mit einem Tipp umschalten, Ferien als eine Zeile; **Tag antippen** = Fenster mit Hin/Rück, Karte der Strecke, **abgerechneter Strecke** Halt für Halt (Uhrzeit, km je Stück, wer dort im Auto sitzt), Vergleich mit der üblichen Route („+6 km, sonst fährt Jonas ab Bruchsal“), Auto des Fahrers und Aufteilung je Person; **Mein Plan** (Rhythmus, Abwesend) |
 | **Geld** | Wer schuldet wem? | Ein Betrag oben, darunter ein Eintrag pro Person → Fenster mit **bezahlen** (PayPal – der Betrag wird dabei kopiert, weil die PayPal-App ihn aus dem Link oft nicht übernimmt; der Knopf zeigt kurz grün „… kopiert“, dann öffnet sich PayPal), „Ich habe bezahlt“ bzw. **Abhaken** mit Zahlungsart – dabei per Haken **einzelne Wochen auswählen** (Alle/Keine), nur diese werden bezahlt bzw. abgehakt, **Erinnern** per WhatsApp, Wochen und Fahrten; Bestätigen mit Ja/Nein; **Deine Kosten** diese/nächste Woche, Verlauf |
-| **Gruppe** | Wer und wie? | Titel antippen = **Deine Gruppen** (wechseln, neu, beitreten, verlassen, löschen); Ich (Adresse, PayPal, „Ich kann auch fahren“), **Mitfahrer** (hinzufügen, Rhythmus, Abwesenheit, persönlich einladen), **Einladen**; **Fahrt**: Strecke, Uhrzeiten, Wer fährt, Fahrfrei; **Kosten**: Auto & Sprit, Aufteilung; Konto, Mitglieder & Rechte, Verlauf, Daten & Infos |
+| **Gruppe** | Wer und wie? | Titel antippen = **Deine Gruppen** (wechseln, neu, beitreten, verlassen, löschen); Ich (Adresse, PayPal, „Ich kann fahren“, **Mein Auto**), **Mitfahrer** (hinzufügen, Rhythmus, Abwesenheit, Auto, persönlich einladen), **Einladen**; **Fahrt**: Strecke, Uhrzeiten, Wer fährt, Fahrfrei; **Fahrzeuge** (jedes Auto mit Kosten je km); **Kosten**: Spritpreise, Aufteilung; Konto, Mitglieder & Rechte, Verlauf, Daten & Infos |
 
 **Strecke** (aus „Gruppe“) ist die einzige Seite mit Karte: Hin-/Rückfahrt, Halte in Reihenfolge (Admins: „Ändern“ für Ziel, Start und Reihenfolge), Sperrungen mit Ausweichrouten, Baustellen.
 
@@ -26,7 +26,7 @@ Handy: drei Reiter unten · Tablet/Computer: Seitenleiste links. Alles Weitere �
 
 ### Konto und mehrere Gruppen
 
-- **Meine Angaben** (Name, Adresse, Auto, PayPal) gehören zum Konto. Was man unter „Ich“ oder bei der Einrichtung einträgt, merkt sich das Konto automatisch; bestehende Angaben aus einer Gruppe werden einmalig übernommen. Ändern auch unter Gruppe → Konto.
+- **Meine Angaben** (Name, Adresse, Auto mit Name, Verbrauch, Kraftstoff, Verschleiß und festem Preis, PayPal) gehören zum Konto. Was man unter „Ich“ oder bei der Einrichtung einträgt, merkt sich das Konto automatisch; bestehende Angaben aus einer Gruppe werden einmalig übernommen. Ändern auch unter Gruppe → Konto.
 - **Neue Gruppe:** Name eingeben, dann läuft die Einrichtung wie beim ersten Mal – nur mit den Angaben aus dem Konto vorausgefüllt. Die neue Gruppe startet leer: Es werden nie Daten aus einer anderen Gruppe übernommen. „Zurück“ im ersten Schritt bricht ab und löscht die Gruppe wieder.
 - **Beitreten** (Link, Code, QR): Name, Abholadresse und PayPal kommen aus dem Konto; nur der Rhythmus wird noch gefragt.
 - **Wechseln:** Titel auf „Gruppe“ (Computer: unten in der Seitenleiste) → Gruppe antippen. Offene Änderungen werden vorher gespeichert; was noch im Hintergrund für die alte Gruppe lief, wird verworfen.
@@ -59,7 +59,8 @@ Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, e
 - Route je Fahrt: Start des Fahrers → Abholadressen der Mitfahrer dieses Tages (in Abholreihenfolge) → Ziel; wer nicht mitfährt, wird nicht angefahren
 - Jede Teilstrecke wird unter denen geteilt, die dort im Auto sitzen → man zahlt ab der eigenen Adresse
 - Jede Woche wird nur unter denen aufgeteilt, die in dieser Woche wirklich mitgefahren sind
-- Verbrauch und Kraftstoff: vom Auto des Fahrers dieser Fahrt (eigenes Auto, sonst das der Gruppe); Preis je Kraftstoff von den Tankstellen an der Strecke
+- Auto: immer das des Fahrers dieser Fahrt – Verbrauch, Kraftstoff, Verschleiß (ct/km) und auf Wunsch ein fester Spritpreis kommen aus seinem Profil („Ich → Mein Auto“); ohne festen Preis gilt der automatische Preis für diesen Kraftstoff (Tankstellen an der Strecke bzw. Preis der Gruppe). Wer fahren kann, aber kein Auto eingetragen hat, fährt rechnerisch mit dem Auto des Hauptfahrers
+- Kosten je km = Verbrauch × Spritpreis + Verschleiß (z. B. 5,1 l × 1,649 €/l = 8,4 ct + 6 ct = 14,4 ct/km); Änderungen am Auto gelten für die laufende und alle kommenden Wochen
 - Umleitungen sind ein zusätzlicher Wegpunkt (mit Fahrtrichtung); den Umweg zahlen die, die auf diesem Stück im Auto sitzen – bewusst auch rückwirkend für den gewählten Zeitraum
 - Nichts sonst wirkt rückwirkend: Rhythmus, Fahrer-Plan und Entfernen gelten ab heute; abgeschlossene Wochen werden mit ihren Werten eingefroren; geplante Fahrten werden erst ab dem Tag fällig
 
@@ -99,7 +100,7 @@ Ist inzwischen eine neuere Version online, erscheint oben „Neue Version verfü
 
 ### Live-Spritpreise
 
-Für Live-Preise brauchst du einen kostenlosen API-Key von [Tankerkönig](https://onboarding.tankerkoenig.de/) und trägst ihn unter Gruppe → Auto & Sprit → „Automatisch“ ein.
+Für Live-Preise brauchst du einen kostenlosen API-Key von [Tankerkönig](https://onboarding.tankerkoenig.de/) und trägst ihn unter Gruppe → Spritpreise → „Automatisch“ ein.
 Der Key wird nur in deinem Browser gespeichert. Ohne Key funktioniert alles mit einem manuell eingegebenen Preis.
 
 ## Daten & Datenschutz
@@ -116,7 +117,7 @@ Sperrungen auf Bundes-, Landes- und Kreisstraßen gibt es nicht als offene Echtz
 npm test
 ```
 
-Testet die Rechenlogik (Kosten, Einzelfahrt, Teilstrecken-Aufteilung, Umleitungen, Rhythmus, Abwesenheit, fahrfreie Zeiten, Fahrer-Plan und Vertretung, Auto je Fahrer, Abholzeiten, Ausgleichszahlungen, Kalenderwochen, Tankzeiten) und das Auslesen/Zuordnen der Verkehrsmeldungen.
+Testet die Rechenlogik (Kosten, Einzelfahrt, Teilstrecken-Aufteilung, Umleitungen, Rhythmus, Abwesenheit, fahrfreie Zeiten, Fahrer-Plan und Vertretung, Auto je Fahrer mit Name, festem Preis und Verschleiß, Abholzeiten, Ausgleichszahlungen, Kalenderwochen, Tankzeiten) und das Auslesen/Zuordnen der Verkehrsmeldungen.
 
 ## Aufbau
 
@@ -130,15 +131,17 @@ js/kit.js             Bausteine: Kopf, Abschnitt, Liste, Zeile, Schalter, Segmen
 js/plan.js            Texte zu Tagen, Rhythmus, Abwesenheit, Abholzeiten, fehlende Fahrer
 js/engine.js          Routen, Ausweichrouten, Sperrungen & Baustellen (inkl. „betrifft uns wirklich?“), Ferien laden, Daten sichern/laden
 js/fuel.js            Spritpreis: Tankstellen an der Strecke, automatisch aktualisieren, beste Tankzeit
-js/screens/rides.js   Fahrten: Hinweise, nächste Fahrt, nächste Tage; Fenster Tag, Rhythmus, Abwesend
+js/screens/rides.js   Fahrten: Hinweise, nächste Fahrt, Wochen; Fenster Tag (Karte, abgerechnete Strecke, Aufteilung), Rhythmus, Abwesend
 js/screens/money.js   Geld: Betrag, pro Person (bezahlen, abhaken, erinnern), bestätigen, Kosten, Verlauf
 js/screens/tripcalc.js Einzelfahrt (Fenster aus „Fahrten“)
-js/screens/group.js   Gruppe: Deine Gruppen, ich, Mitfahrer, Einladen, Fahrt, Kosten, Konto, Mitglieder, Verlauf, Daten & Infos
+js/screens/group.js   Gruppe: Deine Gruppen, ich (Mein Auto), Mitfahrer, Einladen, Fahrt, Fahrzeuge, Spritpreise, Aufteilung, Konto, Mitglieder, Verlauf, Daten & Infos
 js/screens/route.js   Strecke: Hin/Rück, Sperrung & Umleitung, Halte und Reihenfolge, Baustellen
 js/screens/start.js   Abläufe im Vollbild: Willkommen, Anmelden, Übersicht ohne Gruppe, neue Gruppe, Einrichten, „Bist du Max?“ / „Wer bist du?“, erste Angaben
 js/actions.js         Alle Änderungen: Rechte, Speicherort (Profil/gemeinsam), Protokoll
 js/model.js           Datenmodell: Rhythmus, Tage, Abwesenheit, fahrfreie Zeiten, Fahrer-Plan, Strecke je Fahrt (getestet)
 js/derived.js         Berechnete Werte (Wochen, Beträge, Bestätigungen)
+js/dayroute.js        Strecke eines Tages (Halte, Zeiten, km je Stück, Auto), übliche Route zum Vergleich, Wochen für „Fahrten“
+js/minimap.js         Kleine Karte im Tag-Fenster
 js/calc.js            Kosten & Aufteilung, Abholzeiten (getestet)
 js/debts.js           Offene Beträge je Woche (getestet)
 js/sync.js            Synchronisation mit Konfliktbehandlung und sicherem Gruppenwechsel (getestet)

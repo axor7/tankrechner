@@ -257,24 +257,48 @@ export function liveWeekSnap(shared, persons, price) {
   };
 }
 
-/** Eigene Autos der Fahrer: { pid: { consumption, fuel, extraPerKm } } (nur vollständige Angaben). */
+/**
+ * Eigene Autos der Fahrer: { pid: { consumption, fuel, extraPerKm, name?, price? } } (nur vollständige Angaben).
+ * price: fester Spritpreis des Besitzers (€/l) – fehlt er, gilt der automatische Preis für diesen Kraftstoff.
+ */
 export function carsOf(persons) {
   const out = {};
   for (const p of persons) {
     const c = p.car;
-    if (c && Number(c.consumption) > 0) out[p.id] = { consumption: Number(c.consumption), fuel: c.fuel || null, extraPerKm: c.extraPerKm != null && c.extraPerKm !== '' ? Number(c.extraPerKm) : null };
+    if (!c || !(Number(c.consumption) > 0)) continue;
+    const car = { consumption: Number(c.consumption), fuel: c.fuel || null, extraPerKm: c.extraPerKm != null && c.extraPerKm !== '' ? Number(c.extraPerKm) : null };
+    if (c.name) car.name = String(c.name);
+    if (Number(c.price) > 0) car.price = Number(c.price);
+    out[p.id] = car;
   }
   return out;
 }
 
-/** Werte des Autos, mit dem diese Fahrt gefahren wird (eigenes Auto des Fahrers, sonst das der Gruppe). */
+/**
+ * Werte des Autos, mit dem diese Fahrt gefahren wird (eigenes Auto des Fahrers, sonst das der Gruppe).
+ * Preis: fester Preis des Besitzers, sonst der Preis der Gruppe für diesen Kraftstoff.
+ */
 export function carFor(week, driver) {
   const base = { consumption: week.consumption, price: week.price, extraPerKm: week.extraPerKm, fuel: week.fuel };
   const c = week.cars?.[driver];
   if (!c) return base;
   const fuel = c.fuel || base.fuel;
-  const price = fuel === base.fuel ? base.price : Number(week.prices?.[fuel]) || base.price;
-  return { consumption: c.consumption, price, extraPerKm: c.extraPerKm ?? base.extraPerKm, fuel };
+  const auto = fuel === base.fuel ? base.price : Number(week.prices?.[fuel]) || base.price;
+  const out = { consumption: c.consumption, price: Number(c.price) > 0 ? Number(c.price) : auto, extraPerKm: c.extraPerKm ?? base.extraPerKm, fuel };
+  if (c.name) out.name = c.name;
+  if (Number(c.price) > 0) out.fixedPrice = true;
+  return out;
+}
+
+/**
+ * Auto einer Person zum Anzeigen: das eigene, beim Hauptfahrer sonst das bisherige Auto der Gruppe.
+ * → { consumption, fuel, extraPerKm, name?, price?, own: bool } oder null
+ */
+export function carOf(p, shared) {
+  if (!p) return null;
+  if (p.car && Number(p.car.consumption) > 0) return { ...p.car, consumption: Number(p.car.consumption), own: true };
+  if (p.id === shared?.defaultDriver && Number(shared.car?.consumption) > 0) return { ...shared.car, consumption: Number(shared.car.consumption), own: false };
+  return null;
 }
 
 /** Abholreihenfolge: von Hand festgelegt, sonst die berechnete beste, sonst in Listenreihenfolge. */

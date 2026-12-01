@@ -5,6 +5,7 @@ import { inGroup, isAdmin, myPersonId, updateProfile, log, saveAccountData, acco
 import { withPlanVersion, planFor, planOn, absenceOn } from './model.js';
 import { mondayOf, addDays, isoWeek } from './calc.js';
 import { fmtDate } from './ui.js';
+import { applyPriceMode } from './fuel.js';
 
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const nameOf = (pid) => personById(pid)?.name || '?';
@@ -140,19 +141,38 @@ export function volunteerDrive(pid, dates, on = true) {
   log(`${nameOf(pid)} ${on ? 'fährt' : 'fährt doch nicht'} als Fahrer: ${dates.map((d) => fmtDate(d)).join(', ')}`);
 }
 
-/** Kann fahren (für Vertretungen) + eigenes Auto. car: { consumption, fuel, extraPerKm } oder null */
+/**
+ * Kann fahren (für Vertretungen) + eigenes Auto.
+ * car: { name, consumption, fuel, extraPerKm (ct/km), price (fester €/l oder null = automatisch) } oder null
+ * Das Auto des Hauptfahrers ist zugleich das Auto der Gruppe (für alle ohne eigenes Auto und die Tankstellen-Preise).
+ */
 export function setDriverInfo(pid, { drives, car } = {}) {
   const at = Date.now();
+  const clean = car && Number(car.consumption) > 0 ? {
+    name: String(car.name || '').trim() || null,
+    consumption: Number(car.consumption),
+    fuel: car.fuel || state.car.fuel,
+    extraPerKm: Number(car.extraPerKm) > 0 ? Number(car.extraPerKm) : 0,
+    price: Number(car.price) > 0 ? Number(car.price) : null,
+  } : null;
   const patch = (o) => {
     if (drives !== undefined) o.drives = { value: !!drives, at };
-    if (car !== undefined) o.car = car ? { ...car, at } : { consumption: 0, at };
+    if (car !== undefined) o.car = clean ? { ...clean, at } : { consumption: 0, at };
   };
   if (isMe(pid)) updateProfile((d) => patch(d));
   else if (isAdmin()) update((s) => patch(sharedPerson(s, pid)));
   else deny();
-  if (pid === me() && car && Number(car.consumption) > 0) saveAccountData({ car: { ...accountData().car, consumption: Number(car.consumption), fuel: car.fuel } });
+  // Hauptfahrer: Auto der Gruppe mitziehen (Ersatz für Fahrer ohne eigenes Auto, Kraftstoff für die Tankstellen-Preise)
+  if (clean && pid === state.defaultDriver && isAdmin()) {
+    update((s) => {
+      s.car = { ...s.car, consumption: clean.consumption, fuel: clean.fuel, extraPerKm: clean.extraPerKm };
+      s.setupCar = true;
+      applyPriceMode(s);
+    });
+  }
+  if (pid === me() && clean) saveAccountData({ car: { ...accountData().car, ...clean } });
   if (drives !== undefined) log(`${nameOf(pid)} ${drives ? 'kann fahren' : 'fährt nicht selbst'}`);
-  if (car) log(`Auto von ${nameOf(pid)}: ${String(car.consumption).replace('.', ',')} l/100 km`);
+  if (clean) log(`Auto von ${nameOf(pid)}: ${clean.name ? `${clean.name}, ` : ''}${String(clean.consumption).replace('.', ',')} l/100 km${clean.extraPerKm ? `, ${String(clean.extraPerKm).replace('.', ',')} ct/km` : ''}${clean.price ? `, ${clean.price.toFixed(3).replace('.', ',')} €/l` : ''}`);
 }
 
 /** Fahrer-Plan (wer fährt normalerweise) – gilt ab heute. plan: { id } | { mode: 'weekday', ids } | { mode: 'rotate', ids, anchor } */

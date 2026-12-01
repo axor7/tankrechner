@@ -1,8 +1,8 @@
 // Bildschirm „Gruppe“: du selbst, die Mitfahrer und alles, was man selten einstellt – als eine flache Liste.
 // Jede Zeile öffnet genau ein Fenster; Mitfahrer ohne Admin-Rechte sehen die Werte nur.
-import { state, update, model, personById, persons, todayIso, effectivePrice } from '../state.js';
+import { state, update, model, personById, persons, todayIso, effectivePrice, priceForFuel } from '../state.js';
 import { FUELS } from '../calc.js';
-import { isActive, driverPlanAt } from '../model.js';
+import { isActive, driverPlanAt, carOf } from '../model.js';
 import { paypalUser } from '../pay.js';
 import { inGroup, isAdmin, isLoggedIn, groupName, claims, members, myUserId, myName, myEmail, setRole, removeMember, loadLog, inviteLink, inviteCode, renewInvite, newClaims, ackClaim,
   leaveGroup, deleteGroup, leaveInfo, signOut, createGroup, allGroups, refreshGroups, accountData, saveAccountData, discardLocal } from '../account.js';
@@ -16,10 +16,19 @@ import { h, icon, header, section, list, row, switchRow, seg, btn, note, banner,
 import { rhythmEditor, absenceEditor } from './rides.js';
 import { groupList, joinForm } from './start.js';
 import { nameOf, shortLabel, rhythmText, absenceText, upcomingFree, span } from '../plan.js';
-import { fmtPrice } from '../ui.js';
+import { fmtPrice, fmtEuro } from '../ui.js';
+import { tripResult } from '../derived.js';
+import { placeName } from '../dayroute.js';
+import { addDays } from '../calc.js';
 
 const rerender = () => update(() => {});
 const carText = (c) => `${String(c.consumption).replace('.', ',')} l/100 km · ${FUELS[c.fuel]?.label || ''}`;
+const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+/** Spritpreis eines Autos: fester Preis des Besitzers, sonst automatisch für seinen Kraftstoff. */
+const carPrice = (c) => (Number(c?.price) > 0 ? Number(c.price) : priceForFuel(c?.fuel || state.car.fuel));
+/** Kosten je km in Cent: Sprit (l/100 km × €/l = ct/km) + Verschleiß. */
+const ctPerKm = (c, withExtra = true) => Number(c.consumption) * carPrice(c) + (withExtra ? Number(c.extraPerKm) || 0 : 0);
+const carName = (c, p) => c?.name || (p ? `Auto von ${p.name}` : 'Auto');
 
 const STATES = [['DE-BW', 'Baden-Württemberg'], ['DE-BY', 'Bayern'], ['DE-BE', 'Berlin'], ['DE-BB', 'Brandenburg'], ['DE-HB', 'Bremen'], ['DE-HH', 'Hamburg'],
   ['DE-HE', 'Hessen'], ['DE-MV', 'Mecklenburg-Vorpommern'], ['DE-NI', 'Niedersachsen'], ['DE-NW', 'Nordrhein-Westfalen'], ['DE-RP', 'Rheinland-Pfalz'],
@@ -80,8 +89,9 @@ export function renderGroup(el) {
       row({ title: 'Wer fährt', value: driverText(), onClick: () => openSheet('drivers') }),
       row({ title: 'Fahrfrei', value: freeText(), onClick: () => openSheet('free') }),
     )),
+    vehicles(),
     section('Kosten', list(
-      row({ title: 'Auto & Sprit', value: `${carText(state.car)} · ${fmtPrice(effectivePrice())}`, onClick: admin ? () => openSheet('car') : null }),
+      row({ title: 'Spritpreise', value: state.price.mode === 'manual' ? `fest · ${fmtPrice(effectivePrice())}` : `automatisch${state.price.current > 0 ? ` · ${fmtPrice(state.price.current)}` : ''}`, onClick: admin ? () => openSheet('fuel') : null }),
       row({ title: 'Aufteilung', value: state.split.mode === 'segment' ? 'nach Strecke' : 'gleich pro Fahrt', onClick: admin ? () => openSheet('split') : null }),
     )),
     !inGroup() && isLoggedIn() ? section(null, list(row({ lead: h('span', { class: 'av av-m grp' }, icon('upload', { size: 17 })), title: 'Gemeinsam nutzen', sub: 'Diese Gruppe hochladen und Mitfahrer einladen', onClick: () => openSheet('upload') }))) : null,
@@ -136,21 +146,135 @@ registerSheet('me', () => {
       field(main ? 'Startadresse' : 'Abholadresse', addressInput({ value: p.address, allowLocate: true, focusKey: 'my-addr', onSelect: (a) => attempt(() => setAddress(mine, a)) })),
       field('PayPal.me-Name', h('input', { type: 'text', value: p.paypal || '', placeholder: 'z. B. maxmuster', autocapitalize: 'off', spellcheck: false, 'data-focus-key': 'my-pp',
         onchange: (e) => attempt(() => setPaypal(mine, paypalUser(e.target.value) || e.target.value.trim())) }), 'Damit man dir mit einem Tipp bezahlen kann'),
-      main ? null : list(switchRow({ title: 'Ich kann auch fahren', sub: 'Fällt der Fahrer aus, fragt dich die App', checked: can, onChange: (v) => attempt(() => setDriverInfo(mine, { drives: v })) })),
-      can && !main ? carFields(mine) : null,
+      section('Mein Auto', h('div', { class: 'stack' },
+        main ? null : list(switchRow({ title: 'Ich kann fahren', sub: 'Fällt der Fahrer aus, fragt dich die App', checked: can, onChange: (v) => attempt(() => setDriverInfo(mine, { drives: v })) })),
+        can ? carEditor(mine) : note('Wer fahren kann, trägt hier sein Auto ein – damit wird gerechnet, wenn er fährt.'))),
     ],
   });
 });
 
-/** Eigenes Auto einer Person (leer = Auto der Gruppe). */
-function carFields(pid) {
+// ---------- Auto einer Person ----------
+
+const carDraft = { pid: null };
+
+function loadCarDraft(pid) {
+  if (carDraft.pid === pid) return carDraft;
   const p = personById(pid);
-  const c = p?.car && Number(p.car.consumption) > 0 ? p.car : null;
-  const local = { consumption: c?.consumption ?? '', fuel: c?.fuel || state.car.fuel };
-  const save = () => attempt(() => setDriverInfo(pid, { car: Number(local.consumption) > 0 ? { consumption: Number(local.consumption), fuel: local.fuel } : null }));
-  return h('div', { class: 'two' },
-    field('Eigenes Auto: Verbrauch', h('input', { type: 'number', min: 0, step: 0.1, inputmode: 'decimal', placeholder: String(state.car.consumption).replace('.', ','), value: local.consumption, onchange: (e) => { local.consumption = e.target.value; save(); } }), 'l/100 km, leer = wie die Gruppe'),
-    field('Kraftstoff', h('select', { onchange: (e) => { local.fuel = e.target.value; save(); } }, Object.entries(FUELS).map(([k, f]) => h('option', { value: k, selected: k === local.fuel }, f.label)))));
+  let c = carOf(p, state);
+  // Noch kein Auto in dieser Gruppe? Dann mit den Angaben aus dem Konto vorausfüllen (gespeichert wird erst mit „Speichern“)
+  if (!c && pid === me() && Number(accountData().car?.consumption) > 0) c = accountData().car;
+  Object.assign(carDraft, {
+    pid,
+    name: c?.name || '',
+    consumption: c?.consumption ?? '',
+    fuel: c?.fuel || state.car.fuel || 'e10',
+    extraPerKm: Number(c?.extraPerKm) > 0 ? c.extraPerKm : '',
+    priceMode: Number(c?.price) > 0 ? 'manual' : 'auto',
+    price: Number(c?.price) > 0 ? c.price : '',
+  });
+  return carDraft;
+}
+
+/** Wie teuer ist eine typische Fahrt mit diesem Auto? Nächste Fahrt, die diese Person fährt (14 Tage). */
+function sampleTrip(pid) {
+  const t0 = todayIso();
+  for (let k = 0; k < 14; k++) {
+    const date = addDays(t0, k);
+    const r = tripResult(date, 'hin');
+    if (r?.trip.driver === pid && r.result.km > 0) return { km: r.result.km, from: placeName(personById(pid)?.address?.label) || r.result.legs[0]?.from };
+  }
+  return null;
+}
+
+/** Auto bearbeiten: Name, Kraftstoff, Verbrauch, Spritpreis (automatisch/fest), Verschleiß + „So wird gerechnet“. */
+function carEditor(pid) {
+  const d = loadCarDraft(pid);
+  const p = personById(pid);
+  const mine = pid === me();
+  const editable = mine || isAdmin();
+  const existing = carOf(p, state);
+  const redraw = () => rerender();
+  const num = (key, step, ph, label) => h('input', {
+    type: 'number', min: 0, step, inputmode: 'decimal', value: d[key], placeholder: ph, disabled: !editable, 'aria-label': label, 'data-focus-key': `car-${key}-${pid}`,
+    // Neu zeichnen erst nach dem Feldwechsel – sonst landet die Eingabe im nächsten Feld im alten (ersetzten) Feld
+    oninput: (e) => { d[key] = e.target.value; }, onchange: (e) => { d[key] = e.target.value; setTimeout(redraw, 0); },
+  });
+  // Immer aus dem aktuellen Entwurf lesen: wer tippt und gleich auf „Speichern“ tippt, hat das Feld noch nicht verlassen
+  const read = () => {
+    const n = (v) => Number(String(v ?? '').replace(',', '.')) || 0;
+    return { consumption: n(d.consumption), fuel: d.fuel, extraPerKm: n(d.extraPerKm), price: d.priceMode === 'manual' ? n(d.price) : 0 };
+  };
+  const car = read();
+  const price = carPrice(car);
+  const withExtra = state.split?.includeExtra !== false;
+  const fuelCt = car.consumption * price;
+  const total = ctPerKm(car, withExtra);
+  const sample = car.consumption > 0 ? sampleTrip(pid) : null;
+  const live = d.fuel === state.car.fuel ? state.price.mode !== 'manual' && state.price.current > 0 : Number(state.price.byFuel?.[d.fuel]) > 0;
+  const save = () => {
+    const c = read();
+    if (!(c.consumption > 0)) { toast('Bitte den Verbrauch eintragen', 'error'); return; }
+    if (d.priceMode === 'manual' && !(c.price > 0)) { toast('Bitte den festen Preis eintragen', 'error'); return; }
+    attempt(() => setDriverInfo(pid, { car: { name: d.name, ...c, price: c.price || null } })).then((ok) => { if (ok) { carDraft.pid = null; toast('Gespeichert', 'ok'); } });
+  };
+  return h('div', { class: 'stack car-editor' },
+    existing && !existing.own ? note('Bisher das Auto der Gruppe – mit „Speichern“ wird es dein eigenes.') : null,
+    field('Auto', h('input', { type: 'text', value: d.name, placeholder: 'z. B. VW Golf', disabled: !editable, 'data-focus-key': `car-name-${pid}`, oninput: (e) => { d.name = e.target.value; } })),
+    h('div', { class: 'two' },
+      field('Kraftstoff', h('select', { disabled: !editable, onchange: (e) => { d.fuel = e.target.value; redraw(); } }, Object.entries(FUELS).map(([k, f]) => h('option', { value: k, selected: k === d.fuel }, f.label)))),
+      field('Verbrauch (l/100 km)', num('consumption', 0.1, 'z. B. 6,5', 'Verbrauch in Liter pro 100 km'))),
+    h('div', { class: 'field' },
+      h('span', { class: 'field-label' }, 'Spritpreis'),
+      seg([['auto', 'Automatisch'], ['manual', 'Fester Preis']], d.priceMode, (v) => { d.priceMode = v; redraw(); }, { disabled: !editable }),
+      d.priceMode === 'manual'
+        ? num('price', 0.001, 'z. B. 1,749', 'Fester Spritpreis in Euro pro Liter')
+        : h('span', { class: 'field-hint' }, `${FUELS[d.fuel]?.label || ''} gerade ${fmtPrice(price)}/l · ${live ? 'Tankstellen an eurer Strecke' : 'Preis der Gruppe'}`)),
+    field('Verschleiß & Nebenkosten (ct/km)', num('extraPerKm', 0.5, '0', 'Verschleiß in Cent pro Kilometer'), withExtra ? 'Reifen, Wartung, Wertverlust – optional' : 'Wird in dieser Gruppe nicht abgerechnet (Gruppe → Aufteilung)'),
+    car.consumption > 0 ? h('div', { class: 'calc-box' },
+      h('div', { class: 'calc-title' }, 'So wird gerechnet'),
+      h('div', { class: 'calc-grid' },
+        h('span', {}, `Sprit: ${dec(car.consumption)} l × ${fmtPrice(price)}/l ÷ 100`), h('strong', {}, `${dec(fuelCt)} ct/km`),
+        withExtra ? [h('span', {}, 'Verschleiß'), h('strong', {}, `${dec(car.extraPerKm)} ct/km`)] : null,
+        h('span', { class: 'calc-sum' }, 'Je Kilometer'), h('strong', { class: 'calc-sum' }, `${dec(total)} ct`)),
+      sample ? h('p', {}, `Eure Strecke ab ${sample.from}: ${dec(sample.km)} km ≈ ${fmtEuro((sample.km * total) / 100)} je Fahrt.`) : null) : null,
+    editable ? btn('Speichern', { kind: 'primary', full: true, onClick: save }) : null,
+    editable && existing?.own && pid !== state.defaultDriver
+      ? btn('Kein eigenes Auto', { kind: 'plain', full: true, onClick: () => attempt(() => setDriverInfo(pid, { car: null })).then((ok) => { if (ok) carDraft.pid = null; }) }) : null,
+    note('Gilt für diese und alle kommenden Wochen, wenn mit diesem Auto gefahren wird. Abgeschlossene Wochen bleiben, wie sie abgerechnet wurden.'));
+}
+
+registerSheet('car', ({ pid }) => {
+  const p = personById(pid);
+  if (!p) return null;
+  const mine = pid === me();
+  return sheet({ title: mine ? 'Mein Auto' : `Auto von ${p.name}`, sub: mine ? null : isAdmin() ? 'Du trägst für diese Person ein' : null, body: carEditor(pid) });
+});
+
+/** Gruppe → Fahrzeuge: wer fahren kann, mit seinem Auto und den Kosten je km. */
+function vehicles() {
+  const m = model();
+  const mine = me();
+  const admin = isAdmin();
+  const active = persons().filter(isActive);
+  const drivers = active.filter((p) => m.canDrive(p) || carOf(p, state));
+  const riders = active.filter((p) => !drivers.includes(p));
+  const withExtra = state.split?.includeExtra !== false;
+  const rows = drivers.map((p) => {
+    const c = carOf(p, state);
+    const open = p.id === mine || admin ? () => openSheet('car', { pid: p.id }) : null;
+    if (!c) {
+      return row({ lead: h('span', { class: 'car-ic', style: { '--pc': p.color } }, icon('car', { size: 19 })), title: p.name, sub: `kein Auto eingetragen · gerechnet wird mit ${carOf(personById(state.defaultDriver), state)?.name || 'dem Auto der Gruppe'}`, tone: 'warn', onClick: open });
+    }
+    return row({
+      lead: h('span', { class: 'car-ic', style: { '--pc': p.color } }, icon('car', { size: 19 })),
+      title: carName(c, p),
+      sub: [p.id === mine ? 'Dein Auto' : p.name, c.own ? null : 'bisher Auto der Gruppe', FUELS[c.fuel]?.label, `${dec(c.consumption)}\u00a0l`, withExtra && Number(c.extraPerKm) > 0 ? `${dec(c.extraPerKm)}\u00a0ct/km` : null, Number(c.price) > 0 ? `fest ${fmtPrice(Number(c.price))}` : null].filter(Boolean).join(' · '),
+      value: `${dec(ctPerKm(c, withExtra))}\u00a0ct/km`,
+      onClick: open,
+    });
+  });
+  if (riders.length) rows.push(row({ lead: h('span', { class: 'car-ic none' }, icon('users', { size: 18 })), title: riders.map((p) => p.name).join(', '), sub: riders.length > 1 ? 'kein Auto · fahren nur mit' : 'kein Auto · fährt nur mit' }));
+  return section('Fahrzeuge', list(...rows), { foot: 'Jeder trägt sein Auto unter „Ich“ selbst ein. Gerechnet wird mit dem Auto, das an dem Tag fährt.' });
 }
 
 // ---------- Mitfahrer (Admin) ----------
@@ -179,7 +303,9 @@ registerSheet('person', ({ pid }) => {
         part === 'absence' ? h('div', { class: 'inset' }, absenceEditor(pid, { onSaved: () => toggle('absence') })) : null,
         pid === state.defaultDriver ? null : switchRow({ title: 'Kann auch fahren', checked: m.canDrive(p), onChange: (v) => attempt(() => setDriverInfo(pid, { drives: v })) }),
       ),
-      m.canDrive(p) && pid !== state.defaultDriver ? carFields(pid) : null,
+      m.canDrive(p) ? list(
+        row({ title: 'Auto', value: carOf(p, state) ? carName(carOf(p, state), p) : 'eintragen', onClick: () => toggle('car'), chevron: false, trail: icon(part === 'car' ? 'chevron-down' : 'chevron-right', { size: 17 }) }),
+        part === 'car' ? h('div', { class: 'inset' }, carEditor(pid)) : null) : null,
       inGroup() && !claim ? section('Einladen', invitePersonal(pid)) : null,
       pid !== state.defaultDriver ? btn('Entfernen', {
         kind: 'danger', full: true, ic: 'trash-2',
@@ -307,41 +433,31 @@ registerSheet('free', () => {
   });
 });
 
-// ---------- Auto & Sprit ----------
+// ---------- Spritpreise ----------
 
-/** Fahre ich selbst? Dann Verbrauch und Kraftstoff auch im Konto merken (für neue Gruppen). */
-function rememberCar() {
-  if (me() !== state.defaultDriver || !(Number(state.car.consumption) > 0)) return;
-  saveAccountData({ car: { ...accountData().car, consumption: Number(state.car.consumption), fuel: state.car.fuel, extraPerKm: Number(state.car.extraPerKm) || 0 } });
-}
-
-registerSheet('car', () => {
+registerSheet('fuel', () => {
   const fuel = liveFuel();
   const stations = fuel ? sortedStations(fuel).slice(0, 3) : [];
   const best = bestFuelTime();
   const set = (fn, text) => attempt(() => adminSet(fn, text));
   const auto = state.price.mode !== 'manual';
+  const byFuel = state.price.byFuel || {};
   return sheet({
-    title: 'Auto & Sprit',
+    title: 'Spritpreise', sub: 'Gilt für alle Autos ohne festen Preis. Verbrauch und Verschleiß trägt jeder unter „Ich → Mein Auto“ ein.',
     body: [
-      h('div', { class: 'two' },
-        field('Verbrauch (l/100 km)', h('input', { type: 'number', min: 0, step: 0.1, inputmode: 'decimal', value: state.car.consumption, onchange: (e) => { set((s) => { s.car.consumption = Number(e.target.value); }, `Verbrauch: ${e.target.value} l/100 km`); rememberCar(); } })),
-        field('Kraftstoff', h('select', { onchange: (e) => { set((s) => { s.car.fuel = e.target.value; applyPriceMode(s); }, `Kraftstoff: ${FUELS[e.target.value]?.label}`); rememberCar(); } },
-          Object.entries(FUELS).map(([k, f]) => h('option', { value: k, selected: k === state.car.fuel }, f.label))))),
-      field('Verschleiß (ct/km)', h('input', { type: 'number', min: 0, step: 0.5, inputmode: 'decimal', value: state.car.extraPerKm, onchange: (e) => set((s) => { s.car.extraPerKm = Number(e.target.value); }, `Verschleiß: ${e.target.value} ct/km`) }), 'Optional, z. B. 8 ct/km für Reifen und Wartung'),
-      section('Spritpreis', h('div', { class: 'stack' },
-        seg([['manual', 'Fester Preis'], ['cheapest', 'Automatisch']], auto ? 'cheapest' : 'manual', (v) => set((s) => { s.price.mode = v; applyPriceMode(s); }, v === 'manual' ? 'Spritpreis: fest' : 'Spritpreis: automatisch')),
-        !auto || !(state.price.current > 0) ? field(auto ? 'Ersatzpreis (€/l)' : 'Preis (€/l)', h('input', { type: 'number', min: 0, step: 0.001, inputmode: 'decimal', value: state.price.manual, onchange: (e) => set((s) => { s.price.manual = Number(e.target.value); }, `Spritpreis: ${e.target.value} €/l`) })) : null,
-        auto ? [
-          !fuel ? note(`Für ${FUELS[state.car.fuel]?.label} gibt es keine Live-Preise.`) : null,
-          fuel ? field('Tankerkönig-Schlüssel', h('input', { type: 'text', value: state.apiKey, placeholder: 'kostenlos bei tankerkoenig.de', spellcheck: false, autocapitalize: 'off', onchange: (e) => update((s) => { s.apiKey = e.target.value.trim(); }) }), 'Bleibt nur auf diesem Gerät') : null,
-          fuel && state.apiKey ? btn(stationsLoading() ? 'Lädt …' : 'Preise an der Strecke laden', { kind: 'tinted', full: true, ic: 'refresh-cw', disabled: stationsLoading(), onClick: loadStations }) : null,
-          stations.length ? list(...stations.map((st) => row({
-            title: st.brand || st.name, sub: `${st.address}${st.isOpen ? '' : ' · geschlossen'}`, value: fmtPrice(st[fuel]),
-            trail: st.id === state.price.stationId ? icon('check', { size: 16 }) : null, chevron: false, onClick: () => stationSelected(st.id),
-          }))) : null,
-          stations.length ? note(`Meist am günstigsten ${best.start}–${best.end} Uhr. Preise: tankerkoenig.de (CC BY 4.0)`) : null,
-        ] : null)),
+      seg([['manual', 'Fester Preis'], ['cheapest', 'Automatisch']], auto ? 'cheapest' : 'manual', (v) => set((s) => { s.price.mode = v; applyPriceMode(s); }, v === 'manual' ? 'Spritpreis: fest' : 'Spritpreis: automatisch')),
+      !auto || !(state.price.current > 0) ? field(auto ? 'Ersatzpreis (€/l)' : 'Preis (€/l)', h('input', { type: 'number', min: 0, step: 0.001, inputmode: 'decimal', value: state.price.manual, onchange: (e) => set((s) => { s.price.manual = Number(e.target.value); }, `Spritpreis: ${e.target.value} €/l`) })) : null,
+      auto ? [
+        !fuel ? note(`Für ${FUELS[state.car.fuel]?.label} gibt es keine Live-Preise.`) : null,
+        fuel ? field('Tankerkönig-Schlüssel', h('input', { type: 'text', value: state.apiKey, placeholder: 'kostenlos bei tankerkoenig.de', spellcheck: false, autocapitalize: 'off', onchange: (e) => update((s) => { s.apiKey = e.target.value.trim(); }) }), 'Bleibt nur auf diesem Gerät') : null,
+        fuel && state.apiKey ? btn(stationsLoading() ? 'Lädt …' : 'Preise an der Strecke laden', { kind: 'tinted', full: true, ic: 'refresh-cw', disabled: stationsLoading(), onClick: loadStations }) : null,
+        Object.keys(byFuel).length ? list(...['e10', 'e5', 'diesel'].filter((f) => byFuel[f] > 0).map((f) => row({ title: FUELS[f].label, value: fmtPrice(f === state.car.fuel && state.price.current > 0 ? state.price.current : byFuel[f]) }))) : null,
+        stations.length ? section(`Tankstellen · ${FUELS[state.car.fuel]?.label}`, list(...stations.map((st) => row({
+          title: st.brand || st.name, sub: `${st.address}${st.isOpen ? '' : ' · geschlossen'}`, value: fmtPrice(st[fuel]),
+          trail: st.id === state.price.stationId ? icon('check', { size: 16 }) : null, chevron: false, onClick: () => stationSelected(st.id),
+        })))) : null,
+        stations.length ? note(`Meist am günstigsten ${best.start}–${best.end} Uhr. Preise: tankerkoenig.de (CC BY 4.0)`) : null,
+      ] : null,
     ],
   });
 });

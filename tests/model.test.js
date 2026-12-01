@@ -343,8 +343,8 @@ test('Schulferien: nach Regelplan keine Fahrt, eigener Eintrag geht vor, nicht r
 
 // ---------- Etappe 1: Rhythmus, Abwesenheit, fahrfreie Zeiten, mehrere Fahrer ----------
 
-import { planOn, weekInRhythm, absenceOn, freeOn, carFor, carsOf } from '../js/model.js';
-import { stopTimes, fmtTime } from '../js/calc.js';
+import { planOn, weekInRhythm, absenceOn, freeOn, carFor, carsOf, carOf } from '../js/model.js';
+import { stopTimes, fmtTime, legCost } from '../js/calc.js';
 
 test('Rhythmus: jede 2. Woche, ausgewählte Wochen, nach Absprache', () => {
   const every2 = { plan: withPlanVersion([], '2026-09-28', MOFR, MOFR, 1, { mode: 'weeks', every: 2 }) };
@@ -432,6 +432,30 @@ test('Eigenes Auto je Fahrer: Verbrauch und Preis seines Kraftstoffs', () => {
   assert.deepEqual(carFor(week, 'max'), { consumption: 6, price: 1.7, extraPerKm: 8, fuel: 'e10' });
   assert.deepEqual(carFor(week, 'anna'), { consumption: 5, price: 1.6, extraPerKm: 8, fuel: 'diesel' });
   assert.equal(week.cars.ben, undefined);
+});
+
+test('Eigenes Auto je Profil: Name, fester Spritpreis und Verschleiß des Besitzers', () => {
+  const cars = carsOf([
+    { id: 'anna', car: { name: 'Skoda Octavia', consumption: 5.1, fuel: 'diesel', extraPerKm: 6 } },
+    { id: 'ben', car: { name: 'Opel Corsa', consumption: 5.6, fuel: 'e10', extraPerKm: 0, price: 1.799 } },
+  ]);
+  const week = { consumption: 6.2, price: 1.739, extraPerKm: 8, fuel: 'e10', cars, prices: { diesel: 1.649 } };
+  // automatischer Preis für Diesel, eigener Verschleiß
+  assert.deepEqual(carFor(week, 'anna'), { consumption: 5.1, price: 1.649, extraPerKm: 6, fuel: 'diesel', name: 'Skoda Octavia' });
+  // fester Preis schlägt den automatischen, Verschleiß 0 bleibt 0
+  assert.deepEqual(carFor(week, 'ben'), { consumption: 5.6, price: 1.799, extraPerKm: 0, fuel: 'e10', name: 'Opel Corsa', fixedPrice: true });
+  // Kosten einer Strecke mit Bennis Auto: 37 km × (5,1 l × 1,649 € / 100 + 6 ct) = 5,33 €
+  const c = legCost(37, carFor(week, 'anna'));
+  assert.equal(Math.round(c.total * 100) / 100, 5.33);
+});
+
+test('Auto zum Anzeigen: eigenes, beim Hauptfahrer sonst das der Gruppe', () => {
+  const shared = { defaultDriver: 'max', car: { consumption: 6.5, fuel: 'e10', extraPerKm: 0 } };
+  assert.equal(carOf({ id: 'max' }, shared).own, false);
+  assert.equal(carOf({ id: 'max' }, shared).consumption, 6.5);
+  assert.equal(carOf({ id: 'max', car: { consumption: 5, fuel: 'diesel' } }, shared).own, true);
+  assert.equal(carOf({ id: 'anna' }, shared), null);
+  assert.equal(carOf({ id: 'anna', car: { consumption: 0 } }, shared), null);
 });
 
 test('Abholzeiten: rückwärts von der Ankunft, vorwärts ab der Abfahrt', () => {

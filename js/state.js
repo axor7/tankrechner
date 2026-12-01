@@ -155,6 +155,12 @@ export function effectivePrice(s = state) {
   return Number(s.price.manual) || 0;
 }
 
+/** Automatischer Spritpreis für einen Kraftstoff (Preis der Gruppe; andere Kraftstoffe von den Tankstellen an der Strecke). */
+export function priceForFuel(fuel, s = state) {
+  if (!fuel || fuel === s.car?.fuel) return effectivePrice(s);
+  return Number(s.price?.byFuel?.[fuel]) || effectivePrice(s);
+}
+
 /** Aktuelle Wochenwerte (für laufende und künftige Wochen). */
 export const liveSnap = () => liveWeekSnap(state, model().persons, effectivePrice());
 

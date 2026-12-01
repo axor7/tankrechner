@@ -1,6 +1,7 @@
 // Fenster „Einzelfahrt“ (aus „Fahrten“): Was kostet eine Fahrt außer der Reihe – Ausflug, Ikea, Flughafen?
 // Nur zum Ausrechnen – an der Abrechnung ändert sich nichts. Eingaben bleiben auf diesem Gerät.
-import { state, update, personById, effectivePrice } from '../state.js';
+import { state, update, personById, priceForFuel } from '../state.js';
+import { carOf } from '../model.js';
 import { FUELS, singleTripCost } from '../calc.js';
 import { fetchRoute } from '../api.js';
 import { me } from '../actions.js';
@@ -14,6 +15,9 @@ import { fmtEuro, fmtKm, fmtL, fmtDuration, fmtPrice } from '../ui.js';
 const blank = () => ({ start: null, dest: null, stops: [], roundTrip: false, people: 1, consumption: null, price: null, extra: null, extraPerKm: null, edit: false, recent: [] });
 const get = () => ({ ...blank(), ...(state.ui.single || {}) });
 const set = (fn) => update((s) => { s.ui.single = { ...blank(), ...(s.ui.single || {}) }; fn(s.ui.single); });
+
+/** Mein Auto (sonst das der Gruppe) – damit rechnet die Einzelfahrt. */
+const myCar = () => carOf(personById(me()), state) || { ...state.car, consumption: Number(state.car?.consumption) || 0 };
 
 const myAddress = () => {
   const p = personById(me()) || personById(state.defaultDriver);
@@ -73,7 +77,7 @@ function recentChips(sg) {
 }
 
 function resultCard(sg, r, start) {
-  const fuel = FUELS[state.car.fuel]?.label || '';
+  const fuel = FUELS[myCar().fuel]?.label || '';
   const via = sg.stops.filter((x) => x?.lat != null).length;
   const shareMsg = [
     `🚗 ${place(start)} → ${place(sg.dest)}${via ? ` (über ${via} Stopp${via > 1 ? 's' : ''})` : ''}${sg.roundTrip ? ' und zurück' : ''}`,
@@ -100,9 +104,10 @@ registerSheet('calc', () => {
   const sg = get();
   ensureRoute(sg);
   const start = startPoint(sg);
-  const consumption = sg.consumption ?? (Number(state.car?.consumption) || 0);
-  const price = sg.price ?? effectivePrice();
-  const extraPerKm = sg.extraPerKm ?? (Number(state.car?.extraPerKm) || 0);
+  const car = myCar();
+  const consumption = sg.consumption ?? (Number(car.consumption) || 0);
+  const price = sg.price ?? (Number(car.price) > 0 ? Number(car.price) : priceForFuel(car.fuel));
+  const extraPerKm = sg.extraPerKm ?? (Number(car.extraPerKm) || 0);
   const withExtra = extraPerKm > 0 && (sg.extra ?? state.split?.includeExtra !== false);
   const r = result && !result.loading && !result.error ? singleTripCost({
     km: result.distance / 1000, minutes: result.duration / 60, consumption, price,
