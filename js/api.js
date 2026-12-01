@@ -75,8 +75,67 @@ function slowMeters(legs) {
 /**
  * Route über alle Stopps. Liefert bis zu 3 Alternativen (nur bei 2 Stopps).
  * Ergebnis: [{distance (m), duration (s), coords: [[lat,lng]], legs: [{distance, duration}], wpIdx: []}]
+ * Mit eigenen Wegpunkten (wp): Valhalla – OSRM lässt z. B. Straßen mit Gewichtsgrenze unter 2 t aus
+ * und wendet dann kurz vor dem Wegpunkt. Klappt Valhalla nicht, rechnet OSRM.
  */
-export async function fetchRoute(stops, { alternatives = stops.length === 2, steps = false } = {}) {
+export async function fetchRoute(stops, opts = {}) {
+  if (stops.some((s) => s.wp)) {
+    try { return [await valhallaStops(stops)]; } catch { /* weiter mit OSRM */ }
+  }
+  return osrmRoute(stops, opts);
+}
+
+const STREETS_ONLY = { min_road_class: 'residential' }; // keine Einfahrten, Parkplätze, Feldwege
+
+/** Valhalla-Route über Stopps: eigene Wegpunkte ohne Wenden (break_through) und nur auf richtigen Straßen. */
+async function valhallaTrip(stops, directions = false) {
+  const body = {
+    locations: stops.map((s) => ({
+      lat: s.lat, lon: s.lng, type: s.wp ? 'break_through' : 'break',
+      ...(s.wp ? { search_filter: STREETS_ONLY } : {}),
+      ...(s.bearing != null ? { heading: Math.round(s.bearing), heading_tolerance: 60 } : {}),
+    })),
+    costing: 'auto', units: 'kilometers', language: 'de-DE', directions_type: directions ? 'maneuvers' : 'none',
+  };
+  const res = await fetch(`${VALHALLA}/route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!data.trip) throw new Error(data.error || `Valhalla: HTTP ${res.status}`);
+  return data.trip;
+}
+
+/** Wie osrmRoute, nur mit Valhalla: { distance, duration, coords, legs: [{ distance, duration }], wpIdx } */
+async function valhallaStops(stops) {
+  const t = await valhallaTrip(stops);
+  const coords = [];
+  const wpIdx = [];
+  for (const l of t.legs) {
+    const line = decodePolyline6(l.shape);
+    wpIdx.push(coords.length);
+    coords.push(...(coords.length ? line.slice(1) : line));
+  }
+  wpIdx.push(coords.length - 1);
+  return {
+    distance: t.summary.length * 1000, duration: t.summary.time, coords, wpIdx,
+    legs: t.legs.map((l) => ({ distance: l.summary.length * 1000, duration: l.summary.time })),
+  };
+}
+
+/**
+ * Nächste richtige Straße zu einem angetippten Punkt (Valhalla): { lat, lng, name } oder null.
+ * So landet ein Wegpunkt auf der gemeinten Straße statt in einer Einfahrt daneben.
+ */
+export async function snapToStreet(lat, lng) {
+  const res = await fetch(`${VALHALLA}/locate`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ locations: [{ lat, lon: lng, search_filter: STREETS_ONLY }], costing: 'auto', verbose: true }),
+  });
+  const data = await res.json();
+  const e = data?.[0]?.edges?.find((x) => x.correlated_lat != null);
+  if (!e || e.distance > 150) return null;
+  return { lat: e.correlated_lat, lng: e.correlated_lon, name: (e.edge_info?.names || []).find((n) => !/^[A-Z]{1,2} ?\d/.test(n)) || e.edge_info?.names?.[0] || null };
+}
+
+async function osrmRoute(stops, { alternatives = stops.length === 2, steps = false } = {}) {
   const coords = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
   const alt = alternatives && stops.length === 2 ? 'true' : 'false';
   const data = await getJSON(`${OSRM}/route/v1/driving/${coords}?${bearingsParam(stops)}overview=full&geometries=geojson&steps=${steps}&alternatives=${alt}`);
@@ -104,6 +163,14 @@ export async function fetchRoute(stops, { alternatives = stops.length === 2, ste
  * → { distance (m), duration (s), refs: [Straßennummern] }
  */
 export async function fetchRouteInfo(stops) {
+  if (stops.some((s) => s.wp)) {
+    try {
+      const t = await valhallaTrip(stops, true);
+      const refs = new Set();
+      for (const l of t.legs) for (const m of l.maneuvers || []) for (const n of m.street_names || []) if (/^[ABLKS] ?\d/.test(n)) refs.add(n.replace(/^([A-Z]+)(\d)/, '$1 $2'));
+      return { distance: t.summary.length * 1000, duration: t.summary.time, refs: [...refs] };
+    } catch { /* weiter mit OSRM */ }
+  }
   const coords = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
   const data = await getJSON(`${OSRM}/route/v1/driving/${coords}?${bearingsParam(stops)}overview=false&steps=true&alternatives=false`);
   if (data.code !== 'Ok') throw new Error(data.message || data.code);

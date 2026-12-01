@@ -2,7 +2,7 @@
 // Oben die nächste Fahrt, darunter die nächsten Tage – jeder Tag mit einem Tipp an- oder abzusagen.
 import { state, update, model, personById, activePersons, todayIso } from '../state.js';
 import { FUELS } from '../calc.js';
-import { dayTrip, usualTrip, weekSummary, weekMondays, placeName, pointName } from '../dayroute.js';
+import { dayTrip, usualTrip, weekSummary, weekMondays, placeName, snapPoint } from '../dayroute.js';
 import { miniMap } from '../minimap.js';
 import { addDays, mondayOf, weekDates, isoWeek, fmtTime, weekdayIndex } from '../calc.js';
 import { planOn, absenceOn, activeDetours, isActive } from '../model.js';
@@ -344,13 +344,13 @@ const singleDay = (d, date) => d && d.from === date && d.until === date;
 
 /** Wegpunkt per Antippen: nur für diese Fahrt (Datum + Richtung), auch rückwirkend. */
 async function addTripWaypoint(dt, latlng) {
-  const place = await pointName(latlng.lat, latlng.lng).catch(() => 'Wegpunkt');
-  attempt(() => { addWaypoint({ dir: dt.dir, lat: latlng.lat, lng: latlng.lng, place, from: dt.date, until: dt.date }); toast(`Diese Fahrt geht jetzt über ${place}`, 'ok'); });
+  const p = await snapPoint(latlng);
+  attempt(() => { addWaypoint({ dir: dt.dir, lat: p.lat, lng: p.lng, place: p.place, from: dt.date, until: dt.date }); toast(`Diese Fahrt geht jetzt über ${p.place}`, 'ok'); });
 }
 
 async function moveTripWaypoint(id, latlng) {
-  const place = await pointName(latlng.lat, latlng.lng).catch(() => null);
-  attempt(() => moveWaypoint(id, { lat: latlng.lat, lng: latlng.lng, place }));
+  const p = await snapPoint(latlng);
+  attempt(() => moveWaypoint(id, { lat: p.lat, lng: p.lng, place: p.place }));
 }
 
 /** Wegpunkte, über die diese Fahrt geht: nur für diese Fahrt (entfernen) oder allgemein (an diesem Tag aussetzen). */

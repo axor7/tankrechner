@@ -5,7 +5,7 @@ import { state, update, model, personById, liveSnap, allRoutes, frozenWeeks, tod
 import { calcTrip, resolveLegs, stopTimes, routeKey, mondayOf, weekDates, addDays, weekdayIndex } from './calc.js';
 import { tripSnap, planOn } from './model.js';
 import { tripResult, dirsNow } from './derived.js';
-import { fetchRoute, reverseGeocode } from './api.js';
+import { fetchRoute, reverseGeocode, snapToStreet } from './api.js';
 import { isAdmin } from './account.js';
 
 /** Ort aus einer Adresse: „Hauptstr. 5, 75015 Bretten“ → „Bretten“. */
@@ -28,6 +28,21 @@ export async function pointName(lat, lng) {
   const first = String(label).split(',')[0].trim().replace(/\s+\d+\s*[a-zA-Z]?$/, ''); // ohne Hausnummer
   const town = placeName(label);
   return town && town !== first && !/^\d/.test(first) ? `${first} (${town})` : first || town || 'Wegpunkt';
+}
+
+/**
+ * Angetippten Punkt auf die gemeinte Straße setzen (nicht in eine Einfahrt daneben) und benennen:
+ * → { lat, lng, place } – z. B. „Am Fridolin (Ilmenau)“. Ohne Straße in der Nähe: der Punkt selbst.
+ */
+export async function snapPoint(latlng) {
+  const street = await snapToStreet(latlng.lat, latlng.lng).catch(() => null);
+  const at = street || { lat: latlng.lat, lng: latlng.lng };
+  let place = await pointName(at.lat, at.lng).catch(() => 'Wegpunkt');
+  if (street?.name) {
+    const town = place.match(/\(([^)]+)\)$/)?.[1];
+    place = town && town !== street.name ? `${street.name} (${town})` : street.name;
+  }
+  return { lat: at.lat, lng: at.lng, place };
 }
 
 /**

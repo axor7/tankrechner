@@ -2,7 +2,7 @@
 // Admins legen hier Ziel, Start und Reihenfolge fest und wählen bei einer Sperrung die Ausweichroute.
 import { state, update, model, personById, todayIso } from '../state.js';
 import { effectiveOrder, isActive, driverOrder } from '../model.js';
-import { routeGeometry, placeName, pointName } from '../dayroute.js';
+import { routeGeometry, placeName, snapPoint } from '../dayroute.js';
 import { isAdmin } from '../account.js';
 import { adminSet, setAddress, applyDetour, setDetourDates, deleteDetour, normalRouteFromToday, addWaypoint, moveWaypoint } from '../actions.js';
 import { isClosure, statusText, cleanTitle, trafficStamp } from '../traffic.js';
@@ -250,14 +250,14 @@ export const pickingVia = () => ui.pickVia && isAdmin();
 /** Allgemeiner Wegpunkt ab heute (bis auf Weiteres) für die gerade gezeigte Richtung. */
 export async function addGroupWaypoint(latlng) {
   const dir = routeDir();
-  const place = await pointName(latlng.lat, latlng.lng).catch(() => 'Wegpunkt');
-  attempt(() => { addWaypoint({ dir, lat: latlng.lat, lng: latlng.lng, place, from: todayIso() }); refreshRoute(); toast(`${DIR[dir]} geht ab heute über ${place}`, 'ok'); });
+  const p = await snapPoint(latlng);
+  attempt(() => { addWaypoint({ dir, lat: p.lat, lng: p.lng, place: p.place, from: todayIso() }); refreshRoute(); toast(`${DIR[dir]} geht ab heute über ${p.place}`, 'ok'); });
 }
 
 /** Wegpunkt auf der Karte verschoben. */
 export async function moveGroupWaypoint(id, latlng) {
-  const place = await pointName(latlng.lat, latlng.lng).catch(() => null);
-  attempt(() => { moveWaypoint(id, { lat: latlng.lat, lng: latlng.lng, place }); refreshRoute(); });
+  const p = await snapPoint(latlng);
+  attempt(() => { moveWaypoint(id, { lat: p.lat, lng: p.lng, place: p.place }); refreshRoute(); });
 }
 
 function waypointsSection(dir, admin) {
