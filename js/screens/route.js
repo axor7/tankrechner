@@ -1,11 +1,12 @@
 // Bildschirm „Strecke“ (aus „Gruppe“): Karte mit Hin- oder Rückfahrt, Sperrungen und Umleitung, die Halte in Reihenfolge.
 // Admins legen hier Ziel, Start und Reihenfolge fest und wählen bei einer Sperrung die Ausweichroute.
 import { state, update, model, personById, todayIso } from '../state.js';
-import { effectiveOrder, isActive } from '../model.js';
+import { effectiveOrder, isActive, driverOrder } from '../model.js';
+import { routeGeometry, placeName } from '../dayroute.js';
 import { isAdmin } from '../account.js';
 import { adminSet, setAddress, applyDetour, setDetourDates, deleteDetour, normalRouteFromToday } from '../actions.js';
 import { isClosure, statusText, cleanTitle, trafficStamp } from '../traffic.js';
-import { routeDir, displayRoute, routeInfo, variantInfo, findDetours, clearSuggestions, getSuggestions, getTraffic, loadTraffic, refreshTraffic, refreshRoute, relevantClosures } from '../engine.js';
+import { routeDir, displayRoute, routeInfo, variantInfo, findDetours, clearSuggestions, getSuggestions, getTraffic, loadTraffic, refreshTraffic, refreshRoute, relevantClosures, refreshDriverOrders, substitutes } from '../engine.js';
 import { addressInput } from '../address.js';
 import { h, icon, header, section, list, card, row, switchRow, seg, btn, note, field, avatar, attempt, toast, registerSheet, openSheet, sheet } from '../kit.js';
 import { nameOf, shortLabel } from '../plan.js';
@@ -97,9 +98,18 @@ function closureCard(dir, x, admin) {
 
 // ---------- Halte & Abholreihenfolge ----------
 
-/** Abhol- (hin) bzw. Absetz-Reihenfolge (zurück): alle Mitfahrer mit Adresse, ohne den Hauptfahrer. */
-export function orderSeq(dir) {
+const isMain = (driver) => !driver || driver === state.defaultDriver;
+
+/**
+ * Abhol- (hin) bzw. Absetz-Reihenfolge (zurück), wenn driver fährt (Standard: Hauptfahrer).
+ * Vertretung: ihre eigene Reihenfolge (auch mit dem Hauptfahrer als Mitfahrer), zurück umgekehrt.
+ */
+export function orderSeq(dir, driver = state.defaultDriver) {
   const persons = model().persons.filter(isActive);
+  if (!isMain(driver)) {
+    const seq = driverOrder(state, persons, driver);
+    return dir === 'rueck' ? [...seq].reverse() : seq;
+  }
   const pickups = effectiveOrder(state, persons);
   if (dir !== 'rueck') return pickups;
   return state.returnOrder?.length
@@ -108,39 +118,55 @@ export function orderSeq(dir) {
 }
 
 /** Ist die Reihenfolge von Hand festgelegt? (sonst: hin = kürzeste Strecke, zurück = Hinfahrt umgekehrt) */
-export const orderManual = (dir) => !!(dir === 'rueck' ? state.returnOrder?.length : state.order?.length);
+export const orderManual = (dir, driver = state.defaultDriver) => (isMain(driver)
+  ? !!(dir === 'rueck' ? state.returnOrder?.length : state.order?.length)
+  : !!state.driverOrders?.[driver]?.order?.length);
+
+/** Ist die beste Reihenfolge für diese Vertretung schon berechnet? */
+export const orderComputed = (driver) => isMain(driver) || !!state.driverOrders?.[driver]?.best?.length;
 
 /** „Anna → Ben → Clara“ */
-export const orderText = (dir = 'hin') => orderSeq(dir).map(nameOf).join(' → ');
+export const orderText = (dir = 'hin', driver) => orderSeq(dir, driver).map(nameOf).join(' → ');
 
 /** Person in der Reihenfolge um einen Platz verschieben (d = -1 früher, +1 später). Nur Admins. */
-function moveStop(dir, k, d) {
-  const o = [...orderSeq(dir)];
+function moveStop(dir, k, d, driver = state.defaultDriver) {
+  const o = [...orderSeq(dir, driver)];
   if (k + d < 0 || k + d >= o.length) return;
   [o[k], o[k + d]] = [o[k + d], o[k]];
+  if (!isMain(driver)) {
+    attempt(() => adminSet((s) => { s.driverOrders = { ...(s.driverOrders || {}), [driver]: { ...(s.driverOrders?.[driver] || {}), order: o } }; },
+      `Reihenfolge, wenn ${nameOf(driver)} fährt: ${o.map(nameOf).join(' → ')}`));
+    return;
+  }
   attempt(() => adminSet((s) => { if (dir === 'rueck') s.returnOrder = o; else s.order = o; }, `${DIR[dir]}: ${o.map(nameOf).join(' → ')}`));
   refreshRoute();
 }
 
-function resetOrder(dir) {
+function resetOrder(dir, driver = state.defaultDriver) {
+  if (!isMain(driver)) {
+    attempt(() => adminSet((s) => { s.driverOrders = { ...(s.driverOrders || {}), [driver]: { ...(s.driverOrders?.[driver] || {}), order: null } }; },
+      `Reihenfolge, wenn ${nameOf(driver)} fährt: automatisch`));
+    refreshDriverOrders();
+    return;
+  }
   attempt(() => adminSet((s) => { if (dir === 'hin') s.order = null; else s.returnOrder = null; }, `${DIR[dir]}: Reihenfolge automatisch`));
   refreshRoute(true);
 }
 
-const arrows = (dir, k, n) => h('span', { class: 'row-inline' },
-  h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Früher', disabled: k === 0, onclick: () => moveStop(dir, k, -1) }, icon('arrow-up', { size: 17 })),
-  h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Später', disabled: k === n - 1, onclick: () => moveStop(dir, k, 1) }, icon('arrow-down', { size: 17 })));
+const arrows = (dir, k, n, driver) => h('span', { class: 'row-inline' },
+  h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Früher', disabled: k === 0, onclick: () => moveStop(dir, k, -1, driver) }, icon('arrow-up', { size: 17 })),
+  h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Später', disabled: k === n - 1, onclick: () => moveStop(dir, k, 1, driver) }, icon('arrow-down', { size: 17 })));
 
-/** Liste der Halte in Fahrtrichtung; mit Pfeilen, wenn editable. */
-function stopList(dir, editable) {
-  const driver = personById(state.defaultDriver);
-  const seq = orderSeq(dir);
+/** Liste der Halte in Fahrtrichtung, wenn driverId fährt; mit Pfeilen, wenn editable. */
+function stopList(dir, editable, driverId = state.defaultDriver) {
+  const driver = personById(driverId);
+  const seq = orderSeq(dir, driverId);
   const destRow = row({ lead: h('span', { class: 'dot-ic' }, icon('flag', { size: 14 })), title: shortLabel(state.destination?.label) || 'Ziel', sub: dir === 'rueck' ? 'Start' : 'Ziel' });
   const startRow = row({ lead: avatar(driver?.id, 'm'), title: driver?.name || 'Fahrer', sub: dir === 'rueck' ? 'Ende' : 'Start' });
   const rows = seq.map((pid, k) => row({
     lead: h('span', { class: 'order-lead' }, h('span', { class: 'order-num' }, String(k + 1)), avatar(pid, 'm')),
     title: nameOf(pid), sub: shortLabel(personById(pid)?.address?.label),
-    trail: editable ? arrows(dir, k, seq.length) : null,
+    trail: editable ? arrows(dir, k, seq.length, driverId) : null,
   }));
   return list(dir === 'rueck' ? destRow : startRow, ...rows, dir === 'rueck' ? startRow : destRow);
 }
@@ -160,31 +186,51 @@ function stopsSection(dir, admin) {
   { action: admin ? h('button', { type: 'button', class: 'link-btn', onclick: () => { ui.edit = !ui.edit; update(() => {}); } }, ui.edit ? 'Fertig' : 'Ändern') : null });
 }
 
-/** Fenster „Abholreihenfolge“ (aus Gruppe → Fahrt und aus dem Tag-Fenster). */
-registerSheet('order', ({ dir: wanted } = {}) => {
+/** Länge der ganzen Strecke, wenn driver fährt und alle mitfahren (lädt im Hintergrund). */
+function fullDistance(dir, driver) {
+  if (isMain(driver)) return displayRoute(dir);
+  const d = personById(driver);
+  const pts = orderSeq('hin', driver).map((id) => personById(id)?.address).filter((a) => a?.lat != null);
+  const stops = [d.address, ...pts, state.destination].map((a) => ({ lat: a.lat, lng: a.lng }));
+  return routeGeometry(dir === 'rueck' ? [...stops].reverse() : stops);
+}
+
+/** Fenster „Abholreihenfolge“ (aus Gruppe → Fahrt und aus dem Tag-Fenster). driver: für wen (Vertretung). */
+registerSheet('order', ({ dir: wanted, driver: wantedDriver } = {}) => {
   const admin = isAdmin();
-  const dirs = state.roundTrip !== false ? ['hin', 'rueck'] : ['hin'];
+  const main = state.defaultDriver;
+  const subs = substitutes();
+  const driver = subs.some((p) => p.id === wantedDriver) ? wantedDriver : main;
+  const sub = driver !== main;
+  const dirs = state.roundTrip !== false && !sub ? ['hin', 'rueck'] : ['hin'];
   const dir = dirs.includes(wanted) ? wanted : 'hin';
-  const driver = personById(state.defaultDriver);
-  const ready = driver?.address?.lat && state.destination?.lat;
+  const drv = personById(driver);
+  const ready = personById(main)?.address?.lat && state.destination?.lat;
   const persons = model().persons.filter(isActive);
-  const noAddr = persons.filter((p) => p.id !== state.defaultDriver && !p.address?.lat);
-  const seq = orderSeq(dir);
-  const r = ready ? displayRoute(dir) : null;
+  const noAddr = persons.filter((p) => p.id !== driver && !p.address?.lat);
+  const seq = orderSeq(dir, driver);
+  const r = ready && seq.length > 1 ? fullDistance(dir, driver) : null;
+  const from = placeName(drv?.address?.label);
+  const status = orderManual(dir, driver) ? 'Von Hand festgelegt.'
+    : !orderComputed(driver) ? (admin ? 'Beste Reihenfolge wird berechnet … bis dahin gilt die normale.' : 'Die beste Reihenfolge ist noch nicht berechnet – bis dahin gilt die normale.')
+      : sub ? `Automatisch: kürzeste Strecke ab ${from || drv.name}.` : dir === 'hin' ? 'Automatisch: kürzeste Strecke.' : 'Automatisch: Hinfahrt umgekehrt.';
   return sheet({
     title: 'Abholreihenfolge',
-    sub: 'Gilt für diese und alle kommenden Wochen. Wer an einem Tag nicht mitfährt, wird übersprungen.',
+    sub: sub ? `Gilt immer, wenn ${drv.name} einspringt – in dieser und allen kommenden Wochen.` : 'Gilt für diese und alle kommenden Wochen. Wer an einem Tag nicht mitfährt, wird übersprungen.',
     body: [
-      dirs.length > 1 ? seg([['hin', 'Hinfahrt: abholen'], ['rueck', 'Rückfahrt: absetzen']], dir, (v) => openSheet('order', { dir: v })) : null,
+      subs.length ? list(row({
+        title: 'Wenn fährt',
+        trail: h('select', { class: 'mini-select', 'aria-label': 'Wer fährt', onchange: (e) => openSheet('order', { dir: 'hin', driver: e.target.value }) },
+          [personById(main), ...subs].filter(Boolean).map((p) => h('option', { value: p.id, selected: p.id === driver }, p.id === main ? `${p.name} (normal)` : `${p.name} (Vertretung)`))),
+      })) : null,
+      dirs.length > 1 ? seg([['hin', 'Hinfahrt: abholen'], ['rueck', 'Rückfahrt: absetzen']], dir, (v) => openSheet('order', { dir: v, driver })) : null,
       !ready ? note('Erst Ziel und Startadresse festlegen (Gruppe → Strecke).')
         : seq.length < 2 ? note(seq.length ? 'Nur ein Halt – da gibt es nichts zu sortieren.' : 'Noch niemand mit Abholadresse.')
-          : stopList(dir, admin),
-      ready && seq.length > 1 ? note([
-        orderManual(dir) ? 'Von Hand festgelegt.' : dir === 'hin' ? 'Automatisch: kürzeste Strecke.' : 'Automatisch: Hinfahrt umgekehrt.',
-        r?.distance ? `Ganze Strecke, wenn alle mitfahren: ${fmtKm(r.distance / 1000)} · ${fmtDuration(r.duration)}` : null,
-      ].filter(Boolean).join(' ')) : null,
-      admin && ready && seq.length > 1 && orderManual(dir)
-        ? btn(dir === 'hin' ? 'Beste Reihenfolge berechnen' : 'Wie Hinfahrt, umgekehrt', { kind: 'tinted', full: true, ic: 'sparkles', onClick: () => resetOrder(dir) }) : null,
+          : stopList(dir, admin, driver),
+      ready && seq.length > 1 ? note([status, r?.distance ? `Ganze Strecke, wenn alle mitfahren: ${fmtKm(r.distance / 1000)} · ${fmtDuration(r.duration)}` : null].filter(Boolean).join(' ')) : null,
+      sub && ready ? note('Zurück wird in umgekehrter Reihenfolge abgesetzt.') : null,
+      admin && ready && seq.length > 1 && orderManual(dir, driver)
+        ? btn(dir === 'hin' ? 'Beste Reihenfolge berechnen' : 'Wie Hinfahrt, umgekehrt', { kind: 'tinted', full: true, ic: 'sparkles', onClick: () => resetOrder(dir, driver) }) : null,
       noAddr.length ? note(`Ohne Adresse (steigen beim Fahrer zu): ${noAddr.map((p) => p.name).join(', ')}`) : null,
       !admin ? note('Ändern können nur Admins der Gruppe (in der Regel der Fahrer).') : null,
     ],

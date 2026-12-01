@@ -104,6 +104,44 @@ export const refreshRoute = debounce(async (force = false) => {
   }
 }, 400);
 
+// ---------- Beste Reihenfolge für Vertretungen ----------
+
+const orderBusy = new Set();
+const orderFailed = new Map(); // pid → Schlüssel, für den es nicht geklappt hat (nicht ständig neu versuchen)
+
+/** Wer kann einspringen? (kann fahren, ist Fahrer im Fahrer-Plan oder an einem Tag als Fahrer eingetragen) */
+export function substitutes() {
+  const m = model();
+  const t0 = todayIso();
+  const fromDays = new Set();
+  for (const [date, day] of Object.entries(state.days || {})) if (date >= addDays(t0, -7)) for (const id of Object.values(day?.driver || {})) if (id) fromDays.add(id);
+  return m.persons.filter((p) => isActive(p) && p.id !== state.defaultDriver && p.address?.lat != null && (m.canDrive(p) || fromDays.has(p.id)));
+}
+
+/**
+ * Admin: für jeden, der einspringen kann, die beste Abholreihenfolge ab seinem Startort berechnen
+ * (alle anderen mit Adresse, auch der Hauptfahrer) und in den gemeinsamen Daten merken.
+ */
+export const refreshDriverOrders = debounce(async () => {
+  if (!isAdmin() || !state.destination?.lat) return;
+  const gen = dataGen();
+  const pos = (a) => `${a.lat.toFixed(5)},${a.lng.toFixed(5)}`;
+  for (const sub of substitutes()) {
+    const others = model().persons.filter((p) => isActive(p) && p.id !== sub.id && p.address?.lat != null);
+    const key = [`start@${pos(sub.address)}`, `ziel@${pos(state.destination)}`, ...others.map((p) => `${p.id}@${pos(p.address)}`)].join(';');
+    const cur = state.driverOrders?.[sub.id];
+    if (cur?.bestFor === key || orderBusy.has(sub.id) || orderFailed.get(sub.id) === key) continue;
+    orderBusy.add(sub.id);
+    try {
+      const idx = others.length > 1 ? await optimizeOrder([sub.address, ...others.map((p) => p.address), state.destination]) : others.map((_, i) => i);
+      if (gen !== dataGen()) return;
+      const best = idx.map((i) => others[i].id);
+      adminSet((s) => { s.driverOrders = { ...(s.driverOrders || {}), [sub.id]: { ...(s.driverOrders?.[sub.id] || {}), best, bestFor: key } }; },
+        `Beste Reihenfolge, wenn ${sub.name} fährt: ${best.map((id) => personById(id)?.name).join(' → ')}`);
+    } catch { orderFailed.set(sub.id, key); } finally { orderBusy.delete(sub.id); }
+  }
+}, 1200);
+
 // ---------- Route für die Anzeige (auch für Mitfahrer) ----------
 
 const localRoutes = new Map();
@@ -358,7 +396,7 @@ export const freezeLater = debounce(() => freezePastWeeks(liveSnap), 1500);
 /** Nach jeder Änderung: was im Hintergrund nachzuholen ist. */
 export function background() {
   ensureRoutes();
-  if (isAdmin()) { refreshRoute(); freezeLater(); ensureHolidays(); }
+  if (isAdmin()) { refreshRoute(); refreshDriverOrders(); freezeLater(); ensureHolidays(); }
 }
 
 // ---------- Daten ----------

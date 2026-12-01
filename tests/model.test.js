@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, planFor, withPlanVersion, mergePersons, deriveWeeks, liveWeekSnap, tripSnap, effectivePayments, paymentStates, effectiveOrder, migrateV1 } from '../js/model.js';
+import { buildModel, planFor, withPlanVersion, mergePersons, deriveWeeks, liveWeekSnap, tripSnap, effectivePayments, paymentStates, effectiveOrder, migrateV1, driverOrder } from '../js/model.js';
 import { calcTrip, routeKey, plannedStops, insertDetours } from '../js/calc.js';
 import { weeklyDebts } from '../js/debts.js';
 
@@ -102,6 +102,37 @@ test('Rückweg: eigene Reihenfolge, sonst umgekehrt', () => {
   s.returnOrder = ['anna', 'cl'];
   snap = tripSnap(liveWeekSnap(s, m.persons, 1), t);
   assert.deepEqual(snap.returnOrder, ['dest', 'p:anna', 'p:cl', 'p:max']);
+});
+
+test('Vertretung: eigene Reihenfolge ab ihrem Startort, Hauptfahrer steigt unterwegs zu', () => {
+  const s = shared();
+  s.persons[1].address = { label: 'Anna', lat: 49.0, lng: 8.6 };
+  s.persons.push({ id: 'cl', name: 'Clara', plan: [{ from: '2026-09-01', hin: MOFR, rueck: MOFR }], address: { label: 'Clara', lat: 49.0, lng: 8.7 } });
+  s.order = ['anna', 'cl'];
+  let m = buildModel(s);
+  const ids = (snap) => snap.stops.map((x) => x.id);
+  const subTrip = { driver: 'anna', legs: [['anna', 'max', 'cl']] };
+  // Noch nicht berechnet: normale Reihenfolge, Hauptfahrer zuletzt
+  assert.deepEqual(driverOrder(s, m.persons, 'anna'), ['cl', 'max']);
+  // Beste Reihenfolge für Anna ist berechnet
+  s.driverOrders = { anna: { best: ['max', 'cl'] } };
+  m = buildModel(s);
+  const week = liveWeekSnap(s, m.persons, 1);
+  assert.deepEqual(week.orders.anna, ['max', 'cl']);
+  assert.equal(week.orders.max, undefined); // Hauptfahrer nutzt die normale Reihenfolge
+  assert.deepEqual(ids(tripSnap(week, subTrip)), ['p:anna', 'p:max', 'p:cl', 'dest']);
+  // Hauptfahrer fährt: unverändert
+  assert.deepEqual(ids(tripSnap(week, { driver: 'max', legs: [['max', 'anna', 'cl']] })), ['p:max', 'p:anna', 'p:cl', 'dest']);
+  // Von Hand festgelegt schlägt die berechnete; Rückfahrt der Vertretung ist ihre Hinfahrt umgekehrt
+  s.driverOrders.anna.order = ['cl', 'max'];
+  s.returnOrder = ['cl', 'anna'];
+  const snap = tripSnap(liveWeekSnap(s, m.persons, 1), subTrip);
+  assert.deepEqual(ids(snap), ['p:anna', 'p:cl', 'p:max', 'dest']);
+  assert.deepEqual(snap.returnOrder, ['dest', 'p:max', 'p:cl', 'p:anna']);
+  // Eingefrorene Woche von früher (ohne eigene Reihenfolgen): bleibt wie sie war
+  const old = { ...week };
+  delete old.orders;
+  assert.deepEqual(ids(tripSnap(old, subTrip)), ['p:anna', 'p:cl', 'p:max', 'dest']);
 });
 
 test('Ohne Adressen: manuelle Kilometer, alle zahlen die ganze Strecke', () => {

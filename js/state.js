@@ -78,7 +78,7 @@ export function save() {
 }
 
 /** Daten, die in einer Fahrgemeinschaft geteilt werden (Rest bleibt pro Gerät). */
-export const SHARED_KEYS = ['schema', 'persons', 'defaultDriver', 'drivers', 'destination', 'roundTrip', 'manualKm', 'order', 'optimizedOrder', 'returnOrder',
+export const SHARED_KEYS = ['schema', 'persons', 'defaultDriver', 'drivers', 'destination', 'roundTrip', 'manualKm', 'order', 'optimizedOrder', 'returnOrder', 'driverOrders',
   'route', 'returnRoute', 'detours', 'holidays', 'offPeriods', 'kind', 'times', 'routeCache', 'car', 'price', 'split', 'days', 'weeks', 'payments', 'setupDone', 'setupCar', 'optimizedFor'];
 
 export function sharedData(s = state) {

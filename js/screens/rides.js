@@ -367,12 +367,26 @@ function routeCard(dt, usual, mine) {
       usual?.geom ? h('span', { class: 'map-legend' }, h('span', {}, h('i', { class: 'lg-now' }), 'heute'), h('span', {}, h('i', { class: 'lg-usual' }), 'sonst')) : null),
     h('div', { class: 'card route-card' },
       h('div', { class: 'route-head' }, h('h3', {}, 'Abgerechnete Strecke'), h('span', { class: 'row-sub' }, `${dt.estimated ? 'ca. ' : ''}${dec(dt.km)} km${dt.minutes ? ` · ${Math.round(dt.minutes)} min` : ''}`)),
+      orderInfo(dt),
       h('div', { class: 'timeline' }, ...timeline),
       isAdmin() && dt.stops.filter((st) => st.kind === 'pickup' || st.kind === 'drop').length > 1
-        ? h('button', { type: 'button', class: 'link-btn', onclick: () => openSheet('order', { dir: dt.dir }) }, dt.dir === 'rueck' ? 'Reihenfolge beim Absetzen ändern' : 'Abholreihenfolge ändern') : null,
+        ? h('button', { type: 'button', class: 'link-btn', onclick: () => openSheet('order', { dir: dt.dir, driver: dt.driver }) },
+          dt.driver !== state.defaultDriver ? `Reihenfolge für ${nameOf(dt.driver)} ändern` : dt.dir === 'rueck' ? 'Reihenfolge beim Absetzen ändern' : 'Abholreihenfolge ändern') : null,
       usual && diff != null ? h('div', { class: 'route-foot' },
         Math.abs(diff) >= 0.5 ? h('span', { class: `pill ${diff > 0 ? 'warn' : 'good'}` }, `${diff > 0 ? '+' : '−'}${dec(Math.abs(diff))} km`) : null,
         h('span', { class: 'row-sub' }, `Sonst fährt ${nameOf(usual.driver)}${usualStart ? ` ab ${usualStart}` : ''}: ${dec(usual.km)} km · ${fmtEuro(usual.result.total)}`)) : null));
+}
+
+/** Vertretung: Welche Reihenfolge gilt? (beste ab ihrem Startort, von Hand oder noch die normale) */
+function orderInfo(dt) {
+  if (dt.driver === state.defaultDriver || !dt.week.orders?.[dt.driver]) return null;
+  if (dt.stops.filter((st) => st.kind === 'pickup' || st.kind === 'drop').length < 2) return null;
+  const own = state.driverOrders?.[dt.driver];
+  const from = placeName(personById(dt.driver)?.address?.label);
+  const [tone, text] = own?.order?.length ? ['gray', `Reihenfolge für ${nameOf(dt.driver)} – von Hand festgelegt`]
+    : own?.best?.length ? ['good', `Beste Reihenfolge ab ${from || nameOf(dt.driver)}`]
+      : ['gray', 'Normale Reihenfolge – die beste für diese Vertretung wird noch berechnet'];
+  return h('div', { class: 'order-info' }, h('span', { class: `pill ${tone}` }, icon(tone === 'good' ? 'sparkles' : 'route', { size: 12 }), text));
 }
 
 /** Auto des Fahrers (Kosten je km) und wer wie viel für diese Fahrt zahlt. */

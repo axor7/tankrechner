@@ -247,6 +247,8 @@ export function liveWeekSnap(shared, persons, price) {
     addresses,
     order: effectiveOrder(shared, persons),
     returnOrder: shared.returnOrder || null,
+    // Eigene Reihenfolge je Vertretung (beste ab ihrem Startort oder von Hand)
+    orders: Object.fromEntries(persons.filter((p) => p.id !== shared.defaultDriver && p.address?.lat != null).map((p) => [p.id, driverOrder(shared, persons, p.id)])),
     manualKm: Number(shared.manualKm) || 0,
     split: { ...(shared.split || {}) },                 // Aufteilungsregel gilt pro Woche
     cars: carsOf(persons),                              // eigenes Auto je Fahrer (sonst das der Gruppe)
@@ -299,6 +301,20 @@ export function carOf(p, shared) {
   if (p.car && Number(p.car.consumption) > 0) return { ...p.car, consumption: Number(p.car.consumption), own: true };
   if (p.id === shared?.defaultDriver && Number(shared.car?.consumption) > 0) return { ...shared.car, consumption: Number(shared.car.consumption), own: false };
   return null;
+}
+
+/**
+ * Abholreihenfolge, wenn pid fährt. Hauptfahrer: die normale Reihenfolge. Jeder andere (Vertretung):
+ * seine eigene – von Hand festgelegt, sonst die beste ab seinem Startort (driverOrders[pid].best),
+ * solange die noch nicht berechnet ist, die normale (Hauptfahrer als Mitfahrer zuletzt).
+ * Enthält alle mit Adresse außer pid – auch den Hauptfahrer, falls er mitfährt.
+ */
+export function driverOrder(shared, persons, pid) {
+  if (!pid || pid === shared.defaultDriver) return effectiveOrder(shared, persons);
+  const withAddr = persons.filter((p) => p.address?.lat != null && p.id !== pid).map((p) => p.id);
+  const own = shared.driverOrders?.[pid];
+  const base = own?.order?.length ? own.order : own?.best?.length ? own.best : [...effectiveOrder(shared, persons), shared.defaultDriver];
+  return [...base.filter((id) => withAddr.includes(id)), ...withAddr.filter((id) => !base.includes(id))];
 }
 
 /** Abholreihenfolge: von Hand festgelegt, sonst die berechnete beste, sonst in Listenreihenfolge. */
@@ -365,7 +381,10 @@ export function tripSnap(week, trip, routes = {}, names = {}, date = null) {
     stops.push(st);
   };
   add(trip.driver, start, short(start.label, names[trip.driver] || 'Start'));
-  const order = [...(week.order || []), ...riders.filter((id) => !(week.order || []).includes(id))];
+  // Vertretung: ihre eigene Reihenfolge (ältere, eingefrorene Wochen kennen die noch nicht → normale Reihenfolge)
+  const own = trip.driver && week.orders?.[trip.driver];
+  const seq = own || week.order || [];
+  const order = [...seq, ...riders.filter((id) => !seq.includes(id))];
   for (const pid of order) if (pid !== trip.driver && riders.includes(pid) && a[pid]) add(pid, a[pid], names[pid] || short(a[pid].label, 'Stopp'));
   // Ziel immer als eigener, letzter Stopp
   stops.push({ id: 'dest', name: short(dest.label, 'Ziel'), lat: dest.lat, lng: dest.lng, owners: [] });
@@ -374,7 +393,7 @@ export function tripSnap(week, trip, routes = {}, names = {}, date = null) {
 
   const ids = stops.map((s) => s.id);
   let returnOrder = [...ids].reverse();
-  if (week.returnOrder?.length) {
+  if (week.returnOrder?.length && !own) {
     const mid = week.returnOrder.map((pid) => `p:${pid}`).filter((id) => ids.includes(id) && id !== ids[0]);
     const rest = ids.slice(1, -1).filter((id) => !mid.includes(id)).reverse();
     returnOrder = ['dest', ...mid, ...rest, ids[0]];
