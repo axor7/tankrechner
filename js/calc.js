@@ -117,7 +117,10 @@ export function insertDetours(stops, detours, direction = 'hin') {
       const cost = haversine(a, p) + haversine(p, b) - haversine(a, b);
       if (cost < bestCost - 1e-9) { bestCost = cost; best = i; }
     }
-    out.splice(best, 0, { id: `via:${d.id}`, name: d.place ? `Umleitung (${d.place})` : 'Umleitung', lat: d.lat, lng: d.lng, bearing: d.bearing ?? null, owners: [], via: true, detour: d.id });
+    // kind 'via': selbst gewählter Wegpunkt („hier lang fahren“), sonst Umleitung um eine Sperrung
+    const wp = d.kind === 'via';
+    const name = wp ? `Über ${d.place || 'Wegpunkt'}` : d.place ? `Umleitung (${d.place})` : 'Umleitung';
+    out.splice(best, 0, { id: `via:${d.id}`, name, lat: d.lat, lng: d.lng, bearing: d.bearing ?? null, owners: [], via: true, wp, detour: d.id });
   }
   return out;
 }

@@ -50,7 +50,7 @@ export function fullStops(dir = 'hin', detours = activeDetours(state.detours, to
     for (const pid of state.returnOrder || []) { const st = byPid.get(pid); if (st && !mid.includes(st)) mid.push(st); }
     seq = [stops[stops.length - 1], ...mid, ...pick.filter((st) => !mid.includes(st)).reverse(), { ...stops[0], label: `${driver.name} (Ende)` }];
   }
-  return insertDetours(seq, detours, dir).map((st) => (st.via ? { ...st, label: st.name, draggable: false } : st));
+  return insertDetours(seq, detours, dir).map((st) => (st.via ? { ...st, label: st.name, draggable: !!st.wp && admin } : st));
 }
 
 const coordsKey = (stops) => stops.map((s) => `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`).join(';');

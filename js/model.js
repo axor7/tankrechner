@@ -254,7 +254,7 @@ export function liveWeekSnap(shared, persons, price) {
     cars: carsOf(persons),                              // eigenes Auto je Fahrer (sonst das der Gruppe)
     prices: { ...(shared.price?.byFuel || {}) },        // Preis je Kraftstoff (für Fahrer mit anderem Sprit)
     // Umleitungen (gelten je Datum von–bis; eingefrorene Wochen behalten ihre)
-    detours: (shared.detours || []).filter((d) => d?.lat != null).map(({ id, dir, lat, lng, bearing, place, from, until, use }) => ({ id, dir, lat, lng, bearing, place, from, until, use })),
+    detours: (shared.detours || []).filter((d) => d?.lat != null).map(({ id, dir, lat, lng, bearing, place, from, until, use, kind }) => ({ id, dir, lat, lng, bearing, place, from, until, use, ...(kind ? { kind } : {}) })),
     at: Date.now(),
   };
 }

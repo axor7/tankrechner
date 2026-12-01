@@ -2,12 +2,12 @@
 // Oben die nächste Fahrt, darunter die nächsten Tage – jeder Tag mit einem Tipp an- oder abzusagen.
 import { state, update, model, personById, activePersons, todayIso } from '../state.js';
 import { FUELS } from '../calc.js';
-import { dayTrip, usualTrip, weekSummary, weekMondays, placeName } from '../dayroute.js';
+import { dayTrip, usualTrip, weekSummary, weekMondays, placeName, pointName } from '../dayroute.js';
 import { miniMap } from '../minimap.js';
 import { addDays, mondayOf, weekDates, isoWeek, fmtTime, weekdayIndex } from '../calc.js';
 import { planOn, absenceOn, activeDetours, isActive } from '../model.js';
 import { isAdmin, inGroup } from '../account.js';
-import { me, setDay, setDriver, setDayOff, volunteerDrive, setPlan, addAbsence, removeAbsence } from '../actions.js';
+import { me, setDay, setDriver, setDayOff, volunteerDrive, setPlan, addAbsence, removeAbsence, addWaypoint, moveWaypoint, skipWaypointOn, deleteDetour } from '../actions.js';
 import { dirsNow, tripResult, debtItems } from '../derived.js';
 import { relevantClosures, getTraffic, refreshTraffic } from '../engine.js';
 import { openTripCalc } from './tripcalc.js';
@@ -134,7 +134,7 @@ function alerts(mine) {
     }
   }
   // Umleitung (gilt gerade) – oder für Admins: Sperrung ohne Umleitung
-  const det = activeDetours(state.detours, todayIso())[0];
+  const det = activeDetours(state.detours, todayIso()).filter((d) => d.kind !== 'via')[0];
   const go = () => update((s) => { s.ui.screen = 'route'; s.ui.routeDir = det?.dir === 'hin' ? 'hin' : 'rueck'; });
   if (det) {
     out.push(banner({ tone: 'info', ic: 'construction', title: `${DIR[det.dir] || 'Strecke'} mit Umleitung`, text: `über ${det.place}${det.until ? ` · bis ${fmtDate(det.until)}` : ''}`, onClick: go }));
@@ -320,7 +320,7 @@ const joinNames = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} und ${
 /** Markierung eines Halts: Person (Kreis in ihrer Farbe), Ziel oder Umleitung. */
 function stopPin(st) {
   if (st.kind === 'dest') return h('span', { class: 'tl-pin dest' }, icon('flag', { size: 13 }));
-  if (st.kind === 'via') return h('span', { class: 'tl-pin via' }, icon('signpost', { size: 13 }));
+  if (st.kind === 'via') return h('span', { class: `tl-pin ${st.wp ? 'wp' : 'via'}` }, icon(st.wp ? 'map-pin' : 'signpost', { size: 13 }));
   return avatar(st.people[0], 's');
 }
 
@@ -333,19 +333,59 @@ function stopSub(st, dt, mine) {
     case 'pickup': return `Abholung ${names}`;
     case 'drop': return `${names} ${st.people.length > 1 ? 'steigen' : 'steigt'} aus`;
     case 'dest': return dt.dir === 'rueck' ? 'Abfahrt am Ziel' : 'Ziel';
-    default: return 'Umleitung';
+    default: return st.wp ? 'Wegpunkt – hier lang' : 'Umleitung';
   }
+}
+
+// Weg einer Fahrt ändern (Admin): welche Fahrt gerade bearbeitet wird
+const wayUi = { key: null };
+const detourById = (id) => (state.detours || []).find((d) => d.id === id);
+const singleDay = (d, date) => d && d.from === date && d.until === date;
+
+/** Wegpunkt per Antippen: nur für diese Fahrt (Datum + Richtung), auch rückwirkend. */
+async function addTripWaypoint(dt, latlng) {
+  const place = await pointName(latlng.lat, latlng.lng).catch(() => 'Wegpunkt');
+  attempt(() => { addWaypoint({ dir: dt.dir, lat: latlng.lat, lng: latlng.lng, place, from: dt.date, until: dt.date }); toast(`Diese Fahrt geht jetzt über ${place}`, 'ok'); });
+}
+
+async function moveTripWaypoint(id, latlng) {
+  const place = await pointName(latlng.lat, latlng.lng).catch(() => null);
+  attempt(() => moveWaypoint(id, { lat: latlng.lat, lng: latlng.lng, place }));
+}
+
+/** Wegpunkte, über die diese Fahrt geht: nur für diese Fahrt (entfernen) oder allgemein (an diesem Tag aussetzen). */
+function waypointList(dt, editing) {
+  const wps = dt.stops.filter((st) => st.wp).map((st) => ({ st, d: detourById(st.detour) })).filter((x) => x.d);
+  if (!wps.length) return null;
+  return list(...wps.map(({ d }) => {
+    const single = singleDay(d, dt.date);
+    return row({
+      lead: h('span', { class: 'tl-pin wp' }, icon('map-pin', { size: 13 })),
+      title: `Über ${d.place}`,
+      sub: single ? 'nur diese Fahrt' : `allgemein ${d.from ? `ab ${fmtDate(d.from)}` : ''}${d.until ? ` bis ${fmtDate(d.until)}` : ''}`.trim(),
+      trail: editing ? (single
+        ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Wegpunkt entfernen', onclick: () => attempt(() => deleteDetour(d.id)) }, icon('trash-2', { size: 16 }))
+        : btn('Hier nicht', { kind: 'plain', small: true, onClick: () => attempt(() => skipWaypointOn(d.id, dt.date)) })) : null,
+    });
+  }));
 }
 
 /** Karte + abgerechnete Strecke Halt für Halt (km je Stück, wer dort im Auto sitzt) + Vergleich mit der üblichen Route. */
 function routeCard(dt, usual, mine) {
   const legs = dt.legs;
-  const pinOf = (st) => (st.kind === 'dest' ? { cls: 'dest', text: '' } : st.kind === 'via' ? { cls: 'via', text: '' } : { color: personById(st.people[0])?.color, text: (nameOf(st.people[0])[0] || '?').toUpperCase() });
+  const editKey = `${dt.date}|${dt.dir}`;
+  const editing = isAdmin() && wayUi.key === editKey;
+  const pinOf = (st) => (st.kind === 'dest' ? { cls: 'dest', text: '' }
+    : st.wp ? { cls: 'wp', text: '', onMove: editing && singleDay(detourById(st.detour), dt.date) ? (ll) => moveTripWaypoint(st.detour, ll) : null }
+      : st.kind === 'via' ? { cls: 'via', text: '' } : { color: personById(st.people[0])?.color, text: (nameOf(st.people[0])[0] || '?').toUpperCase() });
   const map = miniMap({
-    key: [dt.dir, dt.stops.map((st) => `${st.lat},${st.lng}`).join(';'), dt.geom?.coords?.length || 0, usual?.geom?.coords?.length || 0].join('|'),
+    key: [dt.dir, editing ? 'edit' : '', dt.stops.map((st) => `${st.lat},${st.lng}`).join(';'), dt.geom?.coords?.length || 0, usual?.geom?.coords?.length || 0].join('|'),
+    viewKey: editKey,
     stops: dt.stops.map((st) => ({ lat: st.lat, lng: st.lng, ...pinOf(st) })),
     coords: dt.geom?.coords, usual: usual?.geom?.coords,
     color: dt.dir === 'rueck' ? '#f06a00' : '#0a7cff',
+    onTap: editing ? (ll) => addTripWaypoint(dt, ll) : null,
+    tapLabel: 'Hier lang fahren (nur diese Fahrt)',
   });
   const timeline = [];
   dt.stops.forEach((st, i) => {
@@ -364,7 +404,11 @@ function routeCard(dt, usual, mine) {
   const usualStart = usual ? usual.stops.find((x) => x.kind === 'start' || x.kind === 'end')?.town : null;
   return h('div', { class: 'stack' },
     h('div', { class: 'card day-map-card' }, map,
-      usual?.geom ? h('span', { class: 'map-legend' }, h('span', {}, h('i', { class: 'lg-now' }), 'heute'), h('span', {}, h('i', { class: 'lg-usual' }), 'sonst')) : null),
+      usual?.geom && !editing ? h('span', { class: 'map-legend' }, h('span', {}, h('i', { class: 'lg-now' }), 'heute'), h('span', {}, h('i', { class: 'lg-usual' }), 'sonst')) : null),
+    isAdmin() ? h('div', { class: 'way-edit' },
+      editing ? note('Tippe auf der Karte auf die Straße, über die ihr an diesem Tag fahrt, dann „Hier lang fahren“. Eigene Punkte lassen sich verschieben. Gilt nur für diese Fahrt – auch rückwirkend, die Kosten werden neu berechnet.') : null,
+      btn(editing ? 'Fertig' : 'Weg für diese Fahrt ändern', { kind: editing ? 'primary' : 'tinted', small: true, ic: editing ? 'check' : 'map-pin', onClick: () => { wayUi.key = editing ? null : editKey; update(() => {}); } })) : null,
+    waypointList(dt, editing),
     h('div', { class: 'card route-card' },
       h('div', { class: 'route-head' }, h('h3', {}, 'Abgerechnete Strecke'), h('span', { class: 'row-sub' }, `${dt.estimated ? 'ca. ' : ''}${dec(dt.km)} km${dt.minutes ? ` · ${Math.round(dt.minutes)} min` : ''}`)),
       orderInfo(dt),

@@ -377,6 +377,16 @@ input:disabled { opacity: .6; }
 .order-info { margin: 2px 0 2px; }
 .order-info .pill { gap: 4px; white-space: normal; }
 
+/* Eigener Weg: Wegpunkte („hier lang fahren“) */
+.way-edit { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.day-map.is-picking, .day-map.is-picking .leaflet-interactive { cursor: crosshair; }
+.dm-pin.wp { background: #0f8a9d; border-radius: 50% 50% 50% 4px; }
+.tl-pin.wp, .dot-ic.wp { background: #0f8a9d; color: #fff; }
+.map-badge.detour.wp { background: #0f8a9d; border-radius: 50%; }
+.map-menu { display: flex; flex-direction: column; gap: 6px; font: 14px/1.35 var(--font); }
+.map-menu-title { font-weight: 600; color: #3a3a3f; }
+.map-menu .btn { border: 0; border-radius: 999px; padding: 8px 14px; font: 600 14px var(--font); cursor: pointer; background: #0a7cff; color: #fff; white-space: nowrap; }
+
 /* Hinweise */
 .banner {
   display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 14px 16px; border-radius: var(--r); border: 0; text-align: left; font: inherit; color: var(--text);

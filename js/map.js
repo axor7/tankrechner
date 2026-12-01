@@ -79,7 +79,7 @@ export class MapView {
     const count = valid.filter((s) => !s.via).length;
     let k = 0;
     for (const s of valid) {
-      const ic = s.via ? badgeIcon('signpost', 'detour') : stopIcon(k++, count, s.color);
+      const ic = s.via ? badgeIcon(s.wp ? 'map-pin' : 'signpost', s.wp ? 'detour wp' : 'detour') : stopIcon(k++, count, s.color);
       const m = L.marker([s.lat, s.lng], { icon: ic, draggable: s.draggable !== false, autoPan: true, zIndexOffset: s.via ? 900 : 1000 });
       m.bindTooltip(s.label || 'Punkt', { direction: 'top', offset: s.via ? [0, -16] : [0, -34] });
       if (s.popup) m.bindPopup(() => s.popup(), POPUP);

@@ -425,7 +425,8 @@ const DIR_TEXT = { hin: 'Hinfahrt', rueck: 'Rückfahrt', both: 'Hin- und Rückfa
 const shortDate = (iso) => fmtDate(iso) + iso.slice(0, 4);
 const hitsDir = (d, dir) => d.dir === dir || d.dir === 'both' || dir === 'both';
 const snapDetours = (list) => list.filter((d) => d?.lat != null && d.use !== false)
-  .map(({ id, dir, lat, lng, bearing, place, from, until }) => ({ id, dir, lat, lng, bearing, place, from, until }));
+  .map(({ id, dir, lat, lng, bearing, place, from, until, kind }) => ({ id, dir, lat, lng, bearing, place, from, until, ...(kind ? { kind } : {}) }));
+const isWaypoint = (d) => d?.kind === 'via';
 
 /** Umleitungen gelten nach Datum – auch in abgeschlossenen Wochen (rückwirkend ist hier gewollt). */
 function syncFrozen(s) {
@@ -449,6 +450,7 @@ export function applyDetour({ dir = 'rueck', lat, lng, bearing = null, place, la
     const keep = [];
     for (const x of s.detours || []) {
       if (x.use === false) continue; // alte Varianten aufräumen
+      if (isWaypoint(x)) { keep.push(x); continue; } // eigene Wegpunkte bleiben
       const overlaps = hitsDir(x, dir) && (!x.until || x.until >= from) && (!until || !x.from || x.from <= until);
       if (!overlaps) keep.push(x);
       else if (x.from && x.from < from) keep.push({ ...x, until: addDays(from, -1) });
@@ -470,13 +472,58 @@ export function setDetourDates(id, { from, until }) {
   log(`Umleitung über ${d.place}: ab ${shortDate(from)}${until ? ` bis ${shortDate(until)}` : ' ohne Enddatum'}`);
 }
 
-/** Umleitung ganz löschen – auch für die Tage, an denen sie schon galt. */
+/** Umleitung bzw. Wegpunkt ganz löschen – auch für die Tage, an denen sie schon galt. */
 export function deleteDetour(id) {
   if (!isAdmin()) deny();
   const d = (state.detours || []).find((x) => x.id === id);
   if (!d) return;
   update((s) => { s.detours = s.detours.filter((x) => x.id !== id); syncFrozen(s); });
-  log(`Umleitung über ${d.place} gelöscht`);
+  log(isWaypoint(d) ? `Wegpunkt ${DIR_TEXT[d.dir]} über ${d.place} gelöscht` : `Umleitung über ${d.place} gelöscht`);
+}
+
+// ---------- Eigener Weg: „hier lang fahren“ (Admin) ----------
+
+const wpWhen = (from, until) => (from && until && from === until ? `nur am ${shortDate(from)}` : `ab ${shortDate(from)}${until ? ` bis ${shortDate(until)}` : ''}`);
+
+/**
+ * Wegpunkt setzen: Die Route führt über diesen Punkt (z. B. Nebenstraße statt B 88).
+ * Allgemein (from = heute, until = null) oder nur für eine Fahrt (from = until = Datum, auch rückwirkend).
+ * Wird wie eine Umleitung zwischen die passenden Halte eingefügt und abgerechnet; mehrere Wegpunkte sind möglich.
+ */
+export function addWaypoint({ dir, lat, lng, bearing = null, place, from, until = null }) {
+  if (!isAdmin()) deny();
+  checkDates(from, until);
+  const d = { id: uid(), kind: 'via', dir, lat, lng, bearing, place: place || 'Wegpunkt', from, until: until || null, use: true, at: Date.now(), by: nameOf(me()) };
+  update((s) => { s.detours = [...(s.detours || []), d]; syncFrozen(s); });
+  log(`${DIR_TEXT[dir]} über ${d.place}: ${wpWhen(from, until)}`);
+  return d;
+}
+
+/** Wegpunkt verschieben (gilt für seinen ganzen Zeitraum). */
+export function moveWaypoint(id, { lat, lng, place }) {
+  if (!isAdmin()) deny();
+  const d = (state.detours || []).find((x) => x.id === id);
+  if (!d) return;
+  update((s) => { Object.assign(s.detours.find((x) => x.id === id), { lat, lng, bearing: null, ...(place ? { place } : {}) }); syncFrozen(s); });
+  log(`Wegpunkt ${DIR_TEXT[d.dir]} verschoben: über ${place || d.place}`);
+}
+
+/** Allgemeinen Wegpunkt an einem Tag aussetzen (der Zeitraum wird an diesem Tag geteilt). */
+export function skipWaypointOn(id, date) {
+  if (!isAdmin()) deny();
+  const d = (state.detours || []).find((x) => x.id === id);
+  if (!d) return;
+  update((s) => {
+    s.detours = s.detours.flatMap((x) => {
+      if (x.id !== id) return [x];
+      const parts = [];
+      if (!x.from || x.from < date) parts.push({ ...x, until: addDays(date, -1) });
+      if (!x.until || x.until > date) parts.push({ ...x, id: x.from && x.from < date ? uid() : x.id, from: addDays(date, 1) });
+      return parts;
+    });
+    syncFrozen(s);
+  });
+  log(`${DIR_TEXT[d.dir]} über ${d.place}: am ${shortDate(date)} ausgesetzt`);
 }
 
 /** Ab heute wieder die normale Strecke (bisherige Tage behalten ihre Umleitung). */
@@ -485,7 +532,7 @@ export function normalRouteFromToday(dir) {
   const today = todayIso();
   update((s) => {
     s.detours = (s.detours || []).flatMap((x) => {
-      if (!hitsDir(x, dir) || x.use === false || (x.until && x.until < today)) return [x];
+      if (isWaypoint(x) || !hitsDir(x, dir) || x.use === false || (x.until && x.until < today)) return [x];
       if ((x.from || today) >= today) return []; // hätte erst ab heute gegolten
       return [{ ...x, until: addDays(today, -1) }];
     });

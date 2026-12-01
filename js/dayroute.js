@@ -5,7 +5,8 @@ import { state, update, model, personById, liveSnap, allRoutes, frozenWeeks, tod
 import { calcTrip, resolveLegs, stopTimes, routeKey, mondayOf, weekDates, addDays, weekdayIndex } from './calc.js';
 import { tripSnap, planOn } from './model.js';
 import { tripResult, dirsNow } from './derived.js';
-import { fetchRoute } from './api.js';
+import { fetchRoute, reverseGeocode } from './api.js';
+import { isAdmin } from './account.js';
 
 /** Ort aus einer Adresse: „Hauptstr. 5, 75015 Bretten“ → „Bretten“. */
 export function placeName(label) {
@@ -21,8 +22,19 @@ const names = () => Object.fromEntries(model().persons.map((p) => [p.id, p.name]
 
 const geo = new Map(); // routeKey → { loading } | { coords, distance, duration, legs } | { error }
 
-/** Route einer Stoppfolge für die Karte; lädt beim ersten Aufruf nach und zeichnet dann neu. */
-export function routeGeometry(stops) {
+/** Kurzer Name für einen Punkt auf der Karte: „Hauptstraße (Weingarten)“. */
+export async function pointName(lat, lng) {
+  const label = await reverseGeocode(lat, lng);
+  const first = String(label).split(',')[0].trim().replace(/\s+\d+\s*[a-zA-Z]?$/, ''); // ohne Hausnummer
+  const town = placeName(label);
+  return town && town !== first && !/^\d/.test(first) ? `${first} (${town})` : first || town || 'Wegpunkt';
+}
+
+/**
+ * Route einer Stoppfolge für die Karte; lädt beim ersten Aufruf nach und zeichnet dann neu.
+ * save: die Teilstrecken auch für die Abrechnung merken (echte km statt Schätzung, z. B. nach einem neuen Wegpunkt).
+ */
+export function routeGeometry(stops, { save = false } = {}) {
   if (!stops || stops.length < 2) return null;
   const key = routeKey(stops);
   const e = geo.get(key);
@@ -30,8 +42,13 @@ export function routeGeometry(stops) {
   geo.set(key, { loading: true });
   fetchRoute(stops, { alternatives: false })
     .then(([r]) => {
-      geo.set(key, { coords: r.coords, distance: r.distance, duration: r.duration, legs: r.legs.map((l) => ({ km: Math.round(l.distance / 100) / 10, min: l.duration / 60 })) });
-      update(() => {});
+      const legs = r.legs.map((l) => ({ km: Math.round(l.distance / 100) / 10, min: l.duration / 60 }));
+      geo.set(key, { coords: r.coords, distance: r.distance, duration: r.duration, legs });
+      update((s) => {
+        if (!save || allRoutes()[key]) return;
+        s.localRoutes = { ...(s.localRoutes || {}), [key]: legs };
+        if (isAdmin()) s.routeCache = { ...(s.routeCache || {}), [key]: legs };
+      });
     })
     .catch(() => { geo.set(key, { error: true }); setTimeout(() => geo.delete(key), 60_000); });
   return null;
@@ -66,12 +83,12 @@ function describeStops(res, dir, driver) {
   });
 }
 
-function detail(trip, result, dir, week) {
+function detail(trip, result, dir, week, date, save = false) {
   const res = resolveLegs(trip, trip.snap, dir);
   const stops = describeStops(res, dir, trip.driver);
-  const geom = routeGeometry(res.stops);
+  const geom = routeGeometry(res.stops, { save });
   return {
-    trip, result, dir, week, driver: trip.driver,
+    trip, result, dir, week, date, driver: trip.driver,
     car: { name: trip.snap.name, consumption: trip.snap.consumption, fuel: trip.snap.fuel, price: trip.snap.price, extraPerKm: trip.snap.extraPerKm, fixedPrice: !!trip.snap.fixedPrice, own: !!week.cars?.[trip.driver] },
     stops, legs: result.legs, km: result.km, minutes: result.legs.reduce((a, l) => a + (l.min || 0), 0),
     estimated: result.estimated, geom,
@@ -85,7 +102,7 @@ export function dayTrip(date, dir) {
   const r = tripResult(date, dir);
   if (!r) return null;
   const week = frozenWeeks()[mondayOf(date)] || liveSnap();
-  return detail(r.trip, r.result, dir, week);
+  return detail(r.trip, r.result, dir, week, date, true);
 }
 
 /**
@@ -106,7 +123,7 @@ export function usualTrip(date, dir) {
   const trip = { driver: regular, legs: [[...riders]] };
   trip.snap = tripSnap(week, trip, { ...allRoutes(), ...loadedLegs() }, names(), date);
   const result = calcTrip(trip, trip.snap, trip.snap.split || state.split, dir);
-  return detail(trip, result, dir, week);
+  return detail(trip, result, dir, week, date);
 }
 
 // ---------- Wochen für „Fahrten“ ----------

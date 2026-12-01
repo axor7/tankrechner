@@ -336,6 +336,29 @@ test('Umleitung „beide Richtungen“ wird dort eingefügt, wo der Umweg am kle
   assert.equal(insertDetours(stops, [{ ...d[0], dir: 'rueck' }], 'hin').length, 3);
 });
 
+test('Eigener Weg: Wegpunkte allgemein oder nur für eine Fahrt, mehrere hintereinander', () => {
+  const s = shared();
+  s.persons[1].address = { label: 'Anna', lat: 49.0, lng: 8.6 };
+  s.detours = [
+    { id: 'w1', kind: 'via', dir: 'hin', lat: 49.03, lng: 8.5, place: 'Feldweg', from: '2026-09-01', until: null },  // allgemein
+    { id: 'w2', kind: 'via', dir: 'hin', lat: 49.03, lng: 8.75, place: 'Nebenstraße', from: MO, until: MO },          // nur Montag
+  ];
+  const m = buildModel(s);
+  const week = liveWeekSnap(s, m.persons, 1);
+  assert.equal(week.detours[0].kind, 'via');
+  const t = m.trip(MO, 'hin');
+  const mo = plannedStops(t, tripSnap(week, t, {}, {}, MO), 'hin');
+  assert.deepEqual(mo.map((x) => x.id), ['p:max', 'via:w1', 'p:anna', 'via:w2', 'dest']);
+  assert.equal(mo[1].wp, true);
+  assert.equal(mo[1].name, 'Über Feldweg');
+  // Mittwoch: nur der allgemeine Wegpunkt
+  const t2 = m.trip(MI, 'hin');
+  assert.deepEqual(plannedStops(t2, tripSnap(week, t2, {}, {}, MI), 'hin').map((x) => x.id), ['p:max', 'via:w1', 'p:anna', 'dest']);
+  // Rückfahrt bleibt unberührt
+  const r = m.trip(MO, 'rueck');
+  assert.deepEqual(plannedStops(r, tripSnap(week, r, {}, {}, MO), 'rueck').map((x) => x.id), ['dest', 'p:anna', 'p:max']);
+});
+
 test('Umleitungs-Varianten: nur die gewählte (use) wird gefahren', () => {
   const s = shared();
   s.persons[1].address = { label: 'Anna', lat: 49.0, lng: 8.6 };

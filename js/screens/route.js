@@ -2,9 +2,9 @@
 // Admins legen hier Ziel, Start und Reihenfolge fest und wählen bei einer Sperrung die Ausweichroute.
 import { state, update, model, personById, todayIso } from '../state.js';
 import { effectiveOrder, isActive, driverOrder } from '../model.js';
-import { routeGeometry, placeName } from '../dayroute.js';
+import { routeGeometry, placeName, pointName } from '../dayroute.js';
 import { isAdmin } from '../account.js';
-import { adminSet, setAddress, applyDetour, setDetourDates, deleteDetour, normalRouteFromToday } from '../actions.js';
+import { adminSet, setAddress, applyDetour, setDetourDates, deleteDetour, normalRouteFromToday, addWaypoint, moveWaypoint } from '../actions.js';
 import { isClosure, statusText, cleanTitle, trafficStamp } from '../traffic.js';
 import { routeDir, displayRoute, routeInfo, variantInfo, findDetours, clearSuggestions, getSuggestions, getTraffic, loadTraffic, refreshTraffic, refreshRoute, relevantClosures, refreshDriverOrders, substitutes } from '../engine.js';
 import { addressInput } from '../address.js';
@@ -13,14 +13,14 @@ import { nameOf, shortLabel } from '../plan.js';
 import { fmtKm, fmtDuration, fmtDate } from '../ui.js';
 
 const DIR = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
-const ui = { edit: false, pending: null, showAll: false };
+const ui = { edit: false, pending: null, showAll: false, pickVia: false };
 let hooks = { focusIncident: () => {}, fitLines: () => {}, fitRoute: () => {} };
 export function setRouteHooks(h2) { hooks = { ...hooks, ...h2 }; }
 
 const plus = (v, unit) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(unit === 'km' ? 1 : 0).replace('.', ',')} ${unit}`;
 
 /** Aktive (oder kommende) Umleitungen dieser Richtung, sortiert. */
-const savedDetours = (dir) => (state.detours || []).filter((d) => (d.dir === dir || d.dir === 'both') && d.use !== false && (!d.until || d.until >= todayIso()))
+const savedDetours = (dir) => (state.detours || []).filter((d) => d.kind !== 'via' && (d.dir === dir || d.dir === 'both') && d.use !== false && (!d.until || d.until >= todayIso()))
   .sort((a, b) => (a.from || '').localeCompare(b.from || ''));
 
 // ---------- Zeitraum einer Umleitung ----------
@@ -237,6 +237,50 @@ registerSheet('order', ({ dir: wanted, driver: wantedDriver } = {}) => {
   });
 });
 
+// ---------- Eigener Weg: Wegpunkte („hier lang fahren“) ----------
+
+/** Wegpunkte dieser Richtung, die heute oder später gelten (einzelne Fahrten stehen im Tag-Fenster). */
+const groupWaypoints = (dir) => (state.detours || []).filter((d) => d.kind === 'via' && d.use !== false && (d.dir === dir || d.dir === 'both')
+  && (!d.until || d.until >= todayIso()) && !(d.from && d.from === d.until))
+  .sort((a, b) => (a.from || '').localeCompare(b.from || ''));
+
+/** Auf der Karte: Tippen setzt einen Wegpunkt (nur Admins, nur im Modus „Weg ändern“). */
+export const pickingVia = () => ui.pickVia && isAdmin();
+
+/** Allgemeiner Wegpunkt ab heute (bis auf Weiteres) für die gerade gezeigte Richtung. */
+export async function addGroupWaypoint(latlng) {
+  const dir = routeDir();
+  const place = await pointName(latlng.lat, latlng.lng).catch(() => 'Wegpunkt');
+  attempt(() => { addWaypoint({ dir, lat: latlng.lat, lng: latlng.lng, place, from: todayIso() }); refreshRoute(); toast(`${DIR[dir]} geht ab heute über ${place}`, 'ok'); });
+}
+
+/** Wegpunkt auf der Karte verschoben. */
+export async function moveGroupWaypoint(id, latlng) {
+  const place = await pointName(latlng.lat, latlng.lng).catch(() => null);
+  attempt(() => { moveWaypoint(id, { lat: latlng.lat, lng: latlng.lng, place }); refreshRoute(); });
+}
+
+function waypointsSection(dir, admin) {
+  const wps = groupWaypoints(dir);
+  if (!wps.length && !admin) return null;
+  const when = (d) => (d.until ? `${d.from ? `${fmtDate(d.from)}–` : 'bis '}${fmtDate(d.until)}` : d.from && d.from > todayIso() ? `ab ${fmtDate(d.from)}` : d.from ? `seit ${fmtDate(d.from)}` : 'immer');
+  return section('Eigener Weg', h('div', { class: 'stack' },
+    ui.pickVia ? note(`Tippe auf der Karte auf die Straße, über die ihr fahren wollt, dann „Hier lang fahren“. Die Punkte lassen sich verschieben. Gilt ab heute für die ${DIR[dir]}; einzelne Fahrten änderst du im Tag-Fenster unter „Fahrten“.`) : null,
+    wps.length ? list(...wps.map((d) => row({
+      lead: h('span', { class: 'dot-ic wp' }, icon('map-pin', { size: 14 })),
+      title: `Über ${d.place}`, sub: when(d),
+      trail: admin ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Wegpunkt löschen', onclick: () => {
+        const past = d.from && d.from < todayIso();
+        if (!past || confirm(`Wegpunkt über ${d.place} löschen? Er gilt dann auch für die bisherigen Fahrten nicht mehr – die werden neu berechnet.`)) attempt(() => { deleteDetour(d.id); refreshRoute(); });
+      } }, icon('trash-2', { size: 16 })) : null,
+    }))) : !ui.pickVia ? note('Normal wählt der Routenplaner den schnellsten Weg. Mit Wegpunkten legt ihr fest, wo ihr langfahrt – z. B. eine Nebenstraße statt der Bundesstraße.') : null),
+  { action: admin ? h('button', { type: 'button', class: 'link-btn', onclick: () => {
+    ui.pickVia = !ui.pickVia;
+    update(() => {});
+    if (ui.pickVia) window.scrollTo({ top: 0, behavior: 'smooth' }); // auf dem Handy liegt die Karte oben
+  } }, ui.pickVia ? 'Fertig' : 'Weg ändern') : null });
+}
+
 // ---------- Meldungen (Baustellen) ----------
 
 function incidents(dir) {
@@ -297,6 +341,7 @@ export function renderRoute(el) {
     trafficStatus(),
     ...relevantClosures(dir).map((x) => closureCard(dir, x, admin)),
     stopsSection(dir, admin),
+    waypointsSection(dir, admin) || h('span'),
     incidents(dir) || h('span'),
   );
 }

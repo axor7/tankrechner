@@ -15,7 +15,9 @@ Handy: drei Reiter unten · Tablet/Computer: Seitenleiste links. Alles Weitere �
 | **Geld** | Wer schuldet wem? | Ein Betrag oben, darunter ein Eintrag pro Person → Fenster mit **bezahlen** (PayPal – der Betrag wird dabei kopiert, weil die PayPal-App ihn aus dem Link oft nicht übernimmt; der Knopf zeigt kurz grün „… kopiert“, dann öffnet sich PayPal), „Ich habe bezahlt“ bzw. **Abhaken** mit Zahlungsart – dabei per Haken **einzelne Wochen auswählen** (Alle/Keine), nur diese werden bezahlt bzw. abgehakt, **Erinnern** per WhatsApp, Wochen und Fahrten; Bestätigen mit Ja/Nein; **Deine Kosten** diese/nächste Woche, Verlauf |
 | **Gruppe** | Wer und wie? | Titel antippen = **Deine Gruppen** (wechseln, neu, beitreten, verlassen, löschen); Ich (Adresse, PayPal, „Ich kann fahren“, **Mein Auto**), **Mitfahrer** (hinzufügen, Rhythmus, Abwesenheit, Auto, persönlich einladen), **Einladen**; **Fahrt**: Strecke, **Abholreihenfolge** (Fenster mit „Wenn fährt“ für jede Vertretung, Hin/Rück, Pfeile zum Umsortieren, „Beste Reihenfolge berechnen“ – auch aus dem Tag-Fenster erreichbar, dort mit Hinweis „Beste Reihenfolge ab …“), Uhrzeiten, Wer fährt, Fahrfrei; **Fahrzeuge** (jedes Auto mit Kosten je km); **Kosten**: Spritpreise, Aufteilung; Konto, Mitglieder & Rechte, Verlauf, Daten & Infos |
 
-**Strecke** (aus „Gruppe“) ist die einzige Seite mit Karte: Hin-/Rückfahrt, Halte in Reihenfolge (Admins: „Ändern“ für Ziel, Start und Reihenfolge), Sperrungen mit Ausweichrouten, Baustellen.
+**Strecke** (aus „Gruppe“) ist die Seite mit der großen Karte: Hin-/Rückfahrt, Halte in Reihenfolge (Admins: „Ändern“ für Ziel, Start und Reihenfolge), **Eigener Weg** (Admins: „Weg ändern“ → auf der Karte auf die gewünschte Straße tippen → „Hier lang fahren“; Wegpunkte gelten ab heute je Richtung, lassen sich verschieben und löschen), Sperrungen mit Ausweichrouten, Baustellen.
+
+**Weg einer einzelnen Fahrt** (Tag-Fenster unter „Fahrten“, Admins): „Weg für diese Fahrt ändern“ → auf der kleinen Karte tippen → „Hier lang fahren (nur diese Fahrt)“ – auch rückwirkend; eigene Punkte verschieben oder löschen, allgemeine Wegpunkte mit „Hier nicht“ für diesen Tag aussetzen. Kosten und km werden neu berechnet.
 
 ### Allein anfangen, später gemeinsam
 
@@ -62,7 +64,7 @@ Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, e
 - Jede Woche wird nur unter denen aufgeteilt, die in dieser Woche wirklich mitgefahren sind
 - Auto: immer das des Fahrers dieser Fahrt – Verbrauch, Kraftstoff, Verschleiß (ct/km) und auf Wunsch ein fester Spritpreis kommen aus seinem Profil („Ich → Mein Auto“); ohne festen Preis gilt der automatische Preis für diesen Kraftstoff (Tankstellen an der Strecke bzw. Preis der Gruppe). Wer fahren kann, aber kein Auto eingetragen hat, fährt rechnerisch mit dem Auto des Hauptfahrers
 - Kosten je km = Verbrauch × Spritpreis + Verschleiß (z. B. 5,1 l × 1,649 €/l = 8,4 ct + 6 ct = 14,4 ct/km); Änderungen am Auto gelten für die laufende und alle kommenden Wochen
-- Umleitungen sind ein zusätzlicher Wegpunkt (mit Fahrtrichtung); den Umweg zahlen die, die auf diesem Stück im Auto sitzen – bewusst auch rückwirkend für den gewählten Zeitraum
+- Umleitungen und eigene Wegpunkte („hier lang fahren“) sind zusätzliche Punkte der Route (je Richtung, mit Zeitraum oder nur für einen Tag); den Umweg zahlen die, die auf diesem Stück im Auto sitzen – bewusst auch rückwirkend für den gewählten Zeitraum
 - Nichts sonst wirkt rückwirkend: Rhythmus, Fahrer-Plan und Entfernen gelten ab heute; abgeschlossene Wochen werden mit ihren Werten eingefroren; geplante Fahrten werden erst ab dem Tag fällig
 
 ## Fahrgemeinschaft mit Login

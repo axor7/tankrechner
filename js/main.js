@@ -14,7 +14,7 @@ import { h, icon, toast, initSheets, renderSheet, sheetIsOpen, openSheet, closeS
 import { renderRides } from './screens/rides.js';
 import { renderMoney } from './screens/money.js';
 import { renderGroup } from './screens/group.js';
-import { renderRoute, setRouteHooks } from './screens/route.js';
+import { renderRoute, setRouteHooks, pickingVia, addGroupWaypoint, moveGroupWaypoint } from './screens/route.js';
 import { currentFlow, renderFlow } from './screens/start.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,10 +33,12 @@ const ROUTE_COLORS = { hin: '#0a7cff', rueck: '#f06a00' };
 function ensureMap() {
   if (map || !window.L) return map;
   map = new MapView($('map'), {
-    menuItems: () => [],
-    onAddPoint() {},
+    // „Weg ändern“ auf der Strecke: Antippen setzt einen Wegpunkt
+    menuItems: () => (pickingVia() ? [['via', 'Hier lang fahren']] : []),
+    onAddPoint(kind, latlng) { if (kind === 'via') addGroupWaypoint(latlng); },
     onStopRemove() {},
     async onStopMoved(id, latlng) {
+      if (id.startsWith('via:')) { moveGroupWaypoint(id.slice(4), latlng); return; }
       const addr = { label: await reverseGeocode(latlng.lat, latlng.lng), lat: latlng.lat, lng: latlng.lng };
       try {
         if (id === 'dest') adminSet((s) => { s.destination = addr; }, `Ziel: ${addr.label}`);
