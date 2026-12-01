@@ -368,6 +368,8 @@ function routeCard(dt, usual, mine) {
     h('div', { class: 'card route-card' },
       h('div', { class: 'route-head' }, h('h3', {}, 'Abgerechnete Strecke'), h('span', { class: 'row-sub' }, `${dt.estimated ? 'ca. ' : ''}${dec(dt.km)} km${dt.minutes ? ` · ${Math.round(dt.minutes)} min` : ''}`)),
       h('div', { class: 'timeline' }, ...timeline),
+      isAdmin() && dt.stops.filter((st) => st.kind === 'pickup' || st.kind === 'drop').length > 1
+        ? h('button', { type: 'button', class: 'link-btn', onclick: () => openSheet('order', { dir: dt.dir }) }, dt.dir === 'rueck' ? 'Reihenfolge beim Absetzen ändern' : 'Abholreihenfolge ändern') : null,
       usual && diff != null ? h('div', { class: 'route-foot' },
         Math.abs(diff) >= 0.5 ? h('span', { class: `pill ${diff > 0 ? 'warn' : 'good'}` }, `${diff > 0 ? '+' : '−'}${dec(Math.abs(diff))} km`) : null,
         h('span', { class: 'row-sub' }, `Sonst fährt ${nameOf(usual.driver)}${usualStart ? ` ab ${usualStart}` : ''}: ${dec(usual.km)} km · ${fmtEuro(usual.result.total)}`)) : null));

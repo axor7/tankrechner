@@ -371,6 +371,9 @@ input:disabled { opacity: .6; }
 .calc-grid .calc-sum { padding-top: 6px; border-top: .5px solid color-mix(in srgb, var(--accent) 35%, transparent); font-weight: 700; }
 .calc-box p { color: var(--text-2); }
 
+.order-lead { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.order-num { width: 18px; text-align: center; font-size: 13px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
 /* Hinweise */
 .banner {
   display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 14px 16px; border-radius: var(--r); border: 0; text-align: left; font: inherit; color: var(--text);

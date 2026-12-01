@@ -19,6 +19,7 @@ import { nameOf, shortLabel, rhythmText, absenceText, upcomingFree, span } from 
 import { fmtPrice, fmtEuro } from '../ui.js';
 import { tripResult } from '../derived.js';
 import { placeName } from '../dayroute.js';
+import { orderSeq, orderText } from './route.js';
 import { addDays } from '../calc.js';
 
 const rerender = () => update(() => {});
@@ -85,6 +86,7 @@ export function renderGroup(el) {
     ), { foot: !inGroup() && admin ? 'Mitfahrer ohne App: du trägst für sie ein und hakst Zahlungen ab. Zum Einladen unten ein Konto anlegen.' : null }),
     section('Fahrt', list(
       row({ title: 'Strecke', value: state.destination ? shortLabel(state.destination.label) : 'festlegen', onClick: () => update((s) => { s.ui.screen = 'route'; }) }),
+      orderSeq('hin').length > 1 ? row({ title: 'Abholreihenfolge', value: orderText('hin'), onClick: () => openSheet('order', { dir: 'hin' }) }) : null,
       row({ title: 'Uhrzeiten', value: state.times?.arrive ? `an ${state.times.arrive}${state.roundTrip !== false && state.times.leave ? ` · zurück ${state.times.leave}` : ''}` : 'festlegen', onClick: admin ? () => openSheet('times') : null }),
       row({ title: 'Wer fährt', value: driverText(), onClick: () => openSheet('drivers') }),
       row({ title: 'Fahrfrei', value: freeText(), onClick: () => openSheet('free') }),
