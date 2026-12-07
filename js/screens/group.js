@@ -1,7 +1,7 @@
 // Bildschirm „Gruppe“: du selbst, die Mitfahrer und alles, was man selten einstellt – als eine flache Liste.
 // Jede Zeile öffnet genau ein Fenster; Mitfahrer ohne Admin-Rechte sehen die Werte nur.
 import { state, update, model, personById, persons, todayIso, effectivePrice, priceForFuel } from '../state.js';
-import { FUELS } from '../calc.js';
+import { FUELS, extraPerKmFromYear } from '../calc.js';
 import { isActive, driverPlanAt, carOf } from '../model.js';
 import { paypalUser } from '../pay.js';
 import { inGroup, isAdmin, isLoggedIn, groupName, claims, members, myUserId, myName, myEmail, setRole, removeMember, loadLog, inviteLink, inviteCode, renewInvite, newClaims, ackClaim,
@@ -213,6 +213,7 @@ function carEditor(pid) {
   const total = ctPerKm(car, withExtra);
   const sample = car.consumption > 0 ? sampleTrip(pid) : null;
   const live = d.fuel === state.car.fuel ? state.price.mode !== 'manual' && state.price.current > 0 : Number(state.price.byFuel?.[d.fuel]) > 0;
+  const calcOpen = editable && loadCostDraft(pid).open;
   const save = () => {
     const c = read();
     if (!(c.consumption > 0)) { toast('Bitte den Verbrauch eintragen', 'error'); return; }
@@ -231,7 +232,19 @@ function carEditor(pid) {
       d.priceMode === 'manual'
         ? num('price', 0.001, 'z. B. 1,749', 'Fester Spritpreis in Euro pro Liter')
         : h('span', { class: 'field-hint' }, `${FUELS[d.fuel]?.label || ''} gerade ${fmtPrice(price)}/l · ${live ? 'Tankstellen an eurer Strecke' : 'Preis der Gruppe'}`)),
-    field('Verschleiß & Nebenkosten (ct/km)', num('extraPerKm', 0.5, '0', 'Verschleiß in Cent pro Kilometer'), withExtra ? 'Reifen, Wartung, Wertverlust – optional' : 'Wird in dieser Gruppe nicht abgerechnet (Gruppe → Aufteilung)'),
+    // Kein <label>: der Knopf „Ausrechnen“ steht in der Beschriftung und würde sonst beim Antippen des Textes mit ausgelöst
+    h('div', { class: 'field' },
+      h('span', { class: 'field-label' }, 'Verschleiß & Nebenkosten (ct/km)',
+        editable ? h('button', { type: 'button', class: 'label-link', 'aria-expanded': String(calcOpen), onclick: () => { costUi.open = !calcOpen; redraw(); } },
+          icon(calcOpen ? 'chevron-down' : 'calculator', { size: 14 }), calcOpen ? 'Zuklappen' : 'Ausrechnen') : null),
+      num('extraPerKm', 0.1, '0', 'Verschleiß und Nebenkosten in Cent pro Kilometer'),
+      h('span', { class: 'field-hint' }, withExtra ? 'Reifen, Wartung, Wertverlust – optional' : 'Wird in dieser Gruppe nicht abgerechnet (Gruppe → Aufteilung)')),
+    calcOpen ? costCalculator(pid, (ct) => {
+      d.extraPerKm = String(ct);
+      costUi.open = false;
+      redraw();
+      toast(`${dec(ct)} ct/km eingetragen – jetzt noch speichern`, 'ok');
+    }) : null,
     car.consumption > 0 ? h('div', { class: 'calc-box' },
       h('div', { class: 'calc-title' }, 'So wird gerechnet'),
       h('div', { class: 'calc-grid' },
@@ -243,6 +256,59 @@ function carEditor(pid) {
     editable && existing?.own && pid !== state.defaultDriver
       ? btn('Kein eigenes Auto', { kind: 'plain', full: true, onClick: () => attempt(() => setDriverInfo(pid, { car: null })).then((ok) => { if (ok) carDraft.pid = null; }) }) : null,
     note('Gilt für diese und alle kommenden Wochen, wenn mit diesem Auto gefahren wird. Abgeschlossene Wochen bleiben, wie sie abgerechnet wurden.'));
+}
+
+// ---------- Nebenkosten ausrechnen: was kostet das Auto im Jahr außer Sprit? ----------
+
+/** Jahreskosten [Schlüssel, Bezeichnung] – Beträge in € pro Jahr. */
+const YEAR_COSTS = [['steuer', 'Kfz-Steuer'], ['versicherung', 'Versicherung'], ['wartung', 'Wartung & Inspektion'], ['reifen', 'Reifen'],
+  ['reparatur', 'Reparaturen & TÜV'], ['wertverlust', 'Wertverlust'], ['sonstiges', 'Sonstiges']];
+// Eingaben je Person; sie bleiben nur auf diesem Gerät (state.ui wird nicht geteilt)
+const costUi = { pid: null, open: false, v: {} };
+
+function loadCostDraft(pid) {
+  if (costUi.pid !== pid) Object.assign(costUi, { pid, open: false, v: { ...(state.ui.costCalc?.[pid] || {}) } });
+  return costUi;
+}
+
+/**
+ * Rechner unter „Verschleiß & Nebenkosten“: Jahreskosten und km/Jahr eintragen → so viele ct/km kann man eintragen.
+ * Das Ergebnis rechnet beim Tippen mit (nur der Ergebnis-Kasten wird neu gezeichnet, die Felder bleiben stehen).
+ */
+function costCalculator(pid, onApply) {
+  const c = loadCostDraft(pid);
+  const persist = () => update((s) => { s.ui.costCalc = { ...(s.ui.costCalc || {}), [pid]: { ...c.v } }; }, { render: false });
+  const out = h('div', { class: 'calc-box', 'aria-live': 'polite' });
+  const euro = (v) => (Number.isInteger(v) ? `${v.toLocaleString('de-DE')} €` : fmtEuro(v)); // 1.200 € statt 1.200,00 €
+  const paint = () => {
+    const r = extraPerKmFromYear(c.v.km, Object.fromEntries(YEAR_COSTS.map(([k]) => [k, c.v[k]])));
+    const km = Number(String(c.v.km ?? '').replace(',', '.')) || 0;
+    if (!(r.perYear > 0)) { out.replaceChildren(h('p', {}, 'Trag ein, was dein Auto im Jahr kostet – dann steht hier, wie viel Cent pro Kilometer das sind.')); return; }
+    if (!(km > 0)) { out.replaceChildren(h('p', {}, `Zusammen ${euro(r.perYear)} im Jahr. Jetzt noch die Kilometer im Jahr eintragen.`)); return; }
+    const ct = Math.round(r.ctPerKm * 10) / 10;
+    out.replaceChildren(
+      h('div', { class: 'calc-title' }, 'Das kannst du eintragen'),
+      h('div', { class: 'calc-grid' },
+        ...YEAR_COSTS.filter(([k]) => r.parts[k] > 0).flatMap(([k, label]) => [h('span', {}, label), h('strong', {}, `${dec(r.parts[k])} ct/km`)]),
+        h('span', { class: 'calc-sum' }, `${euro(r.perYear)} ÷ ${km.toLocaleString('de-DE')} km`), h('strong', { class: 'calc-sum' }, `${dec(ct)} ct/km`)),
+      btn(`${dec(ct)} ct/km übernehmen`, { kind: 'primary', full: true, onClick: () => onApply(ct) }));
+  };
+  const input = (key, label, ph) => h('input', {
+    type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: c.v[key] ?? '', placeholder: ph, 'aria-label': label, 'data-focus-key': `cost-${key}-${pid}`,
+    oninput: (e) => { c.v[key] = e.target.value; paint(); },
+    onchange: (e) => { c.v[key] = e.target.value; persist(); },
+  });
+  const cost = ([key, label], hint) => field(label, input(key, `${label} in Euro pro Jahr`, '€ im Jahr'), hint);
+  paint();
+  return h('div', { class: 'card cost-calc' },
+    h('div', { class: 'calc-title' }, 'Nebenkosten ausrechnen'),
+    h('p', { class: 'note' }, 'Was kostet dein Auto im Jahr – außer Sprit? Leere Felder zählen nicht.'),
+    field('Kilometer im Jahr', input('km', 'Kilometer im Jahr', 'z. B. 15000'), 'Alle Fahrten mit dem Auto, nicht nur die Fahrgemeinschaft'),
+    h('div', { class: 'two' }, ...YEAR_COSTS.slice(0, 6).map((x) => cost(x))),
+    cost(YEAR_COSTS[6], 'z. B. ADAC, Parken, Autowäsche'),
+    note('Monatsbeiträge × 12. Wertverlust: (Kaufpreis − späterer Verkaufspreis) ÷ Jahre. Steuer und Versicherung zahlst du auch, wenn das Auto steht – ob sie mitzählen, sprecht ihr am besten ab.'),
+    out,
+    note('Die Beträge bleiben nur auf diesem Gerät – in der Gruppe steht nur der Wert in ct/km.'));
 }
 
 registerSheet('car', ({ pid }) => {
@@ -611,7 +677,7 @@ registerSheet('log', () => {
       : note('Lädt …'),
   });
 });
-document.addEventListener('sheet-closed', () => { logRows = null; drv.open = false; add.name = ''; });
+document.addEventListener('sheet-closed', () => { logRows = null; drv.open = false; add.name = ''; costUi.pid = null; });
 
 registerSheet('about', () => sheet({
   title: 'Daten & Infos',

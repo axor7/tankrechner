@@ -64,6 +64,7 @@ Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, e
 - Jede Woche wird nur unter denen aufgeteilt, die in dieser Woche wirklich mitgefahren sind
 - Auto: immer das des Fahrers dieser Fahrt – Verbrauch, Kraftstoff, Verschleiß (ct/km) und auf Wunsch ein fester Spritpreis kommen aus seinem Profil („Ich → Mein Auto“); ohne festen Preis gilt der automatische Preis für diesen Kraftstoff (Tankstellen an der Strecke bzw. Preis der Gruppe). Wer fahren kann, aber kein Auto eingetragen hat, fährt rechnerisch mit dem Auto des Hauptfahrers
 - Kosten je km = Verbrauch × Spritpreis + Verschleiß (z. B. 5,1 l × 1,649 €/l = 8,4 ct + 6 ct = 14,4 ct/km); Änderungen am Auto gelten für die laufende und alle kommenden Wochen
+- **Verschleiß & Nebenkosten ausrechnen** („Ich → Mein Auto“ → „Ausrechnen“): Kilometer im Jahr (alle Fahrten, nicht nur die Fahrgemeinschaft) und was das Auto im Jahr außer Sprit kostet – Kfz-Steuer, Versicherung, Wartung & Inspektion, Reifen, Reparaturen & TÜV, Wertverlust, Sonstiges; leere Felder zählen nicht. Summe ÷ km = ct/km, z. B. 1.200 € ÷ 15.000 km = 8 ct/km, aufgeschlüsselt je Posten und mit einem Tipp ins Feld übernommen (dann noch „Speichern“). Die Beträge bleiben nur auf dem Gerät; in der Gruppe steht nur der Wert in ct/km
 - Umleitungen und eigene Wegpunkte („hier lang fahren“) sind zusätzliche Punkte der Route (je Richtung, mit Zeitraum oder nur für einen Tag); den Umweg zahlen die, die auf diesem Stück im Auto sitzen – bewusst auch rückwirkend für den gewählten Zeitraum
 - Nichts sonst wirkt rückwirkend: Rhythmus, Fahrer-Plan und Entfernen gelten ab heute; abgeschlossene Wochen werden mit ihren Werten eingefroren; geplante Fahrten werden erst ab dem Tag fällig
 
@@ -120,7 +121,7 @@ Sperrungen auf Bundes-, Landes- und Kreisstraßen gibt es nicht als offene Echtz
 npm test
 ```
 
-Testet die Rechenlogik (Kosten, Einzelfahrt, Teilstrecken-Aufteilung, Umleitungen, Rhythmus, Abwesenheit, fahrfreie Zeiten, Fahrer-Plan und Vertretung, Auto je Fahrer mit Name, festem Preis und Verschleiß, Abholzeiten, Ausgleichszahlungen, Kalenderwochen, Tankzeiten) und das Auslesen/Zuordnen der Verkehrsmeldungen.
+Testet die Rechenlogik (Kosten, Einzelfahrt, Nebenkosten aus den Jahreskosten, Teilstrecken-Aufteilung, Umleitungen, Rhythmus, Abwesenheit, fahrfreie Zeiten, Fahrer-Plan und Vertretung, Auto je Fahrer mit Name, festem Preis und Verschleiß, Abholzeiten, Ausgleichszahlungen, Kalenderwochen, Tankzeiten) und das Auslesen/Zuordnen der Verkehrsmeldungen.
 
 ## Aufbau
 

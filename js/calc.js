@@ -36,6 +36,24 @@ export function singleTripCost({ km, minutes = 0, consumption, price, extraPerKm
   };
 }
 
+/**
+ * Nebenkosten je km aus den Jahreskosten des Autos: Summe €/Jahr ÷ km/Jahr × 100 = ct/km.
+ * costs: { steuer: 150, versicherung: 600, … } in €/Jahr (leer/ungültig = 0)
+ * → { perYear (€), ctPerKm, parts: { steuer: ct/km, … } } – ohne km/Jahr ist ctPerKm 0
+ */
+export function extraPerKmFromYear(kmPerYear, costs = {}) {
+  const num = (v) => Math.max(0, Number(String(v ?? '').replace(',', '.')) || 0);
+  const km = num(kmPerYear);
+  const ct = (euro) => (km > 0 ? (euro * 100) / km : 0);
+  let perYear = 0;
+  const parts = {};
+  for (const [k, v] of Object.entries(costs)) {
+    perYear += num(v);
+    parts[k] = ct(num(v));
+  }
+  return { perYear, ctPerKm: ct(perYear), parts };
+}
+
 /** Teilstrecken in Fahrtrichtung. legIndex bezieht sich immer auf die Hin-Reihenfolge. */
 export function directedLegs(snapLegs, direction) {
   const legs = snapLegs.map((l, i) => ({ legIndex: i, from: l.from, to: l.to, km: l.km, min: l.min || 0 }));

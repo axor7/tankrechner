@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { legCost, calcTrip, aggregate, settle, directedLegs, isoWeek, mondayOf, weekDates, addDays, singleTripCost } from '../js/calc.js';
+import { legCost, calcTrip, aggregate, settle, directedLegs, isoWeek, mondayOf, weekDates, addDays, singleTripCost, extraPerKmFromYear } from '../js/calc.js';
 import { bestWindow, profileFromObservations, TYPICAL_CURVE } from '../js/fueltimes.js';
 
 const snap = {
@@ -240,4 +240,21 @@ test('Einzelfahrt: Verbrauch, Sprit, Nebenkosten, hin und zurück, pro Person', 
   assert.equal(Math.round(r.total * 100), 540);
   assert.equal(Math.round(r.extraExcluded * 100), 400);
   assert.equal(singleTripCost({ km: 10, consumption: 5, price: 2, people: 0 }).people, 1);
+});
+
+test('Nebenkosten je km aus den Jahreskosten', () => {
+  // 150 € Steuer + 600 € Versicherung + 450 € Wartung = 1.200 € im Jahr bei 15.000 km = 8 ct/km
+  const r = extraPerKmFromYear(15000, { steuer: 150, versicherung: 600, wartung: 450, reifen: '' });
+  close(r.perYear, 1200);
+  close(r.ctPerKm, 8);
+  close(r.parts.steuer, 1);
+  close(r.parts.versicherung, 4);
+  close(r.parts.wartung, 3);
+  assert.equal(r.parts.reifen, 0);
+  // Komma als Dezimalzeichen, negative oder ungültige Werte zählen nicht
+  close(extraPerKmFromYear('10000', { a: '99,5', b: -50, c: 'abc' }).ctPerKm, 0.995);
+  // ohne Kilometer kein Wert (statt Division durch 0)
+  const none = extraPerKmFromYear('', { a: 500 });
+  assert.equal(none.ctPerKm, 0);
+  assert.equal(none.perYear, 500);
 });

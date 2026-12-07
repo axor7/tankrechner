@@ -221,7 +221,8 @@ input::placeholder { color: var(--text-3); }
 input:focus, select:focus { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 input:disabled { opacity: .6; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.field-label { font-size: 13px; font-weight: 600; color: var(--text-2); padding: 0 4px; display: flex; justify-content: space-between; align-items: baseline; }
+.field-label { font-size: 13px; font-weight: 600; color: var(--text-2); padding: 0 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.label-link { border: 0; background: none; padding: 0; margin: 0; font: inherit; font-weight: 600; color: var(--accent); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
 .field-hint { font-size: 12px; color: var(--text-2); padding: 0 4px; }
 .fake-input { display: block; padding: 12px 14px; border-radius: var(--r-s); background: var(--fill); color: var(--text-2); }
 .inline-form { display: flex; gap: 8px; align-items: center; }
@@ -370,6 +371,8 @@ input:disabled { opacity: .6; }
 .calc-grid strong { text-align: right; font-variant-numeric: tabular-nums; }
 .calc-grid .calc-sum { padding-top: 6px; border-top: .5px solid color-mix(in srgb, var(--accent) 35%, transparent); font-weight: 700; }
 .calc-box p { color: var(--text-2); }
+/* Mein Auto: Nebenkosten aus den Jahreskosten ausrechnen */
+.cost-calc { gap: 12px; }
 
 .order-lead { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 .order-num { width: 18px; text-align: center; font-size: 13px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }
