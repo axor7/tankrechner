@@ -10,6 +10,7 @@
 import { state, update, sharedData, applyRemote, onChange, COLORS, defaultState, setProfiles, personById, newDataGen } from './state.js';
 import * as cloud from './cloud.js';
 import { NO_NET } from './cloud.js';
+import { GOOGLE_CLIENT_ID, googleStart, googleReturn } from './signin.js';
 import { createSync } from './sync.js';
 import { toast, debounce } from './ui.js';
 
@@ -81,9 +82,14 @@ export const syncState = () => ['offline', 'saving'].find((s) => Object.values(s
 export const hasUnsent = () => sync.pendingCount + profileSync.pendingCount > 0;
 export const isAdmin = () => !inGroup() || meta.role === 'admin';
 export const myPersonId = () => (inGroup() ? meta.personId || null : null);
-export const myName = () => cloud.userName(user);
+export const myName = () => accountData().name || cloud.userName(user);
 export const myEmail = () => user?.email || '';
 export const isLoggedIn = () => !!user;
+/** Mitfahrer ohne Konto: angemeldet, aber nur auf diesem Gerät (ohne E-Mail oder Google). */
+export const isGuest = () => !!user?.is_anonymous;
+const providers = () => [...(user?.app_metadata?.providers || []), ...(user?.identities || []).map((i) => i.provider)];
+export const hasPassword = () => providers().includes('email');
+export const hasGoogle = () => providers().includes('google');
 export const accountReady = () => ready;
 export const groupName = () => (inGroup() ? meta.groupName : null);
 export const groupId = () => (inGroup() ? meta.groupId : null);
@@ -134,7 +140,7 @@ const pickAddress = (a) => (a?.lat != null ? { label: a.label || '', lat: a.lat,
 
 /** Name, Adresse, PayPal und Auto aus dem Konto (ohne Anmeldung: auf diesem Gerät). */
 export function accountData() {
-  const base = user ? { ...(user.user_metadata?.tr || {}), name: cloud.userName(user) } : load(ACCOUNT_KEY, {});
+  const base = user ? { ...(user.user_metadata?.tr || {}), name: cloud.chosenName(user) || user.email?.split('@')[0] || '' } : load(ACCOUNT_KEY, {});
   return { ...base, ...pendingAccount };
 }
 
@@ -143,7 +149,7 @@ async function pushAccountNow() {
   if (!user || !Object.keys(patch).length) return;
   const { name, ...rest } = patch;
   try {
-    user = await cloud.updateAccount(name || cloud.userName(user), { ...(user.user_metadata?.tr || {}), ...rest });
+    user = await cloud.updateAccount(name || accountData().name, { ...(user.user_metadata?.tr || {}), ...rest });
     for (const k of Object.keys(patch)) if (JSON.stringify(pendingAccount[k]) === JSON.stringify(patch[k])) delete pendingAccount[k];
   } catch { /* bleibt offen – nächster Versuch mit der nächsten Änderung */ }
 }
@@ -191,7 +197,7 @@ function freshGroupData() {
   const d = defaultState();
   const acc = accountData();
   const me = d.persons[0];
-  me.name = acc.name || cloud.userName(user);
+  me.name = myName();
   if (acc.address?.lat) me.address = { ...pickAddress(acc.address), at: Date.now() };
   if (acc.paypal) { me.paypal = acc.paypal; me.paypalAt = Date.now(); }
   if (Number(acc.car?.consumption) > 0) d.car = { ...d.car, consumption: Number(acc.car.consumption), fuel: acc.car.fuel || d.car.fuel, extraPerKm: Number(acc.car.extraPerKm) || 0 };
@@ -305,6 +311,14 @@ export async function renewInvite() {
 
 // ---------- Platz übernehmen ----------
 
+/** Wer ohne Konto dabei ist, hat noch keinen Namen und heißt dann wie der Platz. */
+async function nameLikeSeat(name) {
+  if (accountData().name) return;
+  await cloud.setDisplayName(meta.groupId, name);
+  pendingAccount.name = name;
+  await pushAccountNow();
+}
+
 /** „Das bin ich“: bestehenden Platz übernehmen. Ohne Fahrgemeinschaft: nur auf diesem Gerät merken. */
 export async function claimPerson(personId) {
   if (!inGroup()) { update((s) => { s.ui.me = personId; }); return; }
@@ -315,6 +329,7 @@ export async function claimPerson(personId) {
   store(META_KEY, meta);
   claimOffer = null;
   try { sessionStorage.removeItem('tankrechner:claim'); } catch { /* egal */ }
+  await nameLikeSeat(personById(personId)?.name);
   log(`hat den Platz „${personById(personId)?.name || '?'}“ übernommen`);
   await reloadProfiles();
   changed();
@@ -330,6 +345,7 @@ export async function claimNew(name) {
   await cloud.setMyPerson(meta.groupId, pid);
   meta.personId = pid;
   store(META_KEY, meta);
+  await nameLikeSeat(name);
   log(`ist als „${name}“ neu dabei`);
   await reloadProfiles();
   changed();
@@ -527,12 +543,12 @@ export function groupSetupDone() {
  * Einrichtung wie beim ersten Mal. fromLocal: die Daten „Auf diesem Gerät“ hochladen (nur von dort aus).
  */
 export async function createGroup(name, { fromLocal = false } = {}) {
-  if (!user) throw new Error('Bitte zuerst anmelden.');
+  if (!user || isGuest()) throw new Error('Dafür brauchst du ein Konto.');
   if (fromLocal && inGroup()) throw new Error('Hochladen geht nur von „Auf diesem Gerät“ aus.');
   const base = fromLocal ? structuredClone(sharedData(state)) : freshGroupData();
   const me = base.persons.find((p) => p.id === base.defaultDriver) || base.persons[0];
-  if (me && (me.name === 'Ich' || !me.name)) me.name = accountData().name || cloud.userName(user);
-  const g = await cloud.createGroup(name.trim(), base, cloud.userName(user), me?.id);
+  if (me && (me.name === 'Ich' || !me.name)) me.name = myName();
+  const g = await cloud.createGroup(name.trim(), base, myName(), me?.id);
   groups = await cloud.myGroups().catch(() => [...groups, { id: g.id, name: g.name, personId: me?.id, role: 'admin' }]);
   if (fromLocal) store(BACKUP_KEY, null); // liegt jetzt online – nicht doppelt behalten
   await switchGroup({ id: g.id, name: g.name, personId: me?.id, role: 'admin' }, { keepLocal: fromLocal, fresh: !fromLocal });
@@ -571,13 +587,17 @@ export function setPendingJoin(join) {
   changed();
 }
 
+function forgetJoin() {
+  pendingJoin = null;
+  try { sessionStorage.removeItem('tankrechner:join'); } catch { /* egal */ }
+}
+
 async function doJoin(join) {
   const { code: raw, pid } = join;
   // Alte Codes (12 Zeichen, hexadezimal) sind kleingeschrieben gespeichert, neue (6 Zeichen) groß
   const code = /^[0-9a-f]{12}$/i.test(raw) ? raw.toLowerCase() : raw.toUpperCase();
-  const g = await cloud.joinGroup(code, cloud.userName(user));
-  pendingJoin = null;
-  try { sessionStorage.removeItem('tankrechner:join'); } catch { /* egal */ }
+  const g = await cloud.joinGroup(code, myName());
+  forgetJoin();
   groups = await cloud.myGroups();
   const mine = groups.find((x) => x.id === g.id);
   if (inGroup() && meta.groupId === g.id) toast(`Du bist schon in „${g.name}“`);
@@ -601,7 +621,17 @@ export async function joinWith(text) {
 
 // ---------- Anmelden ----------
 
-async function afterLogin() {
+let options = null;
+/** Welche Wege gibt es außer E-Mail und Passwort? → { guest, google }. Leer, bis der Server geantwortet hat. */
+export function signInWays() {
+  options ??= cloud.signInOptions()
+    .then((o) => { options = { guest: o.guest, google: o.google && !!GOOGLE_CLIENT_ID && !globalThis.nativeApp }; changed(); }) // in der App fehlt noch der Rückweg von Google
+    .catch(() => { options = null; }); // ohne Netz: beim nächsten Mal
+  return options;
+}
+
+/** googleName: Vorname von Google, falls noch kein Name bekannt ist. */
+async function afterLogin({ googleName } = {}) {
   listenAuth();
   pendingAccount = {};
   // Angaben, die ohne Konto auf diesem Gerät standen, ins Konto übernehmen (was dort noch fehlt)
@@ -610,6 +640,8 @@ async function afterLogin() {
   const missing = Object.fromEntries(Object.entries(localAcc).filter(([k, v]) => k !== 'name' && v != null && acc[k] == null));
   if (Object.keys(missing).length) saveAccountData(missing);
   groups = await cloud.myGroups();
+  // Google überschreibt den Namen im Konto bei jeder Anmeldung: den aus der Gruppe (sonst den Vornamen) einmal festhalten
+  if (googleName && !user.user_metadata?.tr?.name) saveAccountData({ name: groups.find((g) => g.displayName)?.displayName || googleName });
   if (pendingJoin) await doJoin(pendingJoin);
   else if (groups.length && !inGroup()) await switchGroup(groups.find((g) => g.id === meta.groupId) || groups[0]);
   else seedAccount();
@@ -621,18 +653,43 @@ export async function signIn(email, password) {
   await afterLogin();
 }
 
+/** Mitfahren ohne Konto – nur mit einer Einladung. */
+export async function continueAsGuest() {
+  if (!isGuest()) user = await cloud.signInAsGuest();
+  try {
+    await afterLogin();
+  } catch (e) {
+    if (/Einladung ungültig/.test(e.message)) { forgetJoin(); if (!groups.length) await signOut(); }
+    throw e;
+  }
+}
+
+/** Zur Anmeldeseite von Google. Zurück geht es in initAccount(). */
+export async function goToGoogle() { location.assign(await googleStart()); }
+
+const keepSeat = (what) => `Für ${what} gibt es schon ein Konto. Wähle etwas anderes, dann bleibt dein Platz hier erhalten.`;
+
 export async function signUp(name, email, password) {
+  if (isGuest()) {
+    try { user = await cloud.guestToAccount(email.trim(), password); } catch (e) { throw e.code === 'email_exists' && inGroup() ? new Error(keepSeat('diese E-Mail')) : e; }
+    if (name.trim()) saveAccountData({ name: name.trim() });
+    changed();
+    return;
+  }
   user = await cloud.signUp(email.trim(), password, name.trim() || email.split('@')[0]);
   await afterLogin();
 }
 
 export async function signOut() {
+  // Ohne Konto kommt niemand zurück: Plätze freigeben, damit sie mit der Einladung neu übernommen werden können
+  if (isGuest()) for (const g of await cloud.myGroups()) await leaveGroup(g.id);
   if (inGroup()) { await settleCurrent(); resetToLocal(); }
   await pushAccountNow();
   await cloud.signOut();
   user = null;
   groups = [];
   pendingAccount = {};
+  if (!localHasData()) update((s) => { s.ui.welcomeDone = false; }); // nichts auf dem Gerät: zurück zur Startseite
   changed();
 }
 
@@ -648,18 +705,51 @@ export function cancelRecovery() { recovering = false; changed(); }
 
 // ---------- Start ----------
 
+/** Zurück von Google: anmelden oder, wenn schon jemand angemeldet ist, Google mit diesem Konto verbinden. */
+async function finishGoogle({ token, nonce, firstName }) {
+  const taken = (e) => isGuest() && ['email_exists', 'identity_already_exists'].includes(e.code);
+  user = cloud.storedUser();
+  try {
+    if (user) {
+      try {
+        user = await cloud.linkGoogle({ token, nonce });
+        leaveSignIn();
+        return;
+      } catch (e) {
+        if (!taken(e)) throw e;
+        if (meta.groupId) throw new Error(keepSeat('dieses Google-Konto'));
+      } // ohne Gruppe ist nichts zu verlieren: im vorhandenen Konto anmelden
+    }
+    user = await cloud.signInWithGoogle({ token, nonce });
+    leaveSignIn();
+    await afterLogin({ googleName: firstName });
+  } catch (e) {
+    if (/Einladung ungültig/.test(e.message)) forgetJoin();
+    toast(e.message, 'error');
+  }
+}
+
+/** Anmeldeseite schließen (wer gerade eine Gruppe gründen wollte, macht damit weiter). */
+export function leaveSignIn() {
+  update((s) => { if (s.ui.flow !== 'newgroup') s.ui.flow = null; s.ui.welcomeDone = true; });
+}
+
 export async function initAccount() {
+  const clearHash = () => history.replaceState(null, '', location.pathname + location.search);
+  // Zurück von der Anmeldeseite von Google?
+  const google = googleReturn(location.hash);
+  if (google) clearHash();
   // Link aus der „Passwort vergessen“-Mail?
   let recovery = null;
   if (/access_token=|error_description=|error_code=/.test(location.hash)) {
     try { recovery = await cloud.handleAuthRedirect(location.hash); } catch (e) { recovery = { error: e.message }; }
-    history.replaceState(null, '', location.pathname + location.search);
+    clearHash();
   }
   const join = /#join=/.test(location.hash) ? parseJoin(location.hash) : null;
   if (join) {
     pendingJoin = join;
     try { sessionStorage.setItem('tankrechner:join', JSON.stringify(join)); } catch { /* egal */ }
-    history.replaceState(null, '', location.pathname + location.search);
+    clearHash();
   } else {
     try {
       const raw = sessionStorage.getItem('tankrechner:join');
@@ -671,7 +761,11 @@ export async function initAccount() {
   // Gemeinsame Daten ändern (und speichern) nur Admins
   onChange((fn) => { if (isAdmin()) sync.noteLocalChange(fn); });
 
-  if (cloud.hasStoredSession() || pendingJoin || meta.groupId || recovery === 'recovery') {
+  if (google?.token) await finishGoogle(google);
+  else if (google?.error) toast(google.error, 'error');
+
+  // Gerade mit Google angemeldet? Dann ist die Gruppe schon offen.
+  if (!sync.groupId && (cloud.hasStoredSession() || pendingJoin || meta.groupId || recovery === 'recovery')) {
     // Zuletzt geöffnete Gruppe: den Stand auf diesem Gerät sofort zeigen, geladen wird im Hintergrund (auch ohne Netz)
     user = cloud.storedUser();
     const resuming = user && meta.groupId ? connect({ resume: true }) : null;
@@ -703,7 +797,7 @@ export async function initAccount() {
     reloadProfiles();
   };
   // App weggelegt oder geschlossen: Offenes sofort senden. Was nicht mehr durchkommt, holt der nächste Start nach.
-  const flush = () => { sync.flush(); profileSync.flush(); };
+  const flush = () => { sync.flush(); profileSync.flush(); pushAccountNow(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else poll(true); });
   window.addEventListener('pagehide', flush);
   window.addEventListener('focus', () => poll(true));

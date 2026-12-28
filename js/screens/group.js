@@ -4,8 +4,8 @@ import { state, update, model, personById, persons, todayIso, effectivePrice, pr
 import { FUELS } from '../calc.js';
 import { isActive, driverPlanAt, carOf } from '../model.js';
 import { paypalUser } from '../pay.js';
-import { inGroup, isAdmin, isLoggedIn, groupName, claims, members, myUserId, myName, myEmail, setRole, removeMember, loadLog, inviteLink, inviteCode, renewInvite, newClaims, ackClaim,
-  leaveGroup, deleteGroup, leaveInfo, signOut, createGroup, allGroups, refreshGroups, accountData, saveAccountData, discardLocal } from '../account.js';
+import { inGroup, isAdmin, isLoggedIn, isGuest, groupName, claims, members, myUserId, myName, myEmail, setRole, removeMember, loadLog, inviteLink, inviteCode, renewInvite, newClaims, ackClaim,
+  leaveGroup, deleteGroup, leaveInfo, createGroup, allGroups, refreshGroups, accountData, saveAccountData, discardLocal } from '../account.js';
 import { me, setAddress, setPaypal, setMyName, addPerson, removePerson, setPersonField, adminSet, setDriverInfo, setDriverPlan, addOffPeriod, removeOffPeriod, setFreeDays } from '../actions.js';
 import { applyPriceMode, sortedStations, liveFuel, loadStations, stationsLoading, stationSelected, bestFuelTime } from '../fuel.js';
 import { data } from '../engine.js';
@@ -20,6 +20,7 @@ import { fmtPrice, fmtEuro } from '../ui.js';
 import { tripResult } from '../derived.js';
 import { placeName } from '../dayroute.js';
 import { orderSeq, orderText } from './route.js';
+import { accountRows } from './signin.js';
 import { addDays } from '../calc.js';
 import { STATES, stateName, withRegion } from '../holidays.js';
 
@@ -94,7 +95,7 @@ export function renderGroup(el) {
     )),
     !inGroup() && isLoggedIn() ? section(null, list(row({ lead: h('span', { class: 'av av-m grp' }, icon('upload', { size: 17 })), title: 'Gemeinsam nutzen', sub: 'Diese Gruppe hochladen und Mitfahrer einladen', onClick: () => openSheet('upload') }))) : null,
     section(null, list(
-      row({ title: isLoggedIn() ? 'Konto' : 'Anmelden', value: isLoggedIn() ? myName() : 'gemeinsam nutzen', onClick: () => (isLoggedIn() ? openSheet('account') : update((s) => { s.ui.flow = 'login'; })) }),
+      row({ title: isLoggedIn() ? 'Konto' : 'Anmelden', value: isGuest() ? 'anlegen' : isLoggedIn() ? myName() : 'gemeinsam nutzen', onClick: () => (isLoggedIn() ? openSheet('account') : update((s) => { s.ui.flow = 'login'; })) }),
       inGroup() && admin ? row({ title: 'Mitglieder & Rechte', onClick: () => openSheet('members') }) : null,
       admin ? row({ title: 'Verlauf', sub: 'Wer hat was geändert', onClick: () => openSheet('log') }) : null,
       row({ title: 'Daten & Infos', onClick: () => openSheet('about') }),
@@ -527,7 +528,7 @@ registerSheet('groups', () => {
   })));
   return sheet({
     title: 'Deine Gruppen',
-    sub: isLoggedIn() ? `Angemeldet als ${myName()}` : 'Ohne Konto gibt es nur die Gruppe auf diesem Gerät.',
+    sub: isGuest() ? 'Du bist ohne Konto dabei.' : isLoggedIn() ? `Angemeldet als ${myName()}` : 'Ohne Konto gibt es nur die Gruppe auf diesem Gerät.',
     body: [
       items.length ? section(null, manage ? manageRows() : groupList(items, { onPicked: closeSheet }),
         { action: isLoggedIn() && online.length ? h('button', { type: 'button', class: 'link-btn', onclick: () => { gs.edit = !gs.edit; rerender(); } }, gs.edit ? 'Fertig' : 'Bearbeiten') : null })
@@ -548,7 +549,7 @@ registerSheet('account', () => {
   const car = a.car || {};
   const saveCar = (patch) => { saveAccountData({ car: { ...car, ...patch } }); rerender(); };
   return sheet({
-    title: 'Konto', sub: myEmail(),
+    title: 'Konto', sub: isGuest() ? 'Noch kein Konto' : myEmail(),
     body: [
       section('Meine Angaben', h('div', { class: 'stack' },
         field('Name', h('input', { type: 'text', value: a.name || '', autocomplete: 'name', 'data-focus-key': 'acc-name',
@@ -561,9 +562,7 @@ registerSheet('account', () => {
           field('Kraftstoff', h('select', { onchange: (e) => saveCar({ fuel: e.target.value }) },
             Object.entries(FUELS).map(([k, f]) => h('option', { value: k, selected: k === (car.fuel || 'e10') }, f.label)))))),
       { foot: 'Kommt automatisch in jede neue Gruppe und in Gruppen, denen du beitrittst. Was in einer Gruppe steht, änderst du dort unter „Ich“.' }),
-      list(
-        row({ title: 'Passwort ändern', onClick: () => { closeSheet(); update((s) => { s.ui.flow = 'password'; }); } }),
-        row({ title: 'Abmelden', tone: 'bad', chevron: false, onClick: () => attempt(async () => { closeSheet(); await signOut(); }) })),
+      accountRows(),
     ],
   });
 });

@@ -89,6 +89,15 @@ Auch dafür das Skript einmal erneut ausführen. App und Skript vertragen sich i
 
 Die Angaben des Kontos (Name, Adresse, Auto, PayPal) liegen in den Nutzerdaten von Supabase Auth – dafür ist keine Tabelle nötig.
 
+**Wege zur Anmeldung** (Logik in `js/signin.js`, `js/account.js`, `js/cloud.js`, Anzeige in `js/screens/signin.js`). Neben E-Mail und Passwort gibt es zwei weitere. Jeder Knopf erscheint von selbst, sobald er in Supabase unter [Authentication → Sign In / Providers](https://supabase.com/dashboard/project/_/auth/providers) eingeschaltet ist, vorher nirgends:
+
+- **Ohne Konto mitfahren** (nur mit Einladung): „Allow anonymous sign-ins“ einschalten. Der Server legt eine Anmeldung ohne E-Mail an, die nur auf dem Gerät liegt. Legt die Person später ein Konto an, bleibt die Kennung dieselbe, also auch Platz und Einträge. Gruppen gründen geht nur mit Konto. Abmelden ohne Konto gibt den Platz frei.
+  Achtung beim Aufräumen: Wer ohne Konto mitfährt, steht in `auth.users` mit `is_anonymous = true`. Nie pauschal nach Alter löschen, sondern höchstens Einträge ohne Zeile in `group_members`.
+- **Weiter mit Google:** „Allow manual linking“ und den Anbieter „Google“ einschalten. Dafür in der [Google Cloud Console](https://console.cloud.google.com/auth/clients) einen OAuth-Client vom Typ „Webanwendung“ anlegen, mit `https://axor7.github.io/tankrechner/` als autorisierter Weiterleitungs-URI. Die Client-ID (kein Geheimnis) kommt bei Supabase in „Client IDs“ und in `GOOGLE_CLIENT_ID` in `js/signin.js`. Den Clientschlüssel braucht die App nicht, er gehört nie ins Repository.
+  Gleiche E-Mail heißt gleiches Konto: Wer sich bisher mit Passwort angemeldet hat, landet über Google in denselben Gruppen, das Passwort gilt weiter. Bei anderer E-Mail hilft Konto → „Mit Google verbinden“. In der Android-App fehlt noch der Rückweg von Google, dort bleibt der Knopf ausgeblendet.
+
+Offen: Solange „Confirm email“ aus ist, kann jemand ein Konto mit einer fremden E-Mail anlegen. Meldet sich die echte Person später mit Google an, landet sie in diesem Konto. Deshalb vor der Veröffentlichung einen Mailversand einrichten und „Confirm email“ einschalten.
+
 **Passwort vergessen** (optional, braucht E-Mail-Versand):
 1. Authentication → URL Configuration: „Site URL“ auf die Adresse der Seite setzen (z. B. `https://axor7.github.io/tankrechner/`) und dieselbe Adresse unter „Redirect URLs“ eintragen.
 2. Authentication → Emails → SMTP Settings: einen eigenen Mailversand eintragen (z. B. kostenlos über Brevo oder Resend). Ohne eigenen Versand kommen die Mails nur bei Mitgliedern des Supabase-Teams an, höchstens ein paar pro Stunde.
