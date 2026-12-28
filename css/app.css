@@ -23,7 +23,12 @@
   --amber: #e0a800;
   --brick: #c75b00;
   --shade: #001b45;
-  --dash: #9dbce4;
+  --road: #ffffff;
+  --road-dash: #9dbce4;
+  --goal: #ffd23f;
+  --mark: #0b4ea2;
+  --mark-s: #ffffff;
+  --mark-goal: #ffd23f;
   /* Flächen und Schrift */
   --page: #ffffff;
   --text: #0f1a2b;
@@ -193,13 +198,15 @@ body[data-offline] { --offline-h: 52px; }
 .av.start { background: var(--ink); }
 .white-ring { box-shadow: 0 0 0 3px #fff; }
 .faces { display: flex; flex-wrap: wrap; gap: 8px; }
-.ring-mark { flex: none; display: block; border: 14px solid var(--yellow); border-radius: 50%; background: var(--ring-hole, var(--blue)); }
+.ring-mark { flex: none; display: block; border: 14px solid var(--goal); border-radius: 50%; background: var(--ring-hole, var(--blue)); }
 .tag { display: inline-block; vertical-align: 1px; padding: 1px 8px; border-radius: 10px; background: var(--soft); color: var(--soft-text); font-size: 13px; font-weight: 600; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 14px; background: var(--soft); color: var(--soft-text); font-size: 15px; font-weight: 600; }
 .pill.good { color: var(--good); }
 .pill.warn { color: var(--warn); }
-.app-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--blue); }
+.app-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--mark); }
 .app-mark svg { width: 100%; height: 100%; }
+.mark-s { fill: var(--mark-s); }
+.mark-goal { fill: var(--mark-goal); }
 .app-mark.big { width: 96px; height: 96px; border-radius: 24px; }
 
 /* ---------- Listen und Zeilen ---------- */
@@ -334,9 +341,9 @@ body[data-layout="phone"] .ride .btn.glass { background: color-mix(in srgb, #fff
 .road { position: relative; margin: 6px auto 0; }
 .road svg { position: absolute; inset: 0; overflow: visible; }
 .road path { fill: none; stroke-linecap: round; }
-.road-lane { stroke: #fff; stroke-width: 24; }
+.road-lane { stroke: var(--road); stroke-width: 24; }
 .road-shadow { stroke: var(--shade); stroke-opacity: .32; stroke-width: 24; }
-.road-dash { stroke: var(--dash); stroke-width: 2.5; stroke-dasharray: 9 11; }
+.road-dash { stroke: var(--road-dash); stroke-width: 2.5; stroke-dasharray: 9 11; }
 .stop-mark { position: absolute; transform: translate(-50%, -50%); }
 .stop-mark .av { box-shadow: 0 0 0 4px #fff; }
 .is-me .stop-mark .av { box-shadow: 0 0 0 5px var(--yellow); }
@@ -485,7 +492,7 @@ body[data-layout="phone"] .ride .btn.glass { background: color-mix(in srgb, #fff
 .map-legend i { width: 18px; border-top: 5px solid var(--blue); border-radius: 3px; }
 .map-legend .lg-usual { border-top: 4px dashed var(--brick); }
 .dm-pin, .pin, .sugg-pin { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--pc, var(--blue)); color: #fff; border: 3px solid #fff; font: 700 14px/1 var(--font); box-shadow: 0 2px 6px rgb(11 37 80 / .3); }
-.dm-pin.dest, .pin-goal { border: 9px solid var(--yellow); background: var(--blue); box-shadow: 0 0 0 3px #fff, 0 2px 8px rgb(11 37 80 / .3); }
+.dm-pin.dest, .pin-goal { border: 9px solid var(--goal); background: var(--blue); box-shadow: 0 0 0 3px #fff, 0 2px 8px rgb(11 37 80 / .3); }
 .dm-pin.via, .dm-pin.wp { background: var(--ink); }
 .map-badge { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; color: #fff; border: 3px solid #fff; background: var(--ink); box-shadow: 0 2px 8px rgb(11 37 80 / .35); }
 .map-badge.incident.closure { background: var(--red); }
@@ -741,7 +748,7 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: 92dvh; border-r
 .cross-road svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cross-road path { fill: none; }
 .cr-lane { stroke: var(--lane); stroke-width: 40; }
-.cr-dash { stroke: var(--dash); stroke-width: 3; stroke-dasharray: 11 12; }
+.cr-dash { stroke: var(--road-dash); stroke-width: 3; stroke-dasharray: 11 12; }
 .cross-road .av { position: relative; box-shadow: 0 0 0 8px var(--lane); }
 .joining .flow-body { text-align: center; }
 .joining .flow-body h1 { font-size: 44px; }

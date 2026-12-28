@@ -77,6 +77,6 @@ export function appMark({ big = false } = {}) {
   const span = document.createElement('span');
   span.className = big ? 'app-mark big' : 'app-mark';
   span.setAttribute('aria-hidden', 'true');
-  span.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill-rule="evenodd"><path fill="#fff" d="${line}"/><path fill="#ffd23f" d="${goal}"/></svg>`;
+  span.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill-rule="evenodd"><path class="mark-s" d="${line}"/><path class="mark-goal" d="${goal}"/></svg>`;
   return span;
 }
