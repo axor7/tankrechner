@@ -2,6 +2,7 @@
 // Alles, was angezeigt wird, entsteht aus diesen wenigen Teilen – damit überall dieselbe Ordnung gilt.
 import { personById } from './state.js';
 import { inGroup, claims } from './account.js';
+import { isTyping, watchTyping } from './typing.js';
 import { h, toast } from './ui.js';
 import { icon, appMark } from './icons.js';
 import { tone } from './colors.js';
@@ -120,8 +121,8 @@ export const dot = (ic, size = 44, cls = '') => h('span', { class: `av dot ${cls
 /** Mehrere Kreise in einer Reihe. */
 export const faces = (pids, size = 's') => h('span', { class: 'faces' }, pids.map((id) => avatar(id, size)));
 
-/** „ohne App“ (nur in einer Fahrgemeinschaft). */
-export const noApp = (pid) => (isPlaceholder(pid) ? h('span', { class: 'tag' }, 'ohne App') : null);
+/** „ohne App“ (nur in einer Fahrgemeinschaft) bzw. „nicht mehr dabei“. */
+export const noApp = (pid) => (personById(pid)?.archived ? h('span', { class: 'tag' }, 'nicht mehr dabei') : isPlaceholder(pid) ? h('span', { class: 'tag' }, 'ohne App') : null);
 
 // ---------- Seiten und Fenster ----------
 // Alles, was sich über die Bereiche legt, liegt in einem Dialog: auf dem Handy eine ganze Seite mit Zurück-Pfeil
@@ -136,6 +137,17 @@ const scroller = () => dialog()?.querySelector('.sh-scroll');
 
 export function registerSheet(kind, fn) { renderers.set(kind, fn); }
 
+const leavers = [];
+/** Wird aufgerufen, wenn eine dieser Seiten verlassen wird: Nicht Gespeichertes vergessen, beim nächsten Öffnen gilt der echte Stand. */
+export function onLeave(kinds, fn) { leavers.push([kinds, fn]); }
+const leave = (kind) => { for (const [kinds, fn] of leavers) if (kinds.includes(kind)) fn(); };
+function leaveAll() {
+  const open = [...trail, current].filter(Boolean);
+  current = null;
+  trail = [];
+  for (const x of open) leave(x.kind);
+}
+
 /** Seite öffnen. Ist schon eine offen, kommt sie darüber (dieselbe Seite mit anderen Angaben ersetzt sich). */
 export function openSheet(kind, args = {}) {
   const d = dialog();
@@ -144,7 +156,7 @@ export function openSheet(kind, args = {}) {
   } else trail = [];
   const same = current?.kind === kind && d?.open;
   current = { kind, args };
-  renderSheet({ keepScroll: same });
+  renderSheet({ keepScroll: same, force: true });
   if (d && !d.open && current) d.showModal();
   if (!same) d?.querySelector('[data-autofocus]')?.focus();
 }
@@ -153,14 +165,15 @@ export function openSheet(kind, args = {}) {
 export function backSheet() {
   const prev = trail.pop();
   if (!prev) { closeSheet(); return; }
+  const left = current;
   current = { kind: prev.kind, args: prev.args };
-  renderSheet({ scrollTo: prev.top });
+  if (left) leave(left.kind);
+  renderSheet({ keepScroll: false, scrollTo: prev.top, force: true });
 }
 
 /** Alles schließen und zurück zum Bereich. */
 export function closeSheet() {
-  current = null;
-  trail = [];
+  leaveAll();
   const d = dialog();
   if (d?.open) d.close();
 }
@@ -188,9 +201,10 @@ export function sheet({ title, sub, body, foot, hero, action, kind = 'page', ton
   return { cls: `sheet ${kind} ${color ? `tone-${color}` : ''} ${hero ? 'has-hero' : ''}`, nodes };
 }
 
-export function renderSheet({ keepScroll = true, scrollTo = 0 } = {}) {
+/** Offene Seite neu zeichnen. Ohne force wartet das, solange darin getippt wird. */
+export function renderSheet({ keepScroll = true, scrollTo = 0, force = false } = {}) {
   const d = dialog();
-  if (!d || !current) return;
+  if (!d || !current || (!force && isTyping(d))) return;
   const fn = renderers.get(current.kind);
   const content = fn ? fn(current.args) : null;
   if (!content) { backSheet(); return; }
@@ -207,9 +221,11 @@ export function renderSheet({ keepScroll = true, scrollTo = 0 } = {}) {
   }
 }
 
-export function initSheets() {
+/** onIdle: neu zeichnen, wenn eine Eingabe im Fenster fertig ist. */
+export function initSheets(onIdle) {
   const d = dialog();
-  d.addEventListener('close', () => { current = null; trail = []; document.dispatchEvent(new CustomEvent('sheet-closed')); });
+  watchTyping(d, onIdle);
+  d.addEventListener('close', () => { if (!d.open) leaveAll(); }); // nicht, wenn inzwischen wieder etwas offen ist
   d.addEventListener('cancel', (e) => { if (trail.length) { e.preventDefault(); backSheet(); } }); // Esc: eine Seite zurück
   d.addEventListener('click', (e) => { if (e.target === d) closeSheet(); });
 }

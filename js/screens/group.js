@@ -1,24 +1,24 @@
 // Bereich „Gruppe“: oben die Karte mit eurer Strecke, darunter die Leute und das Wichtigste.
 // Alles Seltene steht auf der Seite „Einstellungen“ (Zahnrad) und den Seiten dahinter.
 import { state, update, model, personById, persons, todayIso, effectivePrice } from '../state.js';
-import { FUELS } from '../calc.js';
-import { isActive, driverPlanAt, carOf, planFor } from '../model.js';
+import { FUELS, mondayOf } from '../calc.js';
+import { isActive, driverPlanAt, carOf, planFor, rotationFrom } from '../model.js';
 import { inGroup, isAdmin, isLoggedIn, groupName, members, myUserId, myName, myEmail, setRole, removeMember, loadLog, newClaims, ackClaim,
   leaveGroup, deleteGroup, leaveInfo, signOut, createGroup, allGroups, refreshGroups, discardLocal } from '../account.js';
-import { me, adminSet, setDriverInfo, setDriverPlan, addOffPeriod, removeOffPeriod, setFreeDays } from '../actions.js';
+import { me, adminSet, setDriverInfo, setDriverPlan, addOffPeriod, removeOffPeriod, setFreeDays, checkedPrice } from '../actions.js';
 import { applyPriceMode, sortedStations, liveFuel, loadStations, stationsLoading, stationSelected, bestFuelTime } from '../fuel.js';
 import { data, fullStops, displayRoute } from '../engine.js';
 import { miniMap } from '../minimap.js';
 import { formatVersion, loadedVersion } from '../version.js';
 import { legalPages } from '../legal.js';
-import { h, icon, section, list, row, switchRow, seg, btn, note, banner, field, avatar, dot, initials, personColor, roundBtn, registerSheet, openSheet, backSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
+import { h, icon, section, list, row, switchRow, seg, btn, note, banner, field, avatar, dot, initials, personColor, roundBtn, registerSheet, onLeave, openSheet, backSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
 import { landscape } from '../road.js';
 import { groupList, joinForm } from './start.js';
 import { nameOf, shortLabel, absenceText, upcomingFree, span } from '../plan.js';
 import { fmtPrice, fmtDuration } from '../ui.js';
 import { placeName } from '../dayroute.js';
 import { orderSeq, orderText } from './route.js';
-import { carName, carText, ctPerKm } from './people.js';
+import { carName, carText, ctPerKm, needsPrice } from './people.js';
 import { STATES, stateName, withRegion } from '../holidays.js';
 
 const rerender = () => update(() => {});
@@ -28,7 +28,7 @@ const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFracti
 function driverText() {
   const v = driverPlanAt(state, todayIso());
   if (v?.mode === 'weekday') return 'Je Wochentag';
-  if (v?.mode === 'rotate') return `Abwechselnd ${v.ids.map(nameOf).join(', ')}`;
+  if (v?.mode === 'rotate') return `Abwechselnd ${rotationFrom(v, mondayOf(todayIso())).map(nameOf).join(', ')}`;
   return `Immer ${nameOf(v?.id || state.defaultDriver)}`;
 }
 
@@ -168,7 +168,8 @@ registerSheet('cars', () => {
         const c = carOf(p, state);
         const open = p.id === mine || admin ? () => openSheet('car', { pid: p.id }) : null;
         if (!c) return row({ lead: avatar(p.id, 44), title: p.id === mine ? 'Du' : p.name, sub: `Kein Auto eingetragen, gerechnet wird mit ${carOf(personById(state.defaultDriver), state)?.name || 'dem Auto der Gruppe'}`, tone: 'warn', onClick: open });
-        return row({ lead: avatar(p.id, 44), title: carName(c, p), sub: `${carText(c)}${Number(c.price) > 0 ? `, fest ${fmtPrice(Number(c.price))}` : ''}`, value: `${dec(ctPerKm(c, withExtra))}\u00a0ct/km`, onClick: open });
+        const noPrice = !(Number(c.price) > 0) && needsPrice(c.fuel || state.car.fuel);
+        return row({ lead: avatar(p.id, 44), title: carName(c, p), tone: noPrice ? 'warn' : null, sub: noPrice ? `Preis für ${FUELS[c.fuel].label} fehlt` : `${carText(c)}${Number(c.price) > 0 ? `, fest ${fmtPrice(Number(c.price))}` : ''}`, value: `${dec(ctPerKm(c, withExtra))}\u00a0ct/km`, onClick: open });
       })),
       riders.length ? note(`${riders.map((p) => p.name).join(', ')} ${riders.length > 1 ? 'fahren' : 'fährt'} nur mit.`) : null,
     ],
@@ -177,15 +178,19 @@ registerSheet('cars', () => {
 
 // ---------- Uhrzeiten ----------
 
+const times = { open: false, arrive: '', leave: '' };
+onLeave(['times'], () => { times.open = false; });
+onLeave(['drivers'], () => { drv.open = false; });
 registerSheet('times', () => {
-  const d = { arrive: state.times?.arrive || '', leave: state.times?.leave || '' };
+  const d = times;
+  if (!d.open) Object.assign(d, { open: true, arrive: state.times?.arrive || '', leave: state.times?.leave || '' });
   const save = () => attempt(() => adminSet((s) => { s.times = { arrive: d.arrive, leave: d.leave }; }, `Uhrzeiten: an ${d.arrive || '–'}, zurück ab ${d.leave || '–'}`)).then((ok) => ok && backSheet());
   return sheet({
     title: 'Wann seid ihr da?', sub: 'Daraus rechnet die App für jeden die Abholzeit.',
     body: [
       h('div', { class: 'two' },
-        field('Ankunft am Ziel', h('input', { type: 'time', value: d.arrive, onchange: (e) => { d.arrive = e.target.value; } })),
-        state.roundTrip !== false ? field('Rückfahrt ab', h('input', { type: 'time', value: d.leave, onchange: (e) => { d.leave = e.target.value; } })) : h('span')),
+        field('Ankunft am Ziel', h('input', { type: 'time', value: d.arrive, 'data-focus-key': 'time-arrive', oninput: (e) => { d.arrive = e.target.value; } })),
+        state.roundTrip !== false ? field('Rückfahrt ab', h('input', { type: 'time', value: d.leave, 'data-focus-key': 'time-leave', oninput: (e) => { d.leave = e.target.value; } })) : h('span')),
       list(switchRow({ title: 'Mit Rückfahrt', checked: state.roundTrip !== false, onChange: (v) => attempt(() => adminSet((s) => { s.roundTrip = v; }, `Rückfahrt ${v ? 'an' : 'aus'}`)) })),
     ],
     foot: btn('Speichern', { kind: 'primary', full: true, onClick: save }),
@@ -202,7 +207,7 @@ registerSheet('drivers', () => {
   if (!drv.open) {
     const v = driverPlanAt(state, todayIso());
     const mode = v?.mode === 'weekday' ? 'weekday' : v?.mode === 'rotate' ? 'rotate' : 'fixed';
-    Object.assign(drv, { open: true, mode, id: v?.id || state.defaultDriver, ids: mode === 'weekday' ? [...v.ids] : Array(7).fill(null).map((_, i) => (i < 5 ? state.defaultDriver : null)), rot: mode === 'rotate' ? [...v.ids] : [state.defaultDriver] });
+    Object.assign(drv, { open: true, mode, id: v?.id || state.defaultDriver, ids: mode === 'weekday' ? [...v.ids] : Array(7).fill(null).map((_, i) => (i < 5 ? state.defaultDriver : null)), rot: mode === 'rotate' ? rotationFrom(v, mondayOf(todayIso())) : [state.defaultDriver] });
   }
   const pick = (value, onChange, none) => h('select', { class: 'mini-select', disabled: !admin, onchange: (e) => { onChange(e.target.value || null); rerender(); } },
     none ? h('option', { value: '' }, '–') : null, people.map((p) => h('option', { value: p.id, selected: p.id === value }, p.name)));
@@ -275,7 +280,8 @@ registerSheet('fuel', () => {
     title: 'Spritpreis', sub: 'Gilt für alle Autos ohne eigenen festen Preis.',
     body: [
       seg([['manual', 'Fester Preis'], ['cheapest', 'Automatisch']], auto ? 'cheapest' : 'manual', (v) => set((s) => { s.price.mode = v; applyPriceMode(s); }, v === 'manual' ? 'Spritpreis: fest' : 'Spritpreis: automatisch')),
-      !auto || !(state.price.current > 0) ? field(auto ? 'Ersatzpreis in Euro je Liter' : 'Euro je Liter', h('input', { type: 'number', min: 0, step: 0.001, inputmode: 'decimal', value: state.price.manual, onchange: (e) => set((s) => { s.price.manual = Number(e.target.value); }, `Spritpreis: ${e.target.value} €/l`) })) : null,
+      !auto || !(state.price.current > 0) ? field(auto ? 'Ersatzpreis in Euro je Liter' : 'Euro je Liter', h('input', { type: 'number', min: 0, step: 0.001, inputmode: 'decimal', value: state.price.manual, 'data-focus-key': 'fuel-price',
+        onchange: (e) => attempt(() => { const v = checkedPrice(e.target.value || 0); adminSet((s) => { s.price.manual = v; }, `Spritpreis: ${String(v).replace('.', ',')} €/l`); }).then((ok) => ok || rerender()) })) : null,
       auto ? [
         !fuel ? note(`Für ${FUELS[state.car.fuel]?.label} gibt es keine Live-Preise.`) : null,
         fuel ? field('Tankerkönig-Schlüssel', h('input', { type: 'text', value: state.apiKey, placeholder: 'kostenlos bei tankerkoenig.de', spellcheck: false, autocapitalize: 'off', onchange: (e) => update((s) => { s.apiKey = e.target.value.trim(); }) }), 'Bleibt nur auf diesem Gerät') : null,
@@ -426,7 +432,7 @@ registerSheet('log', () => {
       : note(failed ? 'Der Verlauf konnte nicht geladen werden.' : rows ? 'Noch keine Änderungen.' : 'Lädt …'),
   });
 });
-document.addEventListener('sheet-closed', () => { logUi = null; drv.open = false; });
+onLeave(['log'], () => { logUi = null; });
 
 registerSheet('about', () => sheet({
   title: 'Daten und Infos',

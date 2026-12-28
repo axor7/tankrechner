@@ -1,17 +1,18 @@
 // Start der App: vier Bereiche (Fahrt, Woche, Kasse, Gruppe) mit dem Plus-Knopf in der Mitte, die Strecke als
 // Unterseite, Abläufe im Vollbild. Auf Tablet und Computer stehen Fahrt, Woche und Kasse zusammen auf der „Übersicht“.
 // Bei jeder Änderung wird der sichtbare Bildschirm neu gezeichnet.
-import { state, update, subscribe, personById } from './state.js';
+import { state, update, subscribe, personById, onSaveFailed } from './state.js';
 import { reverseGeocode } from './api.js';
 import { MapView } from './map.js';
 import { initAccount, inGroup, isAdmin, isLoggedIn, claims, newClaims, groupName, syncState, hasUnsent } from './account.js';
 import { me, adminSet, setAddress } from './actions.js';
 import { myBalance, toConfirm } from './derived.js';
+import { initBack } from './back.js';
 import { setupVersion } from './version.js';
 import { startAutoRefresh } from './fuel.js';
 import { setHooks, background, ensureHolidays, fullStops, displayRoute, routeDir, routeInfo, getTraffic, getSuggestions, loadTraffic, mapIncidents, resetGroupCaches, startTrafficRefresh } from './engine.js';
 import { statusText, cleanTitle } from './traffic.js';
-import { h, icon, appMark, toast, btn, avatar, initSheets, renderSheet, sheetIsOpen, openSheet, closeSheet } from './kit.js';
+import { h, icon, appMark, toast, btn, avatar, initSheets, renderSheet, sheetIsOpen, openSheet, backSheet, closeSheet } from './kit.js';
 import { renderRide } from './screens/ride.js';
 import { renderWeek } from './screens/week.js';
 import { renderMoney } from './screens/money.js';
@@ -106,6 +107,16 @@ setRouteHooks({
 function go(screen) {
   update((s) => { s.ui.screen = screen; });
   window.scrollTo({ top: 0 });
+}
+
+/** Zurück-Pfeil des Bildschirms (Abläufe, „Strecke“). */
+const backButton = () => document.querySelector('#screen .back, #map-top .back');
+/** Ist etwas offen, das „Zurück“ schließen soll? (Seite, Unterseite, anderer Bereich als „Fahrt“ bzw. „Übersicht“) */
+const canGoBack = () => sheetIsOpen() || !!backButton() || !['rides', 'home', 'flow'].includes(document.body.dataset.screen);
+function goBack() {
+  if (sheetIsOpen()) backSheet();
+  else if (backButton()) backButton().click();
+  else go('rides');
 }
 
 function badges() {
@@ -226,7 +237,9 @@ function init() {
     render: requestRender,
     routeReady: () => { if (state.ui.screen === 'route' && map) { const dir = routeDir(); map.fit(fullStops(dir), displayRoute(dir)); } },
   });
-  initSheets();
+  initSheets(requestRender);
+  initBack({ canGoBack, goBack });
+  onSaveFailed(() => toast('Der Speicher auf diesem Gerät ist voll. Bitte schaffe etwas Platz, sonst gehen Eingaben verloren.', 'error'));
   subscribe(requestRender);
   document.addEventListener('account-changed', requestRender);
   // Gruppe gewechselt: Fenster zu, Zwischenstände (Vorschläge, Verkehrsmeldungen, Karte) der vorigen Gruppe verwerfen

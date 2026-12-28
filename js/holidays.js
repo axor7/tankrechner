@@ -32,6 +32,16 @@ export function withRegion(hol, region, today, mark) {
   return { ...hol, ...mark, ...(region === hol.region ? {} : { region, regionSince: today }) };
 }
 
+/** Schulferien bzw. Feiertage ein-/ausschalten – gilt ab heute. off merkt sich, wann sie ausgeschaltet waren: Davor bleibt alles, wie es war. */
+export function switched(x, enabled, today) {
+  if (!!x?.enabled === enabled) return { ...x, enabled };
+  const off = (x?.off || []).filter((g) => g.until);
+  if (!enabled) return { ...x, enabled, off: [...off, { from: today, until: null }], fetchedAt: 0 };
+  const open = x?.off?.find((g) => !g.until);
+  if (!open) return { ...x, enabled, from: today, fetchedAt: 0 }; // war nie an oder wurde früher rückwirkend ausgeschaltet
+  return { ...x, enabled, off: open.from < today ? [...off, { from: open.from, until: addDays(today, -1) }] : off, fetchedAt: 0 };
+}
+
 /**
  * Neu geladene Zeiträume übernehmen: ab dem Stichtag gelten die neuen, davor bleiben die bisherigen.
  * Stichtag ist der Beginn der Abfrage (from) oder, falls später, der Wechsel des Bundeslands (since).

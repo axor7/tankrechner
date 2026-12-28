@@ -7,7 +7,7 @@ import { inGroup, isAdmin, isLoggedIn, groupName, claims, myName, inviteLink, in
 import { me, setAddress, setPaypal, setMyName, setPlan, addPerson, removePerson, setPersonField, setDriverInfo } from '../actions.js';
 import { addressInput } from '../address.js';
 import { qrCode } from '../qr.js';
-import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, isPlaceholder, registerSheet, openSheet, backSheet, sheet, attempt, toast, copyText, shareText } from '../kit.js';
+import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, isPlaceholder, registerSheet, onLeave, openSheet, backSheet, sheet, attempt, toast, copyText, shareText } from '../kit.js';
 import { landscape } from '../road.js';
 import { shortLabel, rhythmText, absenceText } from '../plan.js';
 import { fmtPrice, fmtEuro } from '../ui.js';
@@ -131,6 +131,9 @@ registerSheet('address', ({ pid }) => {
 // ---------- Auto einer Person ----------
 
 const carDraft = { pid: null };
+onLeave(['car'], () => { carDraft.pid = null; });
+/** Autogas und Erdgas haben keinen automatischen Preis, außer die Gruppe rechnet selbst damit. */
+export const needsPrice = (fuel) => !FUELS[fuel]?.tk && fuel !== state.car.fuel;
 
 function loadCarDraft(pid) {
   if (carDraft.pid === pid) return carDraft;
@@ -177,10 +180,11 @@ export function carEditor(pid, { onSaved } = {}) {
   // Immer aus dem aktuellen Entwurf lesen: wer tippt und gleich auf „Speichern“ tippt, hat das Feld noch nicht verlassen
   const read = () => {
     const n = (v) => Number(String(v ?? '').replace(',', '.')) || 0;
-    return { consumption: n(d.consumption), fuel: d.fuel, extraPerKm: n(d.extraPerKm), price: d.priceMode === 'manual' ? n(d.price) : 0 };
+    return { consumption: n(d.consumption), fuel: d.fuel, extraPerKm: n(d.extraPerKm), price: d.priceMode === 'manual' || needsPrice(d.fuel) ? n(d.price) : 0 };
   };
   const car = read();
-  const price = carPrice(car);
+  const fixed = d.priceMode === 'manual' || needsPrice(d.fuel);
+  const price = fixed && car.price > 0 ? car.price : carPrice(car);
   const withExtra = state.split?.includeExtra !== false;
   const fuelCt = car.consumption * price;
   const total = ctPerKm(car, withExtra);
@@ -189,7 +193,7 @@ export function carEditor(pid, { onSaved } = {}) {
   const save = () => {
     const c = read();
     if (!(c.consumption > 0)) { toast('Bitte den Verbrauch eintragen', 'error'); return; }
-    if (d.priceMode === 'manual' && !(c.price > 0)) { toast('Bitte den festen Preis eintragen', 'error'); return; }
+    if (fixed && !(c.price > 0)) { toast(`Bitte den Preis für ${FUELS[d.fuel].label} eintragen`, 'error'); return; }
     attempt(() => setDriverInfo(pid, { car: { name: d.name, ...c, price: c.price || null } })).then((ok) => { if (ok) { carDraft.pid = null; toast('Gespeichert', 'ok'); onSaved?.(); } });
   };
   return h('div', { class: 'stack car-editor' },
@@ -200,8 +204,9 @@ export function carEditor(pid, { onSaved } = {}) {
       field('Verbrauch (l/100 km)', num('consumption', 0.1, 'z. B. 6,5', 'Verbrauch in Liter pro 100 km'))),
     h('div', { class: 'field' },
       h('span', { class: 'field-label' }, 'Spritpreis'),
-      seg([['auto', 'Automatisch'], ['manual', 'Fester Preis']], d.priceMode, (v) => { d.priceMode = v; redraw(); }, { disabled: !editable }),
-      d.priceMode === 'manual'
+      needsPrice(d.fuel) ? h('span', { class: 'field-hint' }, `Für ${FUELS[d.fuel].label} gibt es keinen automatischen Preis.`)
+        : seg([['auto', 'Automatisch'], ['manual', 'Fester Preis']], d.priceMode, (v) => { d.priceMode = v; redraw(); }, { disabled: !editable }),
+      fixed
         ? num('price', 0.001, 'z. B. 1,749', 'Fester Spritpreis in Euro pro Liter')
         : h('span', { class: 'field-hint' }, `${FUELS[d.fuel]?.label || ''} gerade ${fmtPrice(price)} je Liter, ${live ? 'Tankstellen an eurer Strecke' : 'Preis der Gruppe'}`)),
     field('Verschleiß (ct/km)', num('extraPerKm', 0.5, '0', 'Verschleiß in Cent pro Kilometer'), withExtra ? 'Reifen, Wartung, Wertverlust. Kann leer bleiben.' : 'Wird in dieser Gruppe nicht abgerechnet (Einstellungen, Aufteilung)'),
@@ -274,7 +279,7 @@ registerSheet('add-person', () => {
     foot: btn('Hinzufügen', { kind: 'primary', full: true, onClick: save }),
   });
 });
-document.addEventListener('sheet-closed', () => { add.name = ''; });
+onLeave(['add-person'], () => { add.name = ''; });
 
 // ---------- Einladen ----------
 

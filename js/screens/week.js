@@ -6,7 +6,7 @@ import { absenceOn } from '../model.js';
 import { weekSummary } from '../dayroute.js';
 import { isAdmin } from '../account.js';
 import { me, setDay } from '../actions.js';
-import { dirsNow, debtItems } from '../derived.js';
+import { dirsNow, dirsOn, debtItems } from '../derived.js';
 import { h, icon, row, note, roundBtn, initials, personColor, openSheet, attempt } from '../kit.js';
 import { rhythmText, absenceText, longDay, weekdayShort, nextRideDate, REASONS } from '../plan.js';
 import { fmtEuro } from '../ui.js';
@@ -37,7 +37,7 @@ function shownWeek() {
 
 /** Ein Kreis auf der Straße des Tages. */
 function cell(p, d, today, mine, admin) {
-  const dirs = dirsNow();
+  const dirs = dirsOn(d.date);
   const on = dirs.map((dir) => !!d.info.riders[dir]?.includes(p.id));
   const n = on.filter(Boolean).length;
   const wheel = dirs.some((dir) => d.info.driver[dir] === p.id);
@@ -56,7 +56,7 @@ function cell(p, d, today, mine, admin) {
 }
 
 function column(d, people, { today, now, mine, admin }) {
-  const dirs = dirsNow();
+  const dirs = dirsOn(d.date);
   const any = dirs.some((dir) => d.info.riders[dir]?.length);
   const share = dirs.reduce((a, dir) => a + (d.trips[dir]?.result.shares[mine] || 0), 0);
   const noDriver = any && d.date >= today && dirs.some((dir) => d.info.riders[dir]?.length && !d.info.driver[dir]);
@@ -73,7 +73,7 @@ function paidText(monday, mine) {
   const items = debtItems().filter((d) => d.week === monday && (d.from === mine || d.to === mine));
   if (!items.length) return null;
   const open = items.reduce((a, d) => a + d.open, 0);
-  return open > 0.004 ? `${fmtEuro(open)} noch offen` : 'alles bezahlt';
+  return open > 0.004 ? `${fmtEuro(open)} noch offen` : open < -0.004 ? `${fmtEuro(-open)} zu viel bezahlt` : 'alles bezahlt';
 }
 
 export function renderWeek(el) {
@@ -82,9 +82,9 @@ export function renderWeek(el) {
   const today = todayIso();
   const monday = shownWeek();
   const w = weekSummary(monday, mine);
-  const weekend = w.days.slice(5).some((d) => dirsNow().some((dir) => d.info.riders[dir]?.length));
+  const weekend = w.days.slice(5).some((d) => dirsOn(d.date).some((dir) => d.info.riders[dir]?.length));
   const days = weekend ? w.days : w.days.slice(0, 5);
-  const riding = new Set(w.days.flatMap((d) => dirsNow().flatMap((dir) => d.info.riders[dir] || [])));
+  const riding = new Set(w.days.flatMap((d) => dirsOn(d.date).flatMap((dir) => d.info.riders[dir] || [])));
   // Ich zuerst, dann die anderen; Entfernte nur in Wochen, in denen sie noch mitgefahren sind
   const people = [...activePersons(), ...model().persons.filter((p) => p.archived && riding.has(p.id))].sort((a, b) => (b.id === mine) - (a.id === mine));
   const move = (n) => update((s) => { s.ui.week = { on: today, monday: addDays(monday, 7 * n) }; });

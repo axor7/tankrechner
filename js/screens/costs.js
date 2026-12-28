@@ -4,7 +4,7 @@ import { state, personById, todayIso } from '../state.js';
 import { FUELS } from '../calc.js';
 import { dayTrip } from '../dayroute.js';
 import { me } from '../actions.js';
-import { dirsNow, tripResult } from '../derived.js';
+import { dirsOn, tripResult } from '../derived.js';
 import { h, row, seg, note, avatar, personColor, registerSheet, openSheet, sheet } from '../kit.js';
 import { costArea, ring } from '../road.js';
 import { nameOf, longDay } from '../plan.js';
@@ -27,7 +27,7 @@ function strip(marks, width) {
 
 registerSheet('costs', ({ date, dir: wanted }) => {
   const mine = me();
-  const dirs = dirsNow().filter((d) => tripResult(date, d));
+  const dirs = dirsOn(date).filter((d) => tripResult(date, d));
   if (!dirs.length) return null;
   const dir = dirs.includes(wanted) ? wanted : dirs[0];
   const { trip, result } = tripResult(date, dir);

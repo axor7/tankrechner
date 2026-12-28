@@ -6,7 +6,7 @@ import { absenceOn } from '../model.js';
 import { isAdmin, inGroup } from '../account.js';
 import { me, setDay, setDriver, volunteerDrive } from '../actions.js';
 import { dirsNow, myBalance } from '../derived.js';
-import { h, icon, btn, seg, note, field, avatar, registerSheet, openSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
+import { h, icon, btn, seg, note, field, avatar, registerSheet, onLeave, openSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
 import { landscape } from '../road.js';
 import { nameOf, nextRideDate, longDay, timedStops } from '../plan.js';
 import { openTripCalc } from './tripcalc.js';
@@ -112,11 +112,12 @@ registerSheet('cancel', ({ date }) => {
     foot: btn(off.pick === 'longer' ? 'Tage wählen' : 'Absagen', { kind: 'primary', full: true, onClick: save }),
   });
 });
-document.addEventListener('sheet-closed', () => { off.date = null; ex.date = null; });
+onLeave(['cancel'], () => { off.date = null; });
 
 // ---------- Extra-Fahrt ----------
 
 const ex = { date: null, way: 'both', who: new Set() };
+onLeave(['extra'], () => { ex.date = null; });
 
 /** Der nächste Tag, an dem nach Plan niemand fährt. */
 function nextFreeDay() {

@@ -7,9 +7,10 @@
 // Daten auf dem Gerät: Der Arbeitsstand (state) gehört immer zur aktiven Gruppe. Die Gruppe „Auf diesem Gerät“
 // (ohne Konto) wird beim Wechsel in eine Online-Gruppe unter BACKUP_KEY beiseitegelegt und beim Zurückwechseln
 // wiederhergestellt. Daten einer Gruppe werden nie in eine andere kopiert.
-import { state, update, sharedData, applyRemote, onChange, COLORS, defaultState, setProfiles, personById, newDataGen } from './state.js';
+import { state, update, sharedData, applyRemote, onChange, COLORS, defaultState, setProfiles, personById, newDataGen, todayIso } from './state.js';
 import * as cloud from './cloud.js';
 import { NO_NET } from './cloud.js';
+import { rejoined } from './model.js';
 import { createSync } from './sync.js';
 import { toast, debounce } from './ui.js';
 
@@ -79,6 +80,8 @@ export const inGroup = () => !!(user && meta.groupId);
 export const syncState = () => ['offline', 'saving'].find((s) => Object.values(syncStatus).includes(s)) || 'synced';
 /** Liegen auf diesem Gerät Änderungen, die der Server noch nicht hat? */
 export const hasUnsent = () => sync.pendingCount + profileSync.pendingCount > 0;
+/** Sind die Daten der Gruppe da (oder ist der Server nicht erreichbar)? Vorher ist der Stand auf dem Gerät vielleicht veraltet. */
+export const dataReady = () => !inGroup() || sync.version !== undefined || syncStatus.group === 'offline';
 export const isAdmin = () => !inGroup() || meta.role === 'admin';
 export const myPersonId = () => (inGroup() ? meta.personId || null : null);
 export const myName = () => cloud.userName(user);
@@ -305,6 +308,14 @@ export async function renewInvite() {
 
 // ---------- Platz übernehmen ----------
 
+/** Nach dem Verlassen wieder dabei: Die Tage dazwischen zählen nicht nachträglich mit. */
+function backOnSeat(personId) {
+  if (!myProfile().left) return;
+  const shared = state.persons.find((p) => p.id === personId);
+  const next = rejoined(myProfile(), personId, shared, todayIso());
+  updateProfile((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, structuredClone(next)); });
+}
+
 /** „Das bin ich“: bestehenden Platz übernehmen. Ohne Fahrgemeinschaft: nur auf diesem Gerät merken. */
 export async function claimPerson(personId) {
   if (!inGroup()) { update((s) => { s.ui.me = personId; }); return; }
@@ -316,6 +327,7 @@ export async function claimPerson(personId) {
   claimOffer = null;
   try { sessionStorage.removeItem('tankrechner:claim'); } catch { /* egal */ }
   log(`hat den Platz „${personById(personId)?.name || '?'}“ übernommen`);
+  if (personId) backOnSeat(personId);
   await reloadProfiles();
   changed();
 }
@@ -324,6 +336,7 @@ export async function claimPerson(personId) {
 export async function claimNew(name) {
   const pid = `u:${user.id}`;
   const used = new Set(state.persons.map((p) => p.color));
+  backOnSeat(pid);
   updateProfile((d) => { d.name = name; d.color = COLORS.find((c) => !used.has(c)) || COLORS[5]; });
   await profileSync.flush();
   if (profileSync.pendingCount) throw new Error(NO_NET);

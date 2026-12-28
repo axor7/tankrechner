@@ -2,13 +2,13 @@
 // der Rhythmus einer Person und ihre Abwesenheiten.
 import { state, update, model, personById, todayIso } from '../state.js';
 import { addDays, mondayOf, weekDates, isoWeek, fmtTime } from '../calc.js';
-import { absenceOn, isActive, planFor } from '../model.js';
+import { absenceOn, isActive, planFor, weekInRhythm } from '../model.js';
 import { dayTrip, usualTrip, placeName, snapPoint } from '../dayroute.js';
 import { miniMap } from '../minimap.js';
 import { isAdmin, inGroup } from '../account.js';
-import { me, setDay, setDriver, setDayOff, volunteerDrive, setPlan, addAbsence, removeAbsence, addWaypoint, moveWaypoint, skipWaypointOn, deleteDetour } from '../actions.js';
-import { dirsNow, tripResult } from '../derived.js';
-import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, dot, noApp, personColor, registerSheet, openSheet, backSheet, sheet, attempt, toast } from '../kit.js';
+import { me, setDay, setDriver, setDayOff, volunteerDrive, stopDriving, setPlan, addAbsence, removeAbsence, addWaypoint, moveWaypoint, skipWaypointOn, deleteDetour } from '../actions.js';
+import { dirsNow, dirsOn, tripResult } from '../derived.js';
+import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, dot, noApp, personColor, registerSheet, onLeave, openSheet, backSheet, sheet, attempt, toast } from '../kit.js';
 import { ring } from '../road.js';
 import { longDay, span, nameOf, absencesOf, REASONS, timedStops, personTime } from '../plan.js';
 import { fmtDate, fmtEuro } from '../ui.js';
@@ -148,10 +148,10 @@ function orderInfo(dt) {
 
 registerSheet('day', ({ date, dir: wanted }) => {
   const m = model();
-  const info = m.dayInfo(date);
+  const dirs = dirsOn(date);
+  const info = m.dayInfo(date, dirs);
   const mine = me();
   const admin = isAdmin();
-  const dirs = dirsNow();
   const t0 = todayIso();
   const people = m.persons.filter((p) => isActive(p) || dirs.some((dir) => info.riders[dir]?.includes(p.id)));
   const myP = personById(mine);
@@ -174,6 +174,7 @@ registerSheet('day', ({ date, dir: wanted }) => {
         trail: iCan && date >= t0 ? btn('Ich fahre', { kind: 'primary', small: true, onClick: () => attempt(() => volunteerDrive(mine, [date], true)) }) : null }) : null;
     return section('Wer fährt mit?', list(
       driverLine,
+      drv === mine && info.regular !== mine && date >= t0 ? row({ title: h('span', { class: 'link' }, 'Doch nicht fahren'), chevron: false, onClick: () => attempt(() => stopDriving(mine, date)) }) : null,
       ...people.filter((p) => p.id !== drv).map((p) => {
         const on = riders.includes(p.id);
         const t = on ? personTime(ts, p.id) : null;
@@ -208,6 +209,7 @@ registerSheet('day', ({ date, dir: wanted }) => {
 
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const draft = { pid: null };
+onLeave(['rhythm'], () => { draft.pid = null; });
 
 function loadDraft(pid) {
   if (draft.pid === pid) return draft;
@@ -218,7 +220,7 @@ function loadDraft(pid) {
   Object.assign(draft, {
     pid, mode: p?.plan?.length ? v.mode : 'always',
     hin: has ? [...v.hin] : [...mofr], rueck: has ? [...v.rueck] : [...mofr],
-    wopt: v.weeks?.length ? 'pick' : 'every', startNext: false, weeks: new Set(v.weeks || []),
+    wopt: v.weeks?.length ? 'pick' : 'every', startNext: v.mode === 'weeks' && !v.weeks?.length && !weekInRhythm(v, mondayOf(todayIso())), weeks: new Set(v.weeks || []),
     weekend: (v.hin[5] || v.hin[6] || v.rueck[5] || v.rueck[6]) || false,
   });
   return draft;
@@ -280,6 +282,7 @@ registerSheet('rhythm', ({ pid }) => {
 // ---------- Abwesend ----------
 
 const abs = { pid: null, reason: 'vacation', from: '', until: '' };
+onLeave(['absence'], () => { abs.pid = null; });
 
 /** Abwesenheiten ansehen und eintragen (für Fenster und eingebettet). */
 export function absenceEditor(pid, { onSaved } = {}) {

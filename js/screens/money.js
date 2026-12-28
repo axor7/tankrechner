@@ -1,13 +1,12 @@
 // Bereich „Kasse“: wer wem wie viel gibt. Oben der eine Betrag und die Spuren zu der Person, die das Geld bekommt,
 // darunter alles, was zu tun ist. Bezahlt wird je Person, bei Bedarf nur für einzelne Wochen.
 import { state, update, personById, todayIso } from '../state.js';
-import { aggregate, addDays, mondayOf } from '../calc.js';
+import { aggregate, addDays, mondayOf, toISODate } from '../calc.js';
 import { isAdmin, inGroup, claims } from '../account.js';
-import { me, markPaid, confirmPayment } from '../actions.js';
-import { debtItems, entries, toConfirm, myRejected, myWeek, forecast, payStates } from '../derived.js';
-import { openByPair } from '../debts.js';
+import { me, markPaid, confirmPayment, canUndo } from '../actions.js';
+import { entries, toConfirm, myRejected, myWeek, forecast, openPairs, paidHistory } from '../derived.js';
 import { paymentMessage, paypalLink, paypalUser } from '../pay.js';
-import { h, icon, section, list, row, btn, note, banner, avatar, noApp, isPlaceholder, registerSheet, openSheet, backSheet, closeSheet, sheet, attempt, toast, copyText } from '../kit.js';
+import { h, icon, section, list, row, btn, note, banner, avatar, noApp, isPlaceholder, registerSheet, onLeave, openSheet, backSheet, closeSheet, sheet, attempt, toast, copyText } from '../kit.js';
 import { moneyLanes, pairLane, ring, landscape } from '../road.js';
 import { nameOf } from '../plan.js';
 import { weekName } from './week.js';
@@ -65,8 +64,14 @@ function paypalButton(key, amount, link, onPicked) {
     },
   }, 'Mit PayPal bezahlen');
 }
-const pairs = () => openByPair(debtItems());
-const pairOf = (from, to) => pairs().find((p) => p.from === from && p.to === to);
+const pairOf = (from, to) => openPairs().find((p) => p.from === from && p.to === to);
+/** Kilometer noch geschätzt? Dann kann sich der Betrag noch leicht ändern. */
+const isRough = (...pairs) => pairs.some((p) => p.items.some((d) => d.estimated));
+const amountText = (p) => `${isRough(p) ? 'ca. ' : ''}${fmtEuro(p.total)}`;
+/** Nur zu viel Bezahltes, keine Fahrten: Geld geht zurück. */
+const isRefund = (p) => p.items.every((d) => d.amount <= 0);
+/** Was hinter dem Betrag einer Woche steckt */
+const weekInfo = (d) => (d.amount > 0 ? count(d.trips, 'Fahrt', 'Fahrten') : d.due < 0 ? 'wird verrechnet' : 'zu viel bezahlt');
 const sum = (xs, f) => Math.round(xs.reduce((a, x) => a + f(x), 0) * 100) / 100;
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const redraw = () => update(() => {});
@@ -90,7 +95,7 @@ function confirmations(mine) {
   });
   const rejected = mine ? myRejected(mine) : [];
   if (rejected.length) {
-    out.push(banner({ tone: 'bad', ic: 'circle-alert', title: `${[...new Set(rejected.map((d) => nameOf(d.to)))].join(', ')} hat dein Geld nicht bekommen`, text: `${fmtEuro(sum(rejected, (d) => d.open))} sind wieder offen.` }));
+    out.push(banner({ tone: 'bad', ic: 'circle-alert', title: `${[...new Set(rejected.map((d) => nameOf(d.to)))].join(', ')} hat dein Geld nicht bekommen`, text: `${fmtEuro(sum(rejected, (d) => d.due))} sind wieder offen.` }));
   }
   return out;
 }
@@ -104,20 +109,20 @@ function pairRow(p, mine) {
   const other = p.from === mine ? p.to : p.from;
   const title = p.from === mine ? `Du gibst ${nameOf(p.to)}` : p.to === mine ? `${nameOf(p.from)} gibt dir` : `${nameOf(p.from)} gibt ${nameOf(p.to)}`;
   return row({
-    lead: avatar(other, 44), title: h('span', {}, title, ' ', noApp(other)), sub: status(p, mine),
-    value: h('strong', { class: 'amount' }, fmtEuro(p.total)), onClick: () => openPair(p),
+    lead: avatar(other, 44), title: p.from !== mine && p.to !== mine ? title : h('span', {}, title, ' ', noApp(other)), sub: status(p, mine),
+    value: h('strong', { class: 'amount' }, amountText(p)), onClick: () => openPair(p),
   });
 }
 
 function status(p, mine) {
   if (p.pendingTotal > 0) return p.from === mine ? `${nameOf(p.to)} bestätigt noch` : 'sagt: bezahlt';
-  return count(p.items.length, 'Woche', 'Wochen');
+  return isRefund(p) ? 'zu viel bezahlt, geht zurück' : count(p.items.length, 'Woche', 'Wochen');
 }
 
 /** width: Breite der gelben Fläche innen */
 export function renderMoney(el, { width }) {
   const mine = me();
-  const all = pairs();
+  const all = openPairs();
   const owe = all.filter((p) => p.from === mine);
   const get = all.filter((p) => p.to === mine);
   const oweTotal = sum(owe, (p) => p.total);
@@ -132,11 +137,11 @@ export function renderMoney(el, { width }) {
     hero = [h('h1', { class: 'money-label' }, 'Kasse'), h('p', { class: 'money-amount word' }, 'Alles quitt'), h('div', { class: 'money-ring' }, ring(112))];
     rest = [];
   } else if (paying) {
-    hero = [h('h1', { class: 'money-label' }, `Du gibst ${nameOf(main.to)}`), h('p', { class: 'money-amount' }, fmtEuro(main.total)),
+    hero = [h('h1', { class: 'money-label' }, `Du gibst ${nameOf(main.to)}${isRough(main) ? ' etwa' : ''}`), h('p', { class: 'money-amount' }, fmtEuro(main.total)),
       h('button', { type: 'button', class: 'pair-btn', 'aria-label': `${nameOf(main.to)}: offene Wochen ansehen`, onclick: () => openPair(main) }, pairLane(person(mine, 'Du'), person(main.to, nameOf(main.to))))];
     rest = [...owe.slice(1), ...get];
   } else {
-    hero = [h('h1', { class: 'money-label' }, 'Du bekommst'), h('p', { class: 'money-amount' }, fmtEuro(getTotal)),
+    hero = [h('h1', { class: 'money-label' }, isRough(...get) ? 'Du bekommst etwa' : 'Du bekommst'), h('p', { class: 'money-amount' }, fmtEuro(getTotal)),
       moneyLanes(get.map((p) => ({ mark: avatar(p.from, 44), name: nameOf(p.from), amount: fmtEuro(p.total), label: `${nameOf(p.from)}: ${fmtEuro(p.total)}, ansehen`, onClick: () => openPair(p) })), avatar(mine, 72), { width })];
     rest = owe;
   }
@@ -149,7 +154,7 @@ export function renderMoney(el, { width }) {
   const body = [
     main ? payActions(main) : null,
     ...confirmations(mine),
-    main && main.items.length ? section('Wofür?', list(...main.items.map((d) => row({ title: weekName(d.week), sub: d.pending ? `${nameOf(main.to)} bestätigt noch` : count(d.trips, 'Fahrt', 'Fahrten'), value: h('strong', { class: 'amount' }, fmtEuro(d.open)), chevron: false, onClick: () => openSheet('weektrips', { pid: mine, week: d.week }) })))) : null,
+    main && main.items.length ? section('Wofür?', list(...main.items.map((d) => row({ title: weekName(d.week), sub: d.pending && !d.due ? `${nameOf(main.to)} bestätigt noch` : weekInfo(d), value: h('strong', { class: 'amount' }, fmtEuro(d.open)), chevron: false, onClick: () => openSheet('weektrips', { pid: mine, week: d.week }) })))) : null,
     rest.length ? list(...rest.map((p) => pairRow(p, mine))) : null,
     others.length ? section('Zwischen den anderen', list(...others.map((p) => pairRow(p, mine)))) : null,
     list(
@@ -164,16 +169,17 @@ export function renderMoney(el, { width }) {
 
 /** Knöpfe für das, was ich selbst schulde. */
 function payActions(p) {
-  const due = p.items.filter((d) => !d.pending);
-  const total = sum(due, (d) => d.open);
-  if (!due.length) {
-    return h('div', { class: 'stack' }, note(`Du hast ${fmtEuro(p.pendingTotal)} als bezahlt gemeldet. ${nameOf(p.to)} bestätigt noch.`), btn('Doch nicht bezahlt', { full: true, onClick: () => attempt(() => markPaid(p.items, false)) }));
+  const due = p.items.filter((d) => d.due);
+  const total = p.due;
+  if (!(total > 0)) {
+    return h('div', { class: 'stack' }, note(`Du hast ${fmtEuro(p.pendingTotal)} als bezahlt gemeldet. ${nameOf(p.to)} bestätigt noch.`), btn('Doch nicht bezahlt', { full: true, onClick: () => attempt(() => markPaid(p.items.filter((d) => d.pending), false)) }));
   }
   const pp = paypalUser(personById(p.to)?.paypal);
   return h('div', { class: 'stack pay-actions' },
     pp ? paypalButton(`${p.from}|${p.to}|${due.map((d) => d.key).join(',')}`, total, paypalLink(pp, total), () => { pairUi.next = 'paypal'; }) : null,
     btn('Ich habe schon bezahlt', { kind: pp ? 'tinted' : 'primary', full: true, onClick: () => openPair(p) }),
     p.pendingTotal > 0 ? note(`${fmtEuro(p.pendingTotal)} davon hast du schon gemeldet. ${nameOf(p.to)} bestätigt noch.`) : null,
+    isRefund(p) ? note(`${nameOf(p.to)} hat mehr bezahlt, als die Fahrten jetzt kosten. Das Geld geht zurück.`) : null,
     pp ? null : note(`${nameOf(p.to)} hat kein PayPal hinterlegt. Gib das Geld bar oder überweise es.`));
 }
 
@@ -181,14 +187,15 @@ function payActions(p) {
 
 // skip: abgewählte Wochen (neue Wochen sind automatisch ausgewählt) · next: zuletzt gewählter Weg (nach dem PayPal-Knopf)
 const pairUi = { key: '', via: 'cash', skip: new Set(), next: null };
+onLeave(['pair'], () => { pairUi.key = ''; });
 
 /** Woche zum An- und Abwählen. */
 function weekPick(d, on, { choose, onToggle, waiting }) {
   const inner = [
     waiting ? h('span', { class: 'pick is-pending' }, icon('clock', { size: 18 })) : choose ? h('span', { class: `pick ${on ? 'on' : ''}` }, on ? icon('check', { size: 20 }) : null) : null,
-    h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, weekName(d.week)), h('span', { class: 'row-sub' }, waiting || `${count(d.trips, 'Fahrt', 'Fahrten')}${d.paid > 0 ? `, ${fmtEuro(d.paid)} schon bezahlt` : ''}`)),
+    h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, weekName(d.week)), h('span', { class: 'row-sub' }, waiting || `${weekInfo(d)}${d.amount > 0 && d.paid > 0 ? `, ${fmtEuro(d.paid)} schon bezahlt` : ''}`)),
     h('span', { class: 'row-value' }, h('strong', { class: 'amount' }, fmtEuro(d.open)))];
-  const info = h('button', { type: 'button', class: 'round-btn info-btn', 'aria-label': `Fahrten in: ${weekName(d.week)}`, onclick: () => openSheet('weektrips', { pid: d.from, week: d.week }) }, icon('chevron-right', { size: 20 }));
+  const info = h('button', { type: 'button', class: 'round-btn info-btn', 'aria-label': `Fahrten in: ${weekName(d.week)}`, onclick: () => openSheet('weektrips', { pid: d.amount < 0 ? d.to : d.from, week: d.week }) }, icon('chevron-right', { size: 20 }));
   return h('div', { class: 'pick-row' }, choose && !waiting
     ? h('button', { type: 'button', class: 'row', role: 'checkbox', 'aria-checked': String(on), onclick: onToggle }, ...inner)
     : h('div', { class: 'row' }, ...inner), info);
@@ -203,36 +210,38 @@ registerSheet('pair', ({ from, to }) => {
   if (pairUi.next) { pairUi.via = pairUi.next; pairUi.next = null; }
   const iPay = from === mine;
   const iGet = to === mine;
-  const due = p.items.filter((d) => !d.pending);
+  const due = p.items.filter((d) => d.due); // Wochen mit Rest, auch negativ: zu viel Bezahltes wird verrechnet
   const pp = paypalUser(personById(to)?.paypal);
   const canMark = isAdmin() || iPay || iGet;
   // Ausgewählte Wochen: nur diese werden bezahlt bzw. abgehakt
   const sel = due.filter((d) => !pairUi.skip.has(d.key));
-  const selTotal = sum(sel, (d) => d.open);
+  const selTotal = sum(sel, (d) => d.due);
+  const payable = selTotal > 0;
   const choose = canMark && due.length > 1; // bei nur einer Woche gibt es nichts zu wählen
   const toggle = (k) => { pairUi.skip.has(k) ? pairUi.skip.delete(k) : pairUi.skip.add(k); redraw(); };
   const text = paymentMessage({
     fromName: nameOf(from), toName: nameOf(to), paypal: pp,
-    items: due.map((d) => ({ label: weekName(d.week), amount: d.open, details: count(d.trips, 'Fahrt', 'Fahrten') })),
+    items: due.map((d) => ({ label: weekName(d.week), amount: d.due, details: weekInfo(d) })),
   });
-  const shown = due.length ? selTotal : p.total;
+  const shown = due.length ? Math.max(0, selTotal) : p.total;
   return sheet({
     tone: 'yellow',
-    title: iPay ? `Du gibst ${nameOf(to)}` : iGet ? `${nameOf(from)} gibt dir` : `${nameOf(from)} gibt ${nameOf(to)}`,
+    title: `${iPay ? `Du gibst ${nameOf(to)}` : iGet ? `${nameOf(from)} gibt dir` : `${nameOf(from)} gibt ${nameOf(to)}`}${isRough(p) ? ' etwa' : ''}`,
     action: iPay || !due.length ? null : h('a', { class: 'round-btn', 'aria-label': `${nameOf(from)} per WhatsApp erinnern`, title: 'Per WhatsApp erinnern', href: `https://wa.me/?text=${encodeURIComponent(text)}`, target: '_blank', rel: 'noopener' }, icon('message-circle', { size: 24 })),
     hero: [h('p', { class: 'money-amount' }, fmtEuro(shown)), pairLane(avatar(from, 44), avatar(to, 44))],
     body: [
+      isRefund(p) ? note(`${iGet ? 'Du hast' : `${nameOf(to)} hat`} mehr bezahlt, als die Fahrten jetzt kosten. Das Geld geht zurück.`) : null,
       section(choose ? 'Welche Wochen?' : 'Wofür?', list(...p.items.map((d) => weekPick(d, !pairUi.skip.has(d.key), {
-        choose, onToggle: () => toggle(d.key), waiting: d.pending ? (iGet ? 'gemeldet, noch nicht bestätigt' : `${nameOf(to)} bestätigt noch`) : null,
-      })))),
+        choose, onToggle: () => toggle(d.key), waiting: d.pending && !d.due ? (iGet ? 'gemeldet, noch nicht bestätigt' : `${nameOf(to)} bestätigt noch`) : null,
+      }))), { foot: isRough(p) ? 'Die Kilometer sind zum Teil noch geschätzt, der Betrag kann sich leicht ändern.' : null }),
       due.length && canMark ? section('Wie?', h('div', { class: 'pills', role: 'radiogroup', 'aria-label': 'Wie wurde bezahlt?' }, Object.entries(VIA).map(([v, label]) => h('button', { type: 'button', role: 'radio', class: pairUi.via === v ? 'on' : '', 'aria-checked': String(pairUi.via === v), onclick: () => { pairUi.via = v; redraw(); } }, label)))) : null,
-      iPay && pp && pairUi.via === 'paypal' && sel.length ? paypalButton(`${key}|${sel.map((d) => d.key).join(',')}`, selTotal, paypalLink(pp, selTotal), () => {}) : null,
+      iPay && pp && pairUi.via === 'paypal' && payable ? paypalButton(`${key}|${sel.map((d) => d.key).join(',')}`, selTotal, paypalLink(pp, selTotal), () => {}) : null,
       !iPay && due.length && canMark ? note(!inGroup() ? 'Hak die Wochen ab, sobald das Geld da ist.' : isPlaceholder(from) ? `${nameOf(from)} hat die App nicht, deshalb hakst du selbst ab.` : `${nameOf(from)} meldet das normalerweise selbst. Du kannst es auch hier abhaken, zum Beispiel wenn du das Geld bar bekommen hast.`) : null,
       !iPay && due.length ? btn('Text zum Erinnern kopieren', { kind: 'plain', full: true, ic: 'copy', onClick: () => copyText(text, 'Text kopiert') }) : null,
       iPay && p.pendingTotal > 0 ? btn('Meldung zurücknehmen', { kind: 'plain', full: true, onClick: () => attempt(() => markPaid(p.items.filter((d) => d.pending), false)) }) : null,
     ],
-    foot: due.length && canMark ? btn(sel.length ? 'Ist bezahlt' : 'Erst eine Woche auswählen', {
-      kind: 'primary', full: true, disabled: !sel.length,
+    foot: due.length && canMark ? btn(payable ? 'Ist bezahlt' : 'Erst eine Woche auswählen', {
+      kind: 'primary', full: true, disabled: !payable,
       onClick: () => attempt(() => {
         const items = sel;
         const waits = markPaid(items, true, pairUi.via);
@@ -248,7 +257,7 @@ registerSheet('pair', ({ from, to }) => {
 registerSheet('paid', ({ items, total, waits, from, to, rest }) => {
   const mine = me();
   const text = waits ? `${nameOf(to)} sieht deine Meldung und bestätigt noch.` : from === mine ? `${nameOf(to)} hat ${fmtEuro(total)} von dir.` : `${nameOf(from)} hat ${fmtEuro(total)} bezahlt.`;
-    return sheet({
+  return sheet({
     kind: 'full', tone: 'blue',
     body: h('div', { class: 'done-page paid' }, landscape(),
       h('div', { class: 'done-main' }, h('span', { class: 'paid-ring' }, ring(220), icon('check', { size: 84 })), h('h1', {}, waits ? 'Gemeldet!' : rest ? 'Erledigt!' : 'Quitt!'), h('p', {}, text)),
@@ -278,16 +287,15 @@ registerSheet('weektrips', ({ pid, week }) => {
 registerSheet('history', () => {
   const mine = me();
   const admin = isAdmin();
-  const st = payStates();
-  const paid = debtItems().filter((d) => d.open <= 0 && d.paid > 0 && (admin || d.from === mine || d.to === mine)).sort((a, b) => b.week.localeCompare(a.week));
+  const paid = paidHistory().filter((d) => admin || d.from === mine || d.to === mine);
   return sheet({
     title: 'Bezahlt und erledigt',
     body: paid.length ? list(...paid.slice(0, 60).map((d) => row({
       lead: avatar(d.from === mine ? d.to : d.from, 44),
       title: d.from === mine ? `Du an ${nameOf(d.to)}` : d.to === mine ? `${nameOf(d.from)} an dich` : `${nameOf(d.from)} an ${nameOf(d.to)}`,
-      sub: [weekName(d.week), st[d.key]?.via ? VIA[st[d.key].via] || st[d.key].via : null].filter(Boolean).join(', '),
-      value: h('strong', { class: 'amount' }, fmtEuro(d.paid)),
-      trail: admin || d.to === mine ? h('button', { type: 'button', class: 'round-btn', 'aria-label': `Zahlung zurücknehmen: ${nameOf(d.from)}, ${weekName(d.week)}`, title: 'Zurücknehmen', onclick: () => { if (confirm('Diese Zahlung zurücknehmen? Der Betrag ist dann wieder offen.')) attempt(() => markPaid([d], false)); } }, icon('undo-2', { size: 22 })) : null,
+      sub: [weekName(d.week), d.via ? VIA[d.via] || d.via : null, d.at ? `am ${fmtDate(toISODate(new Date(d.at)))}` : null].filter(Boolean).join(', '),
+      value: h('strong', { class: 'amount' }, fmtEuro(d.amount)),
+      trail: canUndo(d) ? h('button', { type: 'button', class: 'round-btn', 'aria-label': `Zahlung zurücknehmen: ${nameOf(d.from)}, ${weekName(d.week)}`, title: 'Zurücknehmen', onclick: () => { if (confirm('Diese Zahlung zurücknehmen? Der Betrag ist dann wieder offen.')) attempt(() => markPaid([d], false)); } }, icon('undo-2', { size: 22 })) : null,
     }))) : note('Noch nichts bezahlt.'),
   });
 });
