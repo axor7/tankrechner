@@ -8,7 +8,7 @@ import { me, adminSet, setAddress } from './actions.js';
 import { myBalance, toConfirm } from './derived.js';
 import { setupVersion } from './version.js';
 import { startAutoRefresh } from './fuel.js';
-import { setHooks, background, fullStops, displayRoute, routeDir, routeInfo, getTraffic, getSuggestions, loadTraffic, mapIncidents, resetGroupCaches, startTrafficRefresh } from './engine.js';
+import { setHooks, background, ensureHolidays, fullStops, displayRoute, routeDir, routeInfo, getTraffic, getSuggestions, loadTraffic, mapIncidents, resetGroupCaches, startTrafficRefresh } from './engine.js';
 import { statusText, cleanTitle } from './traffic.js';
 import { h, icon, toast, initSheets, renderSheet, sheetIsOpen, openSheet, closeSheet } from './kit.js';
 import { renderRides } from './screens/rides.js';
@@ -163,7 +163,7 @@ function render() {
     background();
     // Admins: Sperrungen im Blick behalten (für den Hinweis auf „Fahrten“)
     if (isAdmin() && state.destination?.lat) { routeInfo('hin'); if (state.roundTrip !== false) routeInfo('rueck'); loadTraffic(); }
-  }
+  } else if (flow === 'setup') ensureHolidays(); // Bundesland schon beim Einrichten zeigen
 }
 
 function init() {

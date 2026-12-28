@@ -216,7 +216,7 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
   -webkit-appearance: none; appearance: none;
 }
 select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
-.mini-select { width: auto; padding: 6px 28px 6px 10px; font-size: 15px; background-position: right 8px center; }
+.mini-select { width: auto; max-width: 210px; padding: 6px 28px 6px 10px; font-size: 15px; background-position: right 8px center; }
 input::placeholder { color: var(--text-3); }
 input:focus, select:focus { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 input:disabled { opacity: .6; }

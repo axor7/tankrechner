@@ -222,7 +222,7 @@ registerSheet('pair', ({ from, to }) => {
           }),
         }),
         iPay && !pp ? note(`${nameOf(to)} hat kein PayPal hinterlegt – bar oder per Überweisung zahlen.`) : null,
-        !iPay ? note(isPlaceholder(from) ? `${nameOf(from)} hat die App nicht – du hakst selbst ab.` : `${nameOf(from)} meldet die Zahlung normalerweise selbst. Abhaken z. B. bei Barzahlung.`) : null) : null,
+        !iPay ? note(!inGroup() ? 'Hak die Wochen selbst ab, sobald das Geld da ist.' : isPlaceholder(from) ? `${nameOf(from)} hat die App nicht – du hakst selbst ab.` : `${nameOf(from)} meldet die Zahlung normalerweise selbst. Abhaken z. B. bei Barzahlung.`) : null) : null,
       iPay && p.pendingTotal > 0 ? btn('Meldung zurücknehmen', { kind: 'plain', full: true, onClick: () => attempt(() => markPaid(p.items.filter((d) => d.pending), false)) }) : null,
       !iPay && dueTotal > 0 ? h('div', { class: 'stack' },
         btn('Per WhatsApp erinnern', { kind: 'tinted', full: true, ic: 'message-circle', href: `https://wa.me/?text=${encodeURIComponent(text)}` }),

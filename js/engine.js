@@ -1,7 +1,8 @@
 // Arbeit im Hintergrund (ohne Oberfläche): Route und beste Abholreihenfolge, Teilstrecken für die Abrechnung,
 // Sperrungen & Baustellen, Ausweichrouten, Schulferien/Feiertage, Wochen einfrieren, Daten sichern.
 import { state, update, model, personById, allRoutes, liveSnap, todayIso, replaceState, defaultState, dataGen } from './state.js';
-import { reverseGeocode, fetchRoute, fetchRouteInfo, valhallaRoute, optimizeOrder, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
+import { reverseGeocode, fetchRoute, fetchRouteInfo, valhallaRoute, optimizeOrder, stateAt, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
+import { regionKey, regionOpen, withRegion, mergePeriods, stateName } from './holidays.js';
 import { plannedStops, routeKey, mondayOf, addDays, hasOwners, insertDetours } from './calc.js';
 import { searchAlternatives, usesClosure } from './detours.js';
 import { effectiveOrder, isActive, activeDetours } from './model.js';
@@ -364,31 +365,62 @@ export const ensureRoutes = debounce(async () => {
 // ---------- Schulferien und Feiertage ----------
 
 let holidaysLoading = false;
+let regionRetryAt = 0;
+
+/** Bundesland aus dem Ziel bestimmen – es entscheidet über Ferien und Feiertage. */
+async function findRegion(dest) {
+  holidaysLoading = true;
+  const gen = dataGen();
+  const key = regionKey(dest);
+  try {
+    const region = await stateAt(dest.lat, dest.lng);
+    if (gen === dataGen() && key === regionKey(state.destination)) {
+      const before = state.holidays.region;
+      const next = region || before; // nicht erkannt (z. B. Ziel im Ausland): lassen, wie es ist
+      const changed = next !== before;
+      const set = (s) => { s.holidays = withRegion(s.holidays, next, todayIso(), { regionFor: key }); };
+      if (!state.setupDone) update(set, { render: false }); // beim Einrichten nicht neu zeichnen: Es wird gerade getippt
+      else adminSet(set, changed ? `Bundesland: ${stateName(next)} (aus dem Ziel erkannt)` : null);
+      if (changed && before) toast(`Ferien und Feiertage gelten ab heute für ${stateName(next)}`);
+    }
+  } catch { regionRetryAt = Date.now() + 60000; } finally { holidaysLoading = false; }
+  ensureHolidays();
+}
+
 export async function ensureHolidays() {
   const hol = state.holidays;
   if (!isAdmin() || !hol || holidaysLoading) return;
   const t0 = todayIso();
   if (!hol.public) { update((s) => { s.holidays = { ...s.holidays, public: { enabled: s.kind !== 'other', from: t0, periods: [], fetchedAt: 0 } }; }); return; }
-  const stale = (x) => x.fetchedFor !== hol.region || Date.now() - (x.fetchedAt || 0) > 14 * 864e5;
-  const school = hol.enabled && stale(hol);
-  const pub = hol.public.enabled && stale(hol.public);
+  if (!hol.enabled && !hol.public.enabled) return;
+  if (regionOpen(hol, state.destination) && Date.now() > regionRetryAt) { findRegion(state.destination); return; }
+  if (!hol.region) return;
+  const stale = (x) => x.enabled && (x.fetchedFor !== hol.region || Date.now() - (x.fetchedAt || 0) > 14 * 864e5);
+  const school = stale(hol);
+  const pub = stale(hol.public);
   if (!school && !pub) return;
   holidaysLoading = true;
   const gen = dataGen();
+  // Zurück bis zum Einschalten, aber höchstens 500 Tage: Der Dienst liefert nur knapp drei Jahre am Stück
+  const start = (x) => [addDays(x.from && x.from < t0 ? x.from : t0, -60), addDays(t0, -500)].sort()[1];
+  const until = addDays(t0, 540);
+  const load = async (x, fetchPeriods) => {
+    const from = start(x);
+    const fetched = await fetchPeriods(hol.region, from, until);
+    const since = hol.regionSince > (x.from || '') ? hol.regionSince : '';
+    return (now) => ({ periods: mergePeriods(now.periods, fetched, from, since), fetchedAt: Date.now(), fetchedFor: hol.region });
+  };
   try {
-    const from = addDays(hol.from && hol.from < t0 ? hol.from : t0, -60);
-    const [periods, publicDays] = await Promise.all([
-      school ? fetchSchoolHolidays(hol.region, from, addDays(t0, 540)) : null,
-      pub ? fetchPublicHolidays(hol.region, addDays(t0, -30), addDays(t0, 540)) : null,
-    ]);
-    if (gen !== dataGen()) return;
+    const [schoolDays, publicDays] = await Promise.all([school ? load(hol, fetchSchoolHolidays) : null, pub ? load(hol.public, fetchPublicHolidays) : null]);
+    if (gen !== dataGen() || state.holidays.region !== hol.region) return;
     update((s) => {
       const next = { ...s.holidays };
-      if (periods) Object.assign(next, { periods, fetchedAt: Date.now(), fetchedFor: hol.region });
-      if (publicDays) next.public = { ...next.public, periods: publicDays, fetchedAt: Date.now(), fetchedFor: hol.region };
+      if (schoolDays) Object.assign(next, schoolDays(next));
+      if (publicDays) next.public = { ...next.public, ...publicDays(next.public) };
       s.holidays = next;
-    });
+    }, { render: !!state.setupDone });
   } catch { /* später noch einmal */ } finally { holidaysLoading = false; }
+  if (state.holidays?.region !== hol.region) ensureHolidays(); // inzwischen umgestellt
 }
 
 export const freezeLater = debounce(() => freezePastWeeks(liveSnap), 1500);
