@@ -14,6 +14,7 @@ import { GOOGLE_CLIENT_ID, googleStart, googleReturn } from './signin.js';
 import { rejoined } from './model.js';
 import { createSync } from './sync.js';
 import { toast, debounce } from './ui.js';
+import { publicUrl } from './platform.js';
 
 const META_KEY = 'tankrechner:cloud';
 const BACKUP_KEY = 'tankrechner:local-backup';
@@ -119,7 +120,7 @@ export function allGroups() {
 export const clearClaimOffer = () => { claimOffer = null; try { sessionStorage.removeItem('tankrechner:claim'); } catch { /* egal */ } changed(); };
 
 /** Einladungslink für die Gruppe – mit pid ein persönlicher Link für genau diesen Platz. */
-export const inviteLink = (pid) => (info?.invite_code ? `${location.origin}${location.pathname}#join=${info.invite_code}${pid ? `&p=${encodeURIComponent(pid)}` : ''}` : '');
+export const inviteLink = (pid) => (info?.invite_code ? `${publicUrl()}#join=${info.invite_code}${pid ? `&p=${encodeURIComponent(pid)}` : ''}` : '');
 /** Code zum Abtippen: „K7M-4Q2“ (alte, lange Codes in Vierergruppen). */
 export function inviteCode() {
   const c = String(info?.invite_code || '').toUpperCase();

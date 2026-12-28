@@ -88,3 +88,20 @@ export function icon(name, { size = 20, cls = '', label } = {}) {
   span.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PATHS[name] || ''}</svg>`;
   return span;
 }
+
+// Zeichen der App: ein S als Strecke mit Start, Halten und Ziel. Klein ohne Halte, damit es klar bleibt.
+// Dieselben Formen stecken in index.html (Favicon) und android/app/src/main/res/drawable/ic_launcher_foreground.xml.
+const MARK = {
+  big: ['M696 166A64 64 0 0 1 696 294H436A67 67 0 0 0 436 428H600A195 195 0 0 1 600 818H449.15A130 130 0 0 0 449.15 690H600A67 67 0 0 0 600 556H436A195 195 0 0 1 436 166ZM662 230A34 34 0 1 0 730 230A34 34 0 1 0 662 230ZM271 361A34 34 0 1 0 339 361A34 34 0 1 0 271 361ZM697 623A34 34 0 1 0 765 623A34 34 0 1 0 697 623Z', 'M228 754A108 108 0 1 0 444 754A108 108 0 1 0 228 754ZM294 754A42 42 0 1 0 378 754A42 42 0 1 0 294 754Z'],
+  small: ['M696 154A76 76 0 0 1 696 306H436A55 55 0 0 0 436 416H600A207 207 0 0 1 600 830H463A148 148 0 0 0 463 678H600A55 55 0 0 0 600 568H436A207 207 0 0 1 436 154Z', 'M212 754A124 124 0 1 0 460 754A124 124 0 1 0 212 754ZM290 754A46 46 0 1 0 382 754A46 46 0 1 0 290 754Z'],
+};
+
+/** Zeichen der App als DOM-Element (36 px, groß 84 px). */
+export function appMark({ big = false } = {}) {
+  const [line, goal] = big ? MARK.big : MARK.small;
+  const span = document.createElement('span');
+  span.className = big ? 'app-mark big' : 'app-mark';
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill-rule="evenodd"><path fill="#fff" d="${line}"/><path fill="#ffd23f" d="${goal}"/></svg>`;
+  return span;
+}
