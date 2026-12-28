@@ -9,10 +9,10 @@ import { dirsNow, myBalance } from '../derived.js';
 import { h, icon, btn, seg, note, field, avatar, registerSheet, onLeave, openSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
 import { landscape } from '../road.js';
 import { nameOf, nextRideDate, longDay, timedStops } from '../plan.js';
+import { joinNames } from '../ui.js';
 import { openTripCalc } from './tripcalc.js';
 
 const rerender = () => update(() => {});
-const joinNames = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} und ${xs.at(-1)}` : xs[0] || '');
 const relWhen = (date) => (date === todayIso() ? 'heute' : date === addDays(todayIso(), 1) ? 'morgen' : `am ${longDay(date).split(',')[0]}`);
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 

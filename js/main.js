@@ -24,7 +24,7 @@ import './screens/day.js';
 import './screens/costs.js';
 import './screens/people.js';
 import { openTripCalc } from './screens/tripcalc.js';
-import { onBackButton, appVersion, systemBars } from './platform.js';
+import { onBackButton, systemBars } from './platform.js';
 import { isDark, colorAt, onLookChange } from './look.js';
 
 const $ = (id) => document.getElementById(id);
@@ -240,8 +240,8 @@ function init() {
     routeReady: () => { if (state.ui.screen === 'route' && map) { const dir = routeDir(); map.fit(fullStops(dir), displayRoute(dir)); } },
   });
   initSheets(requestRender);
-  if (appVersion()) onBackButton(() => { if (!canGoBack()) return false; goBack(); return true; }); // App: Zurück-Taste des Handys
-  else initBack({ canGoBack, goBack });
+  // App: Zurück-Taste von Android, Website: Browserverlauf
+  if (!onBackButton(() => { const open = canGoBack(); if (open) goBack(); return open; })) initBack({ canGoBack, goBack });
   onSaveFailed(() => toast('Der Speicher auf diesem Gerät ist voll. Bitte schaffe etwas Platz, sonst gehen Eingaben verloren.', 'error'));
   subscribe(requestRender);
   document.addEventListener('account-changed', requestRender);

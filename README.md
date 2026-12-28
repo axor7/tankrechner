@@ -159,6 +159,7 @@ Nur neu bauen, ohne zu starten: `npm run android:sync`, danach den Ordner `andro
 - **Version:** `version` in `package.json`. Sie steht in der App unter Gruppe → Daten & Infos und muss mit jeder Veröffentlichung steigen.
 - **App-Kennung:** `io.github.axor7.spritfair`. Nach der ersten Veröffentlichung im Play Store lässt sie sich nicht mehr ändern.
 - **Test-Schlüssel:** `android/app/debug.keystore` ist nur für Test-APKs (Standard-Passwörter, nicht geheim). Der Schlüssel für den Store gehört nicht ins Repository.
+- **Alte Handys:** Ist „Android System WebView“ älter als Version 98, zeigt die App `app/veraltet.html` mit dem Hinweis zum Aktualisieren (`minWebViewVersion` in `capacitor.config.json`).
 - **Einladungslinks** aus der App zeigen auf die Website und öffnen sich dort; in der App tritt man mit dem Code bei.
 
 ## Daten & Datenschutz

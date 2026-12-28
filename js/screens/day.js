@@ -11,7 +11,7 @@ import { dirsNow, dirsOn, tripResult } from '../derived.js';
 import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, dot, noApp, personColor, registerSheet, onLeave, openSheet, backSheet, sheet, attempt, toast } from '../kit.js';
 import { ring } from '../road.js';
 import { longDay, span, nameOf, absencesOf, REASONS, timedStops, personTime } from '../plan.js';
-import { fmtDate, fmtEuro } from '../ui.js';
+import { fmtDate, fmtEuro, joinNames } from '../ui.js';
 
 const DIR = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
 
@@ -29,7 +29,6 @@ function absentText(pid, date) {
 }
 
 const who = (pids, mine) => pids.map((pid) => (pid === mine ? 'du' : nameOf(pid)));
-const joinNames = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} und ${xs.at(-1)}` : xs[0] || '');
 
 /** Markierung eines Halts: Person (Kreis in ihrer Farbe), Ziel (gelber Ring) oder Umleitung. */
 function stopPin(st) {
