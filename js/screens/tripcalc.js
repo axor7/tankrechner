@@ -36,7 +36,7 @@ async function ensureRoute(sg) {
   if (result?.key === key) return;
   result = { key, loading: true };
   try {
-    const [r] = await fetchRoute(pts, { alternatives: false });
+    const [r] = await fetchRoute(pts);
     if (result?.key === key) result = { key, ...r };
     // Ziel merken (höchstens 4, neuestes zuerst)
     set((s) => {

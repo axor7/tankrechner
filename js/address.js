@@ -30,7 +30,7 @@ export function addressInput({ value, placeholder = 'Adresse suchen …', onSele
     ctrl?.abort();
     ctrl = new AbortController();
     try { results = await searchPlaces(q, { near, signal: ctrl.signal }); active = -1; remember(q); show(); } catch (e) { if (e.name !== 'AbortError') toast('Adresssuche nicht erreichbar', 'error'); }
-  }, 300);
+  }, 450);
 
   const input = h('input', {
     type: 'text', value: draft ? draft.text : value?.label || '', placeholder, autocomplete: 'off', 'aria-label': placeholder, 'data-focus-key': focusKey,

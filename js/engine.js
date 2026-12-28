@@ -1,7 +1,7 @@
 // Arbeit im Hintergrund (ohne Oberfläche): Route und beste Abholreihenfolge, Teilstrecken für die Abrechnung,
 // Sperrungen & Baustellen, Ausweichrouten, Schulferien/Feiertage, Wochen einfrieren, Daten sichern.
 import { state, update, model, personById, allRoutes, todayIso, replaceState, defaultState, dataGen } from './state.js';
-import { reverseGeocode, fetchRoute, fetchRouteInfo, valhallaRoute, optimizeOrder, stateAt, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
+import { forgetRoutes, reverseGeocode, fetchRoute, fetchRouteInfo, valhallaRoute, optimizeOrder, stateAt, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
 import { regionKey, regionOpen, withRegion, mergePeriods, stateName } from './holidays.js';
 import { plannedStops, routeKey, mondayOf, addDays, hasOwners, insertDetours } from './calc.js';
 import { searchAlternatives, usesClosure } from './detours.js';
@@ -13,6 +13,7 @@ import { me, adminSet, freezePastWeeks } from './actions.js';
 import { weeks as deriveRange, firstMonday } from './derived.js';
 import { loadExample } from './example.js';
 import { parseBackup, backupQuestion } from './backup.js';
+import { slimRoute, billedLegs, isBulky } from './slim.js';
 
 let hooks = { render: () => {}, routeReady: () => {} };
 export function setHooks(h) { hooks = { ...hooks, ...h }; }
@@ -93,11 +94,13 @@ export const refreshRoute = debounce(async (force = false) => {
       if (gen !== dataGen()) return;
       update((s) => {
         s[field] = { key, distance: r.distance, duration: r.duration, coords: r.coords, legs: r.legs, wpIdx: r.wpIdx };
-        s.routeCache = { ...(s.routeCache || {}), [routeKey(stops)]: r.legs.map((l) => ({ km: Math.round(l.distance / 100) / 10, min: l.duration / 60 })) };
+        s.routeCache = { ...(s.routeCache || {}), [routeKey(stops)]: billedLegs(r.legs) };
       });
       hooks.routeReady(dir);
     }
     if (state.roundTrip === false && state.returnRoute) update((s) => { s.returnRoute = null; });
+    // Aus älteren Versionen: Routen mit zu vielen Kartenpunkten einmal verkleinern
+    if (isBulky(state.route) || isBulky(state.returnRoute)) update((s) => { s.route = slimRoute(s.route); s.returnRoute = slimRoute(s.returnRoute); });
   } catch (e) {
     if (gen === dataGen()) toast(`Route konnte nicht berechnet werden: ${e.message}`, 'error');
   } finally {
@@ -358,7 +361,7 @@ export const ensureRoutes = debounce(async () => {
       try {
         const [r] = await fetchRoute(stops);
         if (gen !== dataGen()) return;
-        const legs = r.legs.map((l) => ({ km: Math.round(l.distance / 100) / 10, min: l.duration / 60 }));
+        const legs = billedLegs(r.legs);
         update((s) => {
           s.localRoutes = { ...(s.localRoutes || {}), [k]: legs };
           if (isAdmin()) s.routeCache = { ...(s.routeCache || {}), [k]: legs };
@@ -447,7 +450,7 @@ const replaceData = (next) => replaceState(inGroup() ? { ...next, profiles: stat
 
 export const data = {
   exportData() {
-    const { apiKey, ...backup } = state; // der Tankerkönig-Key bleibt auf dem Gerät
+    const { apiKey, serverCopy, ...backup } = state; // der Tankerkönig-Key bleibt auf dem Gerät
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -482,6 +485,7 @@ export const data = {
   },
   reset() {
     if (!confirm(inGroup() ? 'Wirklich alles löschen? Das löscht die Daten der GANZEN Fahrgemeinschaft – für alle!' : 'Wirklich alles löschen?')) return;
+    forgetRoutes();
     replaceData({ ...defaultState(), ui: { ...defaultState().ui, welcomeDone: inGroup() } });
   },
 };

@@ -47,6 +47,7 @@ export function defaultState() {
     localRoutes: {},
     profiles: [],                  // Profile der Mitfahrer (aus der Fahrgemeinschaft geladen)
     log: [],                       // Änderungsprotokoll ohne Fahrgemeinschaft
+    serverCopy: null,              // Die gemeinsamen Daten sind genau dieser Serverstand: { id, version, keys } (sonst null)
     ui: { screen: 'rides', showWeekend: false, me: null, welcomeDone: false },
   };
 }
@@ -92,6 +93,20 @@ export function sharedData(s = state) {
   return o;
 }
 
+const FORMAT = SHARED_KEYS.join();
+/**
+ * Merken, dass die gemeinsamen Daten auf dem Gerät genau Version `version` der Gruppe `id` sind (null: nicht mehr).
+ * Steht im selben Eintrag wie die Daten – beides wird zusammen gespeichert oder gar nicht.
+ */
+export function setServerCopy(id, version = null) {
+  const next = version == null ? null : { id, version, keys: FORMAT };
+  if (next?.id === state.serverCopy?.id && next?.version === state.serverCopy?.version) return;
+  state.serverCopy = next;
+  save();
+}
+/** Version der Gruppe, die schon vollständig auf dem Gerät liegt, sonst null (auch nach einem Update mit neuen Feldern). */
+export const serverCopyOf = (id) => (state.serverCopy?.id === id && state.serverCopy.keys === FORMAT ? state.serverCopy.version : null);
+
 let changeHook = null;
 /** Wird bei jeder Änderung mit der Änderungsfunktion aufgerufen (für die Synchronisation). */
 export function onChange(fn) { changeHook = fn; }
@@ -116,7 +131,7 @@ export function replaceState(next) {
   const d = defaultState();
   let n = next;
   if (!(n.schema >= 2)) n = migrateV1(n, todayIso());
-  state = { ...d, ...n, ui: { ...d.ui, ...(n.ui || {}), welcomeDone: true } };
+  state = { ...d, ...n, serverCopy: null, ui: { ...d.ui, ...(n.ui || {}), welcomeDone: true } };
   save();
   const shared = structuredClone(sharedData(state));
   changeHook?.((s) => { Object.assign(s, structuredClone(shared)); });
@@ -128,7 +143,7 @@ export function applyRemote(data, replay = []) {
   const d = defaultState();
   let src = data;
   if (src && Object.keys(src).length && !(src.schema >= 2)) src = migrateV1(src, todayIso());
-  const next = { ...state };
+  const next = { ...state, serverCopy: null };
   for (const k of SHARED_KEYS) next[k] = src[k] !== undefined ? structuredClone(src[k]) : d[k];
   state = next;
   for (const fn of replay) {
