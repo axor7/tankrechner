@@ -13,6 +13,9 @@ export const appVersion = () => app()?.version || null;
 /** Zurück-Taste bzw. Zurück-Wischen in der App. fn gibt true zurück, wenn es etwas zu schließen gab. Website: false, dort gilt back.js. */
 export function onBackButton(fn) { app()?.onBackButton(fn); return !!app(); }
 
+/** Seite außerhalb öffnen, z. B. die Navigation. */
+export const openLink = (url) => { window.open(url, '_blank', 'noopener'); };
+
 let bars = '';
 /**
  * Status- und Navigationsleiste an die Seite anpassen: gleiche Farbe dahinter, Symbole hell oder dunkel.
@@ -36,4 +39,12 @@ export async function saveFile(name, text, type) {
   a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+/** Standort beim Fahren: Den kann nur die App teilen, weil sie auch weiterläuft, wenn die Navigation vorne ist. Website: null. */
+export const liveNative = () => app()?.live || null;
+
+/** Senden (JSON) → Status der Antwort. In der App am Gerät vorbei an der Seite, damit es auch im Hintergrund klappt. */
+export async function post(url, headers, data) {
+  return app()?.post ? app().post(url, headers, data) : (await fetch(url, { method: 'POST', headers, body: JSON.stringify(data) })).status;
 }

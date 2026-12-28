@@ -25,6 +25,7 @@ import './screens/costs.js';
 import './screens/people.js';
 import { openTripCalc } from './screens/tripcalc.js';
 import { onBackButton, systemBars } from './platform.js';
+import { setLiveHooks, startLive } from './liveride.js';
 import { isDark, colorAt, onLookChange } from './look.js';
 
 const $ = (id) => document.getElementById(id);
@@ -267,8 +268,10 @@ function init() {
   });
   onLookChange(requestRender);
   new MutationObserver(() => requestAnimationFrame(paintBars)).observe($('sheet'), { attributes: true, childList: true });
+  setLiveHooks({ render: requestRender });
   initAccount();
   requestRender();
+  startLive();
   startAutoRefresh();
   // Sperrungen: Admins (Hinweis auf „Fahrt“) und alle auf „Strecke“
   startTrafficRefresh(() => !!state.destination?.lat && (isAdmin() || state.ui.screen === 'route'));

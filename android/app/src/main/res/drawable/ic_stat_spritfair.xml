@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zeichen für Mitteilungen: das S aus dem Logo, einfarbig -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M696 166A64 64 0 0 1 696 294H436A67 67 0 0 0 436 428H600A195 195 0 0 1 600 818H449.15A130 130 0 0 0 449.15 690H600A67 67 0 0 0 600 556H436A195 195 0 0 1 436 166Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M228 754A108 108 0 1 0 444 754A108 108 0 1 0 228 754ZM294 754A42 42 0 1 0 378 754A42 42 0 1 0 294 754Z" />
+</vector>

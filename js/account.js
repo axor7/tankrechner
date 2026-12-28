@@ -97,6 +97,7 @@ const providers = () => [...(user?.app_metadata?.providers || []), ...(user?.ide
 export const hasPassword = () => providers().includes('email');
 export const hasGoogle = () => providers().includes('google');
 export const accountReady = () => ready;
+export const groupId = () => (inGroup() ? meta.groupId : null);
 export const groupName = () => (inGroup() ? meta.groupName : null);
 export const members = () => memberList;
 export const myUserId = () => user?.id || null;

@@ -1,7 +1,7 @@
 // Supabase: Anmeldung, Fahrgemeinschaften, Speichern und Live-Updates.
 // Die Bibliothek wird erst geladen, wenn sie gebraucht wird – ohne Anmeldung bleibt alles lokal.
 
-import { publicUrl } from './platform.js';
+import { publicUrl, post } from './platform.js';
 
 // Öffentliche Projektdaten (der "publishable" Key ist dafür gedacht, im Browser zu stehen;
 // geschützt wird über die Zugriffsregeln in supabase/setup.sql).
@@ -270,6 +270,36 @@ export async function watchGroup(groupId, fn, onLive = () => {}) {
   const channel = sb.channel(`group-${groupId}-${++channelNo}`)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'groups', filter: `id=eq.${groupId}`, select: ['id', 'version'] }, (p) => fn(p.new?.version ?? Infinity))
     .subscribe((status) => onLive(status === 'SUBSCRIBED'));
+  return () => sb.removeChannel(channel);
+}
+
+// ---------- Standort beim Fahren (js/liveride.js) ----------
+// Geht als kurze Nachricht direkt weiter und wird nirgends gespeichert. Je Mitfahrer ein eigener, geschlossener Kanal:
+// Hinein schreibt nur, wer fährt, lesen kann nur die eine Person (Regeln in supabase/live.sql).
+
+const rideTopic = (groupId, driver, rider) => `ride/${groupId}/${driver}/${rider}`;
+
+/** Nachrichten an die Mitfahrer: list: [{ to, event, state, pos }]. Fehler, wenn sie nicht hinausgehen. */
+export async function sendRide(groupId, driver, list) {
+  const sb = await client();
+  const { data } = await sb.auth.getSession();
+  if (!data.session) throw new Error('Bitte melde dich neu an.');
+  const messages = list.map(({ to, ...payload }) => ({ topic: rideTopic(groupId, driver, to), event: 'ride', payload, private: true }));
+  const status = await post(`${SUPABASE_URL}/realtime/v1/api/broadcast`, { apikey: SUPABASE_KEY, Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' }, { messages });
+  if (status !== 202) throw new Error(`Standort nicht gesendet (${status})`);
+}
+
+/** Vor der Fahrt die Anmeldung erneuern: Sie gilt eine Stunde, und unterwegs ist die App nicht zu sehen. */
+export async function freshSession() {
+  const sb = await client();
+  await sb.auth.refreshSession();
+}
+
+/** Nachrichten zu meiner Abholung bekommen. Gibt eine Abmelde-Funktion zurück. */
+export async function watchRide(groupId, driver, rider, fn) {
+  const sb = await client();
+  await sb.realtime.setAuth();
+  const channel = sb.channel(rideTopic(groupId, driver, rider), { config: { private: true } }).on('broadcast', { event: 'ride' }, (m) => fn(m.payload)).subscribe();
   return () => sb.removeChannel(channel);
 }
 

@@ -38,7 +38,7 @@ for (const [file, pkg, out] of [['js/cloud.js', '@supabase/supabase-js', 'supaba
 }
 
 await cp(path('app/veraltet.html'), path('www/veraltet.html'));
-await bundle({ entryPoints: ['app/native.js'], format: 'iife', outfile: 'www/native.js', define: { __APP_VERSION__: JSON.stringify(version) } });
+await bundle({ entryPoints: ['app/native.js'], format: 'iife', outfile: 'www/native.js', define: { __APP_VERSION__: JSON.stringify(version), __LIVE_TEST__: String(process.env.LIVE === '1') } });
 const main = '<script type="module" src="js/main.js"></script>';
 const html = await read('www/index.html');
 if (!html.includes(main)) throw new Error('index.html: js/main.js nicht gefunden');
