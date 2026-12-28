@@ -37,7 +37,8 @@ async function js(expression, wait = true) {
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
   return result.result.value;
 }
-const click = (text) => js(`(() => { const e = [...document.querySelectorAll('dialog[open] button, dialog[open] .row, #screen button, #tabs button')].find((x) => x.textContent.includes(${JSON.stringify(text)})); if (!e) throw new Error('nicht gefunden: ' + ${JSON.stringify(text)}); e.click(); return true; })()`);
+const click = (text) => js(`(() => { const e = [...document.querySelectorAll('dialog[open] button, dialog[open] .row, #screen button')].find((x) => x.textContent.includes(${JSON.stringify(text)})); if (!e) throw new Error('nicht gefunden: ' + ${JSON.stringify(text)}); e.click(); return true; })()`);
+const tab = (text) => js(`[...document.querySelectorAll('#tabs button')].find((x) => x.textContent.startsWith(${JSON.stringify(text)})).click()`);
 const screen = () => js(`document.body.dataset.screen + (document.getElementById('sheet').open ? '+fenster' : '')`);
 const back = async () => { sh('input keyevent 4'); await sleep(900); };
 const tapNode = (re) => {
@@ -59,7 +60,7 @@ await check('starten', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); 
 await check('Sicherheitsabstände', () => js(`(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)'; document.body.append(d); const c = getComputedStyle(d); const r = 'oben ' + c.paddingTop + ', unten ' + c.paddingBottom + ', Fenster ' + innerWidth + 'x' + innerHeight + ', Bildschirm ' + window.screen.height; d.remove(); return r; })()`));
 await check('Zurück aus Anmelden', async () => { await click('Anmelden'); await sleep(300); shot('2-anmelden'); await back(); await until('Willkommen', () => js(`document.querySelector('h1').textContent === 'Spritfair'`), 5000); });
 await check('Beispiel laden', async () => { await click('Beispiel ansehen'); await expect('rides'); await sleep(2500); shot('3-fahrten'); });
-await check('Fenster öffnen, Version', async () => { await click('Gruppe'); await expect('group'); shot('4-gruppe'); await click('Daten & Infos'); await expect('group+fenster'); shot('5-daten'); return js(`[...document.querySelectorAll('#sheet .note')].map((x) => x.textContent).find((x) => x.includes('Version'))`); });
+await check('Fenster öffnen, Version', async () => { await tab('Gruppe'); await expect('group'); shot('4-gruppe'); await click('Daten & Infos'); await expect('group+fenster'); shot('5-daten'); return js(`[...document.querySelectorAll('#sheet .note')].map((x) => x.textContent).find((x) => x.includes('Version'))`); });
 await check('Daten sichern', async () => {
   await click('Daten sichern'); await until('Speichern-Dialog', () => /documentsui/.test(focus()), 15_000); await sleep(1500); shot('6-speichern');
   await until('Speichern-Knopf', () => tapNode(/text="(SAVE|Save|SPEICHERN|Speichern)"/), 15_000); await until('zurück in der App', () => focus().includes(PKG), 15_000);
@@ -68,14 +69,14 @@ await check('Daten sichern', async () => {
 await check('Zurück schließt Fenster', async () => { await expect('group+fenster'); await back(); await expect('group'); });
 await check('Strecke mit Karte', async () => { await js(`import('/js/state.js').then((m) => m.update((s) => { s.ui.screen = 'route'; }))`); await expect('route'); const n = await until('Kartenbilder', () => js(`document.querySelectorAll('.leaflet-tile-loaded').length`), 20_000); await sleep(1500); shot('7-strecke'); return `${n} Kartenbilder`; });
 await check('Zurück: Strecke, Gruppe, Fahrten', async () => { await back(); await expect('group'); await back(); await expect('rides'); });
-await check('Geld', async () => { await click('Geld'); await expect('money'); await sleep(500); shot('8-geld'); });
+await check('Geld', async () => { await tab('Geld'); await expect('money'); await sleep(500); shot('8-geld'); });
 await check('Kopieren', () => js(`navigator.clipboard.writeText('12,34').then(() => true)`));
 await check('Teilen und abbrechen', async () => { await js(`window.__s = null; navigator.share({ title: 'Spritfair', text: 'Test', url: 'https://example.org' }).then(() => { window.__s = 'geteilt'; }, (e) => { window.__s = e.name; })`, false); await until('Teilen-Fenster', () => !focus().includes(`${PKG}/`), 15_000); await sleep(1200); shot('9-teilen'); const f = focus(); await back(); await until('Ergebnis', () => js('window.__s'), 10_000); return `${f.split(' ').pop()} → ${await js('window.__s')}`; });
 await check('PayPal-Link öffnet außerhalb', async () => { await js(`void window.open('https://paypal.me/beispiel/1.00EUR', '_blank')`, false); await until('andere App', () => !focus().includes(PKG), 15_000); await sleep(2000); const f = focus(); sh(`am start -n ${PKG}/.MainActivity`); await until('App wieder vorn', () => focus().includes(PKG), 15_000); await expect('money'); return f.split(' ').pop(); });
 await check('Standort fragt nach Erlaubnis', async () => { await js(`navigator.geolocation.getCurrentPosition(() => {}, () => {})`, false); await until('Abfrage', () => /permission/i.test(focus()), 15_000); await sleep(500); shot('10-standort'); await back(); });
 await check('Einladungslink zeigt auf die Website', () => js(`import('/js/platform.js').then((m) => m.publicUrl())`));
 await check('Kontoserver erreichbar', () => js(`import('/js/cloud.js').then(async (c) => { try { await c.signIn('nobody@example.org', 'falsch-123'); return 'angemeldet?'; } catch (e) { return e.message; } })`));
-await check('Zurück auf Fahrten legt die App in den Hintergrund', async () => { await click('Fahrten'); await expect('rides'); await back(); await until('Startbildschirm', () => !focus().includes(PKG), 8000); sh(`pidof ${PKG}`); });
+await check('Zurück auf Fahrten legt die App in den Hintergrund', async () => { await tab('Fahrten'); await expect('rides'); await back(); await until('Startbildschirm', () => !focus().includes(PKG), 8000); sh(`pidof ${PKG}`); });
 await check('Icon in der App-Übersicht', async () => { sh('input keyevent 3'); await sleep(1500); const [w, h] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number); sh(`input swipe ${w / 2} ${h * 0.85} ${w / 2} ${h * 0.2} 200`); await sleep(2500); shot('11-icons'); });
 await check('Dunkel', async () => { sh('cmd uimode night yes'); sh(`am start -n ${PKG}/.MainActivity`); await sleep(2500); shot('12-dunkel'); sh('cmd uimode night no'); });
 await check('Neustart ohne Internet', async () => { sh('cmd connectivity airplane-mode enable'); sh(`am force-stop ${PKG}`); sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await expect('rides'); await sleep(1500); shot('13-offline'); const r = await js('navigator.onLine'); sh('cmd connectivity airplane-mode disable'); if (r) throw new Error('onLine ist true'); return 'Daten sind noch da, offline erkannt'; });
