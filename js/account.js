@@ -404,6 +404,7 @@ async function connect({ resume = false } = {}) {
 }
 
 let watching = false;
+let watchedAt = 0;
 let watchNo = 0; // Meldungen einer schon beendeten Verbindung zählen nicht mehr
 /** Live-Updates der aktiven Gruppe abonnieren, solange die App zu sehen ist (klappt das nicht, wird regelmäßig nachgeschaut). */
 async function watch() {
@@ -412,6 +413,7 @@ async function watch() {
   watching = true;
   const no = ++watchNo;
   const subs = [];
+  watchedAt = Date.now();
   try {
     subs.push(await cloud.watchGroup(gid, (v) => sync.remoteChanged(v), (ok) => { if (no === watchNo) live = ok; }));
     subs.push(await cloud.watchProfiles(gid, () => reloadProfiles()));
@@ -830,6 +832,7 @@ export async function initAccount() {
     // Zurück in der App melden sich „sichtbar“ und „im Vordergrund“ kurz nacheinander – einmal reicht
     if (Date.now() - lastPoll < (force === true ? 2_000 : live ? 180_000 : 30_000)) return;
     lastPoll = Date.now();
+    if (!live && unwatch.length && Date.now() - watchedAt > 60_000) stopWatching(); // kam nicht zustande: neu versuchen
     watch();
     sync.remoteChanged(Infinity);
     reloadProfiles();
