@@ -404,7 +404,7 @@ export function background() {
 
 export const data = {
   exportData() {
-    return saveFile(`tankrechner-${todayIso()}.json`, JSON.stringify(state, null, 2), 'application/json').catch((e) => toast(e.message, 'error'));
+    return saveFile(`spritfair-${todayIso()}.json`, JSON.stringify(state, null, 2), 'application/json').catch((e) => toast(e.message, 'error'));
   },
   importData() {
     if (!isAdmin()) return;

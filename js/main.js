@@ -122,7 +122,7 @@ function renderNav(screen) {
   $('tabs').replaceChildren(...TABS.map((t) => item(t, 'tab')));
   const mine = personById(me());
   $('rail').replaceChildren(
-    h('div', { class: 'rail-brand' }, h('span', { class: 'app-mark' }, '⛽'), h('strong', {}, 'Tankrechner')),
+    h('div', { class: 'rail-brand' }, h('span', { class: 'app-mark' }, '⛽'), h('strong', {}, 'Spritfair')),
     ...TABS.map((t) => item(t, 'rail-item')),
     h('button', { type: 'button', class: 'rail-foot', title: 'Gruppe wechseln', onclick: () => { refreshGroups(); openSheet('groups'); } },
       inGroup() ? h('span', { class: `sync ${syncState()}`, title: { synced: 'Gespeichert', saving: 'Wird gespeichert …', offline: 'Offline' }[syncState()] }) : null,

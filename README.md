@@ -1,4 +1,4 @@
-# ⛽ Tankrechner – Fahrgemeinschaft fair teilen
+# ⛽ Spritfair – Fahrgemeinschaft fair teilen
 
 Eine Website für Fahrgemeinschaften: Strecke mit Zwischenstopps planen, aktuelle Spritpreise an der Strecke holen, die beste Tankzeit sehen und die Kosten **fair** auf wechselnde Mitfahrer aufteilen.
 
