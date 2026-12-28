@@ -2,8 +2,8 @@
 // oder in den gemeinsamen Daten (Admin) und schreibt ins Änderungsprotokoll.
 import { state, update, model, personById, todayIso, uid, weekSnap, onBeforeChange, COLORS } from './state.js';
 import { inGroup, isAdmin, myPersonId, updateProfile, log, saveAccountData, accountData, claims, dataReady } from './account.js';
-import { withPlanVersion, planFor, planOn, absenceOn, driverAt, mergePersons, paymentStates, withBefore } from './model.js';
-import { mondayOf, addDays, isoWeek, DIRECTIONS } from './calc.js';
+import { withPlanVersion, planFor, driverAt, mergePersons, paymentStates, withBefore } from './model.js';
+import { mondayOf, addDays, DIRECTIONS } from './calc.js';
 import { switched } from './holidays.js';
 import { fmtDate } from './ui.js';
 import { applyPriceMode } from './fuel.js';
@@ -409,57 +409,6 @@ export function removePerson(pid) {
     }
   });
   log(rodeBefore ? `Mitfahrer „${name}“ entfernt (vergangene Fahrten bleiben in der Abrechnung)` : `Mitfahrer „${name}“ gelöscht`);
-}
-
-/** Fahrer (Auto) wechseln – gilt ab heute, vergangene Fahrten behalten ihren Fahrer. */
-export function setDefaultDriver(pid) {
-  if (!isAdmin()) deny();
-  const today = todayIso();
-  update((s) => {
-    s.drivers ||= [];
-    if (!s.drivers.length && s.defaultDriver) s.drivers.push({ from: '0000-01-01', id: s.defaultDriver, at: 0 });
-    s.drivers = [...s.drivers.filter((v) => v.from !== today), { from: today, id: pid, at: Date.now() }];
-    s.defaultDriver = pid;
-  });
-  log(`Fahrer ist ab ${fmtDate(today)} ${nameOf(pid)}`);
-}
-
-/**
- * Ganze Woche auf einmal: mode = 'plan' (wie im Regelplan), 'all' (an allen Fahrtagen), 'none' (gar nicht).
- * Admin für alle, Mitfahrer nur für sich.
- */
-/** Wer fährt in dieser Woche an welchem Tag – je nach Modus 'plan' | 'all' | 'none'. */
-export function weekPattern(pid, monday, mode) {
-  const m = model();
-  const out = {};
-  for (let k = 0; k < 7; k++) {
-    const date = addDays(monday, k);
-    const plan = planOn(personById(pid), date);
-    const patch = {};
-    for (const dir of m.dirs) {
-      if (mode === 'none') patch[dir] = false;
-      else if (mode === 'plan') patch[dir] = !!plan[dir][k] && !m.holiday(date) && !absenceOn(personById(pid), date); // fahrfrei oder abwesend: keine Fahrt
-      else if (pid === state.defaultDriver) patch[dir] = k < 5 || !!plan[dir][k];
-      // „ganze Woche“: an allen Tagen, an denen gefahren wird (Mo–Fr bzw. wenn der Fahrer fährt)
-      else patch[dir] = (k < 5 && !m.dayInfo(date).off) || !!m.dayInfo(date).driver[dir];
-    }
-    out[date] = patch;
-  }
-  return out;
-}
-
-/** Eine ganze Woche für eine Person festlegen (Schalter an der KW im Kalender). */
-export function setWeek(pid, monday, mode) {
-  const at = Date.now();
-  const entries = {};
-  for (const [date, patch] of Object.entries(weekPattern(pid, monday, mode))) entries[date] = { ...patch, at };
-  if (isMe(pid)) {
-    updateProfile((d) => { d.days ||= {}; for (const [date, e] of Object.entries(entries)) d.days[date] = e; });
-  } else if (isAdmin()) {
-    update((s) => { for (const [date, e] of Object.entries(entries)) { const day = (s.days[date] ||= {}); day.people ||= {}; day.people[pid] = e; } });
-  } else deny();
-  const text = { plan: 'nach Regelplan', all: 'fährt die ganze Woche mit', none: 'fährt diese Woche nicht mit' }[mode];
-  log(`${nameOf(pid)} in KW ${isoWeek(monday).week}: ${text}`);
 }
 
 // ---------- Umleitungen (Admin) ----------

@@ -25,12 +25,6 @@ export function bestWindow(curve, len = 2) {
   return { start: best.start, end: (best.start + len) % 24, avg: best.avg };
 }
 
-export function worstHour(curve) {
-  let w = 0;
-  for (let h = 1; h < 24; h++) if (curve[h] > curve[w]) w = h;
-  return w;
-}
-
 /**
  * Eigene Messungen → Stundenprofil.
  * obs: [{t: ms, sid, fuel, price}] – Abweichung zum Tagestief der jeweiligen Tankstelle.
