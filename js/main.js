@@ -3,14 +3,14 @@
 import { state, update, subscribe, personById } from './state.js';
 import { reverseGeocode } from './api.js';
 import { MapView } from './map.js';
-import { initAccount, inGroup, isAdmin, isLoggedIn, claims, newClaims, groupName, syncState, refreshGroups } from './account.js';
+import { initAccount, inGroup, isAdmin, isLoggedIn, claims, newClaims, groupName, syncState, hasUnsent, refreshGroups } from './account.js';
 import { me, adminSet, setAddress } from './actions.js';
 import { myBalance, toConfirm } from './derived.js';
 import { setupVersion } from './version.js';
 import { startAutoRefresh } from './fuel.js';
-import { setHooks, background, fullStops, displayRoute, routeDir, routeInfo, getTraffic, getSuggestions, loadTraffic, mapIncidents, resetGroupCaches, startTrafficRefresh } from './engine.js';
+import { setHooks, background, ensureHolidays, fullStops, displayRoute, routeDir, routeInfo, getTraffic, getSuggestions, loadTraffic, mapIncidents, resetGroupCaches, startTrafficRefresh } from './engine.js';
 import { statusText, cleanTitle } from './traffic.js';
-import { h, icon, toast, initSheets, renderSheet, sheetIsOpen, openSheet, closeSheet } from './kit.js';
+import { h, icon, toast, banner, initSheets, renderSheet, sheetIsOpen, openSheet, closeSheet } from './kit.js';
 import { renderRides } from './screens/rides.js';
 import { renderMoney } from './screens/money.js';
 import { renderGroup } from './screens/group.js';
@@ -132,6 +132,11 @@ function renderNav(screen) {
 
 // ---------- Zeichnen ----------
 
+let offlineShown = false;
+const offlineBanner = () => banner(hasUnsent()
+  ? { tone: 'warn', ic: 'refresh-cw', title: 'Noch nicht gesendet', text: 'Keine Verbindung. Deine Änderung wird von selbst gesendet, sobald es wieder geht.' }
+  : { tone: 'info', ic: 'refresh-cw', title: 'Keine Verbindung', text: 'Du siehst den letzten Stand von diesem Gerät.' });
+
 let pointerDown = false;
 let pending = false;
 let rendering = false;
@@ -161,6 +166,8 @@ function render() {
   if (flow) renderFlow(out, flow);
   else {
     renderNav(screen);
+    offlineShown = inGroup() && syncState() === 'offline';
+    if (offlineShown) out.append(offlineBanner());
     ({ rides: renderRides, money: renderMoney, group: renderGroup, route: renderRoute })[screen](out);
   }
   if (focusKey) {
@@ -174,7 +181,7 @@ function render() {
     background();
     // Admins: Sperrungen im Blick behalten (für den Hinweis auf „Fahrten“)
     if (isAdmin() && state.destination?.lat) { routeInfo('hin'); if (state.roundTrip !== false) routeInfo('rueck'); loadTraffic(); }
-  }
+  } else if (flow === 'setup') ensureHolidays(); // Bundesland schon beim Einrichten zeigen
 }
 
 function init() {
@@ -191,6 +198,7 @@ function init() {
   document.addEventListener('sync-status', () => {
     const dot = document.querySelector('#rail .sync');
     if (dot) dot.className = `sync ${syncState()}`;
+    if (offlineShown !== (inGroup() && syncState() === 'offline')) requestRender();
   });
   document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
   document.addEventListener('pointerup', releasePointer, true);

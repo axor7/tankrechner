@@ -40,7 +40,7 @@ Handy: drei Reiter unten · Tablet/Computer: Seitenleiste links. Alles Weitere �
 Drei Bausteine – gleich für Schüler, Azubis und Arbeitnehmer, für Mitfahrer und Fahrer:
 - **Rhythmus:** *Immer* (feste Wochentage, hin/zurück), *Bestimmte Wochen* (jede 2. Woche, z. B. Wechselschicht – oder Wochen antippen, z. B. Blockunterricht), *Nach Absprache* (kein fester Plan, jede Fahrt einzeln).
 - **Abwesend:** Urlaub, krank, Praktikum von–bis. Wer abwesend ist, zahlt nichts. Ist der Fahrer abwesend, fallen seine Fahrten aus – wer fahren kann, wird unter „Fahrten“ gefragt: **„Übernimmst du?“**. Mit eigenem Auto rechnet die App an diesen Tagen mit dessen Verbrauch und Kraftstoff.
-- **Fahrfreie Zeiten der Gruppe:** Schulferien und gesetzliche Feiertage (Bundesland, OpenHolidays) als Schalter, dazu eigene Zeiträume (z. B. Betriebsferien). Startwerte je Gruppenart: Schule/Ausbildung = Ferien + Feiertage, Arbeit = nur Feiertage.
+- **Fahrfreie Zeiten der Gruppe:** Schulferien und gesetzliche Feiertage (OpenHolidays) als Schalter, dazu eigene Zeiträume (z. B. Betriebsferien). Startwerte je Gruppenart: Schule/Ausbildung = Ferien + Feiertage, Arbeit = nur Feiertage. Das Bundesland erkennt die App aus dem Ziel; es lässt sich unter „Fahrfrei“ ändern. Ein neues Bundesland gilt ab heute, vergangene Wochen bleiben gleich.
 
 Reihenfolge (die jüngere Angabe gewinnt): einzeln eingetragener Tag · Abwesenheit · fahrfreie Zeit · Rhythmus. Trägt sich jemand in den Ferien für einen Tag ein, fährt er.
 
@@ -77,6 +77,16 @@ und unter Authentication → Email „Confirm email“ ausschalten (der eingebau
 Nach einem Update das Skript einfach erneut ausführen (es ist gefahrlos wiederholbar) – seit Etappe 1 nötig für die **kurzen Einladungscodes**
 (6 Zeichen ohne Verwechsler); vorher funktionieren die alten, langen Codes weiter. Neue Codes gibt es danach über Gruppe → Einladen → „Neuen Code erstellen“.
 Seit der Kontoverwaltung dürfen nach dem erneuten Ausführen **alle Admins** eine Gruppe löschen (vorher nur, wer sie erstellt hat).
+Seit dem 28.12.2026 sorgt der Server außerdem dafür, dass
+- jeder Platz nur einem Konto gehört (niemand kann den Platz eines anderen übernehmen),
+- nach dem Entfernen eines Mitglieds der alte Einladungscode nicht mehr gilt,
+- eine Gruppe erhalten bleibt, wenn das Konto des Erstellers gelöscht wird, und immer jemand Admin ist,
+- im Verlauf der echte Name steht.
+
+Auch dafür das Skript einmal erneut ausführen. App und Skript vertragen sich in beliebiger Reihenfolge.
+
+**Ohne Netz:** Die App zeigt den letzten Stand vom Gerät. Änderungen bleiben als Entwurf auf dem Gerät, bis der Server sie hat – auch wenn die App vorher geschlossen wird – und werden von selbst gesendet. Haben zwei Geräte gleichzeitig etwas geändert, führt `js/merge.js` beides zusammen.
+
 Die Angaben des Kontos (Name, Adresse, Auto, PayPal) liegen in den Nutzerdaten von Supabase Auth – dafür ist keine Tabelle nötig.
 
 **Passwort vergessen** (optional, braucht E-Mail-Versand):
@@ -128,7 +138,7 @@ Nur neu bauen, ohne zu starten: `npm run android:sync`, danach den Ordner `andro
 ## Daten & Datenschutz
 
 Ohne Anmeldung liegen alle Daten (Personen, Fahrten, Einstellungen) nur im `localStorage` deines Browsers. In einer Fahrgemeinschaft liegen die gemeinsamen Daten in der Supabase-Datenbank; lesen und ändern können sie nur deren Mitglieder. Tankerkönig-Key und Messwerte bleiben immer auf dem Gerät.
-Unter Gruppe → Daten & Infos kannst du sie als Datei sichern und wieder laden, z. B. um sie auf ein anderes Gerät zu übertragen.
+Unter Gruppe → Daten & Infos kannst du sie als Datei sichern (ohne Tankerkönig-Key) und wieder laden, z. B. um sie auf ein anderes Gerät zu übertragen. Vor dem Laden wird die Datei geprüft und nachgefragt.
 Externe Dienste: OpenStreetMap (Karte), OSRM (Routing), Valhalla/FOSSGIS (Umleitungen um Sperrungen, Strecken mit eigenen Wegpunkten), Photon (Adresssuche), Tankerkönig (Preise), OpenHolidays (Schulferien, Feiertage), jsDelivr (QR-Code-Bibliothek), Autobahn GmbH des Bundes (Sperrungen & Baustellen, [verkehr.autobahn.de](https://verkehr.autobahn.de/o/autobahn/)).
 
 Sperrungen auf Bundes-, Landes- und Kreisstraßen gibt es nicht als offene Echtzeitdaten. Der Routenplaner (OSRM) kennt nur Sperrungen, die in OpenStreetMap eingetragen sind (meist längere Baustellen) – für alles andere eine Umleitung eintragen.
@@ -166,7 +176,10 @@ js/dayroute.js        Strecke eines Tages (Halte, Zeiten, km je Stück, Auto), �
 js/minimap.js         Kleine Karte im Tag-Fenster
 js/calc.js            Kosten & Aufteilung, Abholzeiten (getestet)
 js/debts.js           Offene Beträge je Woche (getestet)
+js/holidays.js        Bundesland aus dem Ziel, Ferien- und Feiertagslisten übernehmen (getestet)
 js/sync.js            Synchronisation mit Konfliktbehandlung und sicherem Gruppenwechsel (getestet)
+js/merge.js           Zwei Stände zusammenführen (getestet)
+js/backup.js          Sicherungsdatei prüfen, Rückfrage vor dem Laden (getestet)
 js/account.js         Konto (meine Angaben), Gruppen anlegen/wechseln/verlassen/löschen, Rollen, Einladungen, Platz übernehmen
 js/cloud.js           Supabase-Anbindung
 js/pay.js             PayPal.me-Links und Nachrichten (getestet)

@@ -1,4 +1,5 @@
 import { haversine } from './calc.js';
+import { stateCode } from './holidays.js';
 // Externe Dienste: Photon (Adresssuche), OSRM (Routing), Valhalla (Umleitungen um Sperrungen), Tankerkönig (Spritpreise).
 
 const PHOTON = 'https://photon.komoot.io';
@@ -43,6 +44,12 @@ export async function reverseGeocode(lat, lng) {
     if (f) return photonLabel(f.properties);
   } catch { /* ignorieren */ }
   return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+}
+
+/** Bundesland eines Orts → 'DE-BY' oder null (z. B. außerhalb Deutschlands). */
+export async function stateAt(lat, lng) {
+  const data = await getJSON(`${PHOTON}/reverse?lat=${lat}&lon=${lng}&lang=de`);
+  return stateCode(data.features[0]?.properties);
 }
 
 /** Index des Geometriepunkts, der p am nächsten ist (ab start). */

@@ -36,6 +36,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- damit die Seite merkt, ob das Gerät offline ist (navigator.onLine) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- „Meinen Standort verwenden“ bei der Adresse; Geräte ohne GPS bleiben im Store erlaubt -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

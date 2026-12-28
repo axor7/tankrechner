@@ -1,14 +1,18 @@
 // Kartenansicht (Leaflet + OpenStreetMap).
 /* global L */
 import { icon } from './icons.js';
+import { h } from './ui.js';
 
 const ROUTE_COLOR = '#2563eb';
+
+/** Text für Leaflet: Zeichenketten würde es als HTML einsetzen – Namen und Orte kommen aber von anderen Leuten. */
+const plain = (text) => h('span', {}, text);
 
 function stopIcon(i, n, color) {
   const kind = i === 0 ? 'start' : i === n - 1 ? 'end' : 'via';
   const text = i === 0 ? 'A' : i === n - 1 ? 'B' : String(i);
-  const style = color ? ` style="background:${color}"` : '';
-  return L.divIcon({ className: '', html: `<div class="pin pin-${kind}"${style}><span>${text}</span></div>`, iconSize: [30, 38], iconAnchor: [15, 36] });
+  const html = h('div', { class: `pin pin-${kind}`, style: color ? { background: color } : null }, h('span', {}, text));
+  return L.divIcon({ className: '', html, iconSize: [30, 38], iconAnchor: [15, 36] });
 }
 
 /** Runder Marker mit Symbol (Umleitung, Sperrung, Baustelle). */
@@ -81,7 +85,7 @@ export class MapView {
     for (const s of valid) {
       const ic = s.via ? badgeIcon(s.wp ? 'map-pin' : 'signpost', s.wp ? 'detour wp' : 'detour') : stopIcon(k++, count, s.color);
       const m = L.marker([s.lat, s.lng], { icon: ic, draggable: s.draggable !== false, autoPan: true, zIndexOffset: s.via ? 900 : 1000 });
-      m.bindTooltip(s.label || 'Punkt', { direction: 'top', offset: s.via ? [0, -16] : [0, -34] });
+      m.bindTooltip(plain(s.label || 'Punkt'), { direction: 'top', offset: s.via ? [0, -16] : [0, -34] });
       if (s.popup) m.bindPopup(() => s.popup(), POPUP);
       m.on('dragend', () => this.h.onStopMoved(s.id, m.getLatLng()));
       m.on('contextmenu', () => this.h.onStopRemove(s.id));
@@ -125,11 +129,11 @@ export class MapView {
       const color = colors[k % colors.length];
       L.polyline(x.coords, { color: '#fff', weight: 8, opacity: 0.8, interactive: false }).addTo(this.suggestLayer);
       L.polyline(x.coords, { color, weight: 5, opacity: 0.95, dashArray: '10 8' })
-        .bindTooltip(`Vorschlag ${k + 1}: über ${x.place || ''}`, { sticky: true }).addTo(this.suggestLayer);
+        .bindTooltip(plain(`Vorschlag ${k + 1}: über ${x.place || ''}`), { sticky: true }).addTo(this.suggestLayer);
       L.marker([x.lat, x.lng], {
         icon: L.divIcon({ className: '', html: `<div class="sugg-pin" style="background:${color}">${k + 1}</div>`, iconSize: [24, 24], iconAnchor: [12, 12] }),
         zIndexOffset: 1100,
-      }).bindTooltip(`Vorschlag ${k + 1}: über ${x.place || ''}`).addTo(this.suggestLayer);
+      }).bindTooltip(plain(`Vorschlag ${k + 1}: über ${x.place || ''}`)).addTo(this.suggestLayer);
     });
     if (closure) {
       const p = closure.coords?.length ? closure.coords[Math.floor(closure.coords.length / 2)] : [closure.lat, closure.lng];

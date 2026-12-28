@@ -1,16 +1,18 @@
 // Arbeit im Hintergrund (ohne Oberfläche): Route und beste Abholreihenfolge, Teilstrecken für die Abrechnung,
 // Sperrungen & Baustellen, Ausweichrouten, Schulferien/Feiertage, Wochen einfrieren, Daten sichern.
 import { state, update, model, personById, allRoutes, liveSnap, todayIso, replaceState, defaultState, dataGen } from './state.js';
-import { reverseGeocode, fetchRoute, fetchRouteInfo, valhallaRoute, optimizeOrder, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
+import { reverseGeocode, fetchRoute, fetchRouteInfo, valhallaRoute, optimizeOrder, stateAt, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
+import { regionKey, regionOpen, withRegion, mergePeriods, stateName } from './holidays.js';
 import { plannedStops, routeKey, mondayOf, addDays, hasOwners, insertDetours } from './calc.js';
 import { searchAlternatives, usesClosure } from './detours.js';
 import { effectiveOrder, isActive, activeDetours } from './model.js';
 import { debounce, toast } from './ui.js';
 import { autobahnRefs, roadEvents, alongRoute, isCurrent, isClosure, timeStatus, cleanTitle } from './traffic.js';
-import { isAdmin, inGroup } from './account.js';
+import { isAdmin, inGroup, claims } from './account.js';
 import { me, adminSet, freezePastWeeks } from './actions.js';
 import { weeks as deriveRange } from './derived.js';
 import { loadExample } from './example.js';
+import { parseBackup, backupQuestion } from './backup.js';
 import { saveFile } from './platform.js';
 
 let hooks = { render: () => {}, routeReady: () => {} };
@@ -365,31 +367,62 @@ export const ensureRoutes = debounce(async () => {
 // ---------- Schulferien und Feiertage ----------
 
 let holidaysLoading = false;
+let regionRetryAt = 0;
+
+/** Bundesland aus dem Ziel bestimmen – es entscheidet über Ferien und Feiertage. */
+async function findRegion(dest) {
+  holidaysLoading = true;
+  const gen = dataGen();
+  const key = regionKey(dest);
+  try {
+    const region = await stateAt(dest.lat, dest.lng);
+    if (gen === dataGen() && key === regionKey(state.destination)) {
+      const before = state.holidays.region;
+      const next = region || before; // nicht erkannt (z. B. Ziel im Ausland): lassen, wie es ist
+      const changed = next !== before;
+      const set = (s) => { s.holidays = withRegion(s.holidays, next, todayIso(), { regionFor: key }); };
+      if (!state.setupDone) update(set, { render: false }); // beim Einrichten nicht neu zeichnen: Es wird gerade getippt
+      else adminSet(set, changed ? `Bundesland: ${stateName(next)} (aus dem Ziel erkannt)` : null);
+      if (changed && before) toast(`Ferien und Feiertage gelten ab heute für ${stateName(next)}`);
+    }
+  } catch { regionRetryAt = Date.now() + 60000; } finally { holidaysLoading = false; }
+  ensureHolidays();
+}
+
 export async function ensureHolidays() {
   const hol = state.holidays;
   if (!isAdmin() || !hol || holidaysLoading) return;
   const t0 = todayIso();
   if (!hol.public) { update((s) => { s.holidays = { ...s.holidays, public: { enabled: s.kind !== 'other', from: t0, periods: [], fetchedAt: 0 } }; }); return; }
-  const stale = (x) => x.fetchedFor !== hol.region || Date.now() - (x.fetchedAt || 0) > 14 * 864e5;
-  const school = hol.enabled && stale(hol);
-  const pub = hol.public.enabled && stale(hol.public);
+  if (!hol.enabled && !hol.public.enabled) return;
+  if (regionOpen(hol, state.destination) && Date.now() > regionRetryAt) { findRegion(state.destination); return; }
+  if (!hol.region) return;
+  const stale = (x) => x.enabled && (x.fetchedFor !== hol.region || Date.now() - (x.fetchedAt || 0) > 14 * 864e5);
+  const school = stale(hol);
+  const pub = stale(hol.public);
   if (!school && !pub) return;
   holidaysLoading = true;
   const gen = dataGen();
+  // Zurück bis zum Einschalten, aber höchstens 500 Tage: Der Dienst liefert nur knapp drei Jahre am Stück
+  const start = (x) => [addDays(x.from && x.from < t0 ? x.from : t0, -60), addDays(t0, -500)].sort()[1];
+  const until = addDays(t0, 540);
+  const load = async (x, fetchPeriods) => {
+    const from = start(x);
+    const fetched = await fetchPeriods(hol.region, from, until);
+    const since = hol.regionSince > (x.from || '') ? hol.regionSince : '';
+    return (now) => ({ periods: mergePeriods(now.periods, fetched, from, since), fetchedAt: Date.now(), fetchedFor: hol.region });
+  };
   try {
-    const from = addDays(hol.from && hol.from < t0 ? hol.from : t0, -60);
-    const [periods, publicDays] = await Promise.all([
-      school ? fetchSchoolHolidays(hol.region, from, addDays(t0, 540)) : null,
-      pub ? fetchPublicHolidays(hol.region, addDays(t0, -30), addDays(t0, 540)) : null,
-    ]);
-    if (gen !== dataGen()) return;
+    const [schoolDays, publicDays] = await Promise.all([school ? load(hol, fetchSchoolHolidays) : null, pub ? load(hol.public, fetchPublicHolidays) : null]);
+    if (gen !== dataGen() || state.holidays.region !== hol.region) return;
     update((s) => {
       const next = { ...s.holidays };
-      if (periods) Object.assign(next, { periods, fetchedAt: Date.now(), fetchedFor: hol.region });
-      if (publicDays) next.public = { ...next.public, periods: publicDays, fetchedAt: Date.now(), fetchedFor: hol.region };
+      if (schoolDays) Object.assign(next, schoolDays(next));
+      if (publicDays) next.public = { ...next.public, ...publicDays(next.public) };
       s.holidays = next;
-    });
+    }, { render: !!state.setupDone });
   } catch { /* später noch einmal */ } finally { holidaysLoading = false; }
+  if (state.holidays?.region !== hol.region) ensureHolidays(); // inzwischen umgestellt
 }
 
 export const freezeLater = debounce(() => freezePastWeeks(liveSnap), 1500);
@@ -402,9 +435,13 @@ export function background() {
 
 // ---------- Daten ----------
 
+/** Alle Daten ersetzen. In einer Fahrgemeinschaft bleiben die Profile der Mitglieder und was nur zu diesem Gerät gehört. */
+const replaceData = (next) => replaceState(inGroup() ? { ...next, profiles: state.profiles, apiKey: state.apiKey } : next);
+
 export const data = {
   exportData() {
-    return saveFile(`spritfair-${todayIso()}.json`, JSON.stringify(state, null, 2), 'application/json').catch((e) => toast(e.message, 'error'));
+    const { apiKey, ...backup } = state; // der Tankerkönig-Key bleibt auf dem Gerät
+    return saveFile(`spritfair-${todayIso()}.json`, JSON.stringify(backup, null, 2), 'application/json').catch((e) => toast(e.message, 'error'));
   },
   importData() {
     if (!isAdmin()) return;
@@ -414,7 +451,13 @@ export const data = {
     input.onchange = async () => {
       const f = input.files[0];
       if (!f) return;
-      try { replaceState(JSON.parse(await f.text())); toast('Daten importiert', 'ok'); } catch { toast('Datei konnte nicht gelesen werden', 'error'); }
+      try {
+        const backup = parseBackup(await f.text());
+        const seats = Object.fromEntries([...claims()].map(([pid, c]) => [pid, c.name]));
+        if (!confirm(backupQuestion(backup, { online: inGroup(), seats }))) return;
+        replaceData({ ...backup, apiKey: state.apiKey, ui: { ...backup.ui, ...(inGroup() ? state.ui : {}) } });
+        toast('Daten geladen', 'ok');
+      } catch (e) { toast(e.message, 'error'); }
     };
     input.click();
   },
@@ -423,10 +466,10 @@ export const data = {
     // Nur nachfragen, wenn es etwas zu ersetzen gibt (beim allerersten Start nicht)
     const hasData = inGroup() || state.setupDone || state.persons.length > 1 || state.persons.some((p) => p.address?.lat);
     if (hasData && !confirm(inGroup() ? 'Beispieldaten laden? Das ersetzt die Daten der GANZEN Fahrgemeinschaft – für alle!' : 'Beispieldaten laden? Deine Daten auf diesem Gerät werden ersetzt.')) return;
-    replaceState({ ...loadExample(), ui: { ...state.ui, screen: 'rides', welcomeDone: true } });
+    replaceData({ ...loadExample(), ui: { ...state.ui, screen: 'rides', welcomeDone: true } });
   },
   reset() {
     if (!confirm(inGroup() ? 'Wirklich alles löschen? Das löscht die Daten der GANZEN Fahrgemeinschaft – für alle!' : 'Wirklich alles löschen?')) return;
-    replaceState({ ...defaultState(), ui: { ...defaultState().ui, welcomeDone: inGroup() } });
+    replaceData({ ...defaultState(), ui: { ...defaultState().ui, welcomeDone: inGroup() } });
   },
 };

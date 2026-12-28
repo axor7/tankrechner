@@ -33,7 +33,7 @@ export function span(from, until) {
   if (!until || until === from) return fmtDate(from);
   const [, m1, d1] = from.split('-').map(Number);
   const [, m2] = until.split('-').map(Number);
-  return m1 === m2 ? `${d1}.–${fmtDate(until)}` : `${fmtDate(from)}–${fmtDate(until)}`;
+  return m1 === m2 ? `${String(d1).padStart(2, '0')}.–${fmtDate(until)}` : `${fmtDate(from)}–${fmtDate(until)}`;
 }
 
 export const weekdayShort = (iso) => WD[weekdayIndex(iso)];
