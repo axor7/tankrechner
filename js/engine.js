@@ -7,10 +7,11 @@ import { searchAlternatives, usesClosure } from './detours.js';
 import { effectiveOrder, isActive, activeDetours } from './model.js';
 import { debounce, toast } from './ui.js';
 import { autobahnRefs, roadEvents, alongRoute, isCurrent, isClosure, timeStatus, cleanTitle } from './traffic.js';
-import { isAdmin, inGroup } from './account.js';
+import { isAdmin, inGroup, claims } from './account.js';
 import { me, adminSet, freezePastWeeks } from './actions.js';
 import { weeks as deriveRange } from './derived.js';
 import { loadExample } from './example.js';
+import { parseBackup, backupQuestion } from './backup.js';
 
 let hooks = { render: () => {}, routeReady: () => {} };
 export function setHooks(h) { hooks = { ...hooks, ...h }; }
@@ -401,9 +402,13 @@ export function background() {
 
 // ---------- Daten ----------
 
+/** Alle Daten ersetzen. In einer Fahrgemeinschaft bleiben die Profile der Mitglieder und was nur zu diesem Gerät gehört. */
+const replaceData = (next) => replaceState(inGroup() ? { ...next, profiles: state.profiles, apiKey: state.apiKey } : next);
+
 export const data = {
   exportData() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const { apiKey, ...backup } = state; // der Tankerkönig-Key bleibt auf dem Gerät
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `tankrechner-${todayIso()}.json`;
@@ -418,7 +423,13 @@ export const data = {
     input.onchange = async () => {
       const f = input.files[0];
       if (!f) return;
-      try { replaceState(JSON.parse(await f.text())); toast('Daten importiert', 'ok'); } catch { toast('Datei konnte nicht gelesen werden', 'error'); }
+      try {
+        const backup = parseBackup(await f.text());
+        const seats = Object.fromEntries([...claims()].map(([pid, c]) => [pid, c.name]));
+        if (!confirm(backupQuestion(backup, { online: inGroup(), seats }))) return;
+        replaceData({ ...backup, apiKey: state.apiKey, ui: { ...backup.ui, ...(inGroup() ? state.ui : {}) } });
+        toast('Daten geladen', 'ok');
+      } catch (e) { toast(e.message, 'error'); }
     };
     input.click();
   },
@@ -427,10 +438,10 @@ export const data = {
     // Nur nachfragen, wenn es etwas zu ersetzen gibt (beim allerersten Start nicht)
     const hasData = inGroup() || state.setupDone || state.persons.length > 1 || state.persons.some((p) => p.address?.lat);
     if (hasData && !confirm(inGroup() ? 'Beispieldaten laden? Das ersetzt die Daten der GANZEN Fahrgemeinschaft – für alle!' : 'Beispieldaten laden? Deine Daten auf diesem Gerät werden ersetzt.')) return;
-    replaceState({ ...loadExample(), ui: { ...state.ui, screen: 'rides', welcomeDone: true } });
+    replaceData({ ...loadExample(), ui: { ...state.ui, screen: 'rides', welcomeDone: true } });
   },
   reset() {
     if (!confirm(inGroup() ? 'Wirklich alles löschen? Das löscht die Daten der GANZEN Fahrgemeinschaft – für alle!' : 'Wirklich alles löschen?')) return;
-    replaceState({ ...defaultState(), ui: { ...defaultState().ui, welcomeDone: inGroup() } });
+    replaceData({ ...defaultState(), ui: { ...defaultState().ui, welcomeDone: inGroup() } });
   },
 };

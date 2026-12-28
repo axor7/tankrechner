@@ -13,6 +13,8 @@ import { weekdayIndex, mondayOf, addDays, weekDates, DIRECTIONS, tripPeople } fr
 export const isActive = (p) => !p?.archived;
 const newer = (a, b) => ((b?.at || 0) > (a?.at || 0) ? b : a);
 const EMPTY_WEEK = () => Array(7).fill(false);
+/** Farbe aus einem Mitglieder-Profil – nur echte Farbwerte, das Profil schreibt jeder selbst. */
+const safeColor = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#8e8e93');
 
 // ---------- Personen ----------
 
@@ -31,7 +33,7 @@ export function mergePersons(persons = [], profiles = []) {
     if (!p) {
       // Selbst angelegte Person (Mitfahrer ohne Eintrag des Admins)
       if (!pr.personId.startsWith('u:')) continue;
-      p = { id: pr.personId, name: d.name || 'Neu', color: d.color || '#8e8e93', active: true, plan: [], self: true };
+      p = { id: pr.personId, name: d.name || 'Neu', color: safeColor(d.color), active: true, plan: [], self: true };
       out.push(p);
       byId.set(p.id, p);
     }
@@ -43,7 +45,7 @@ export function mergePersons(persons = [], profiles = []) {
     if (d.plan?.length) p.plan = [...p.plan, ...d.plan];
     if (d.paypal) p.paypal = (d.paypal.at || 0) >= (p.paypalAt || 0) ? d.paypal.name : p.paypal;
     if (d.name && p.self) p.name = d.name;
-    if (d.color && p.self) p.color = d.color;
+    if (d.color && p.self) p.color = safeColor(d.color);
   }
   return out;
 }

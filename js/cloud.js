@@ -7,18 +7,37 @@ export const SUPABASE_URL = 'https://xuiexfvmirbnvfffbunn.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_8U2Y7mJwip7oaoqfniU2GA_lOUmP98-';
 const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/+esm';
 
-let clientPromise;
-export function client() {
-  clientPromise ||= import(LIB).then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_KEY, {
-    // implicit: der Link aus der „Passwort vergessen“-Mail funktioniert so auch auf einem anderen Gerät
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit', storageKey: 'tankrechner-auth' },
-  }));
+const AUTH_KEY = 'tankrechner-auth';
+export const NO_NET = 'Keine Verbindung zum Server.';
+
+/** Beim Schließen der App lässt der Browser nur Anfragen mit keepalive zu Ende laufen (höchstens 64 KB). */
+const appFetch = (url, options = {}) => fetch(url, document.hidden && String(options.body || '').length < 60_000 ? { ...options, keepalive: true } : options);
+
+let clientPromise = null;
+let loadTries = 0;
+/** Verbindung zu Supabase. Ohne Netz gleich ein Fehler – die Bibliothek würde es sonst fast eine halbe Minute versuchen. */
+export async function client({ offlineOk = false } = {}) {
+  if (!offlineOk && navigator.onLine === false) throw new Error(NO_NET);
+  if (!clientPromise) {
+    // Nach einem Fehlschlag mit neuer Adresse laden: Browser merken sich fehlgeschlagene Module
+    clientPromise = import(loadTries++ ? `${LIB}?r=${loadTries}` : LIB).then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_KEY, {
+      // implicit: der Link aus der „Passwort vergessen“-Mail funktioniert so auch auf einem anderen Gerät
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit', storageKey: AUTH_KEY },
+      global: { fetch: appFetch },
+    }));
+    clientPromise.catch(() => { clientPromise = null; });
+  }
   return clientPromise;
 }
 
 /** Hat dieses Gerät schon einmal eine Anmeldung gespeichert? (ohne die Bibliothek zu laden) */
 export function hasStoredSession() {
-  try { return !!localStorage.getItem('tankrechner-auth'); } catch { return false; }
+  try { return !!localStorage.getItem(AUTH_KEY); } catch { return false; }
+}
+
+/** Angemeldeter Nutzer aus der Anmeldung auf diesem Gerät – auch ohne Netz und wenn sie gerade erneuert werden muss. */
+export function storedUser() {
+  try { return JSON.parse(localStorage.getItem(AUTH_KEY))?.user || null; } catch { return null; }
 }
 
 // Fehlermeldungen von Supabase verständlich machen
@@ -34,13 +53,20 @@ function explain(error) {
   if (/Error sending recovery email|sending .*email/i.test(m)) return 'Die E-Mail konnte nicht verschickt werden. (Admin: in Supabase einen eigenen E-Mail-Versand (SMTP) einrichten.)';
   if (/Auth session missing/i.test(m)) return 'Der Link ist abgelaufen – bitte „Passwort vergessen“ noch einmal anfordern.';
   if (/relation .* does not exist|Could not find the (table|function)/i.test(m)) return 'Die Datenbank ist noch nicht eingerichtet (supabase/setup.sql ausführen).';
-  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Keine Verbindung zum Server.';
+  if (/group_members_person_once/.test(m)) return 'Diesen Platz hat schon jemand anderes.';
+  if (/Failed to fetch|NetworkError|Load failed|dynamically imported module/i.test(m)) return NO_NET;
   return m;
 }
 
 async function run(promise) {
-  const { data, error } = await promise;
-  if (error) throw new Error(explain(error));
+  const { data, error, status } = await promise;
+  if (error) {
+    const e = new Error(explain(error));
+    e.code = error.code;
+    // Nicht erlaubt – erneut versuchen hilft nicht. (401 heißt nur: Anmeldung gerade abgelaufen und noch nicht erneuert.)
+    e.denied = status === 403 || /^Nur Admins/.test(error.message || '');
+    throw e;
+  }
   return data;
 }
 
@@ -49,14 +75,22 @@ async function run(promise) {
 export async function getUser() {
   const sb = await client();
   const { data } = await sb.auth.getSession();
-  return data.session?.user || null;
+  // Ohne Netz lässt sich eine abgelaufene Anmeldung nicht erneuern. Sie gilt weiter, solange sie auf dem Gerät liegt.
+  return data.session?.user || storedUser();
+}
+
+/** Kennung des angemeldeten Nutzers – Fehler, wenn die Anmeldung inzwischen nicht mehr gilt. */
+async function userId() {
+  const user = await getUser();
+  if (!user) throw new Error('Bitte melde dich neu an.');
+  return user.id;
 }
 
 export const userName = (user) => user?.user_metadata?.name || user?.email?.split('@')[0] || 'Ich';
 
 export async function onAuthChange(fn) {
   const sb = await client();
-  sb.auth.onAuthStateChange((_event, session) => fn(session?.user || null));
+  sb.auth.onAuthStateChange((_event, session) => fn(session?.user || storedUser()));
 }
 
 export async function signUp(email, password, name) {
@@ -105,8 +139,9 @@ export async function updateAccount(name, data) {
 }
 
 export async function signOut() {
-  const sb = await client();
+  const sb = await client({ offlineOk: true });
   await sb.auth.signOut();
+  try { localStorage.removeItem(AUTH_KEY); } catch { /* egal */ } // auch ohne Netz auf diesem Gerät abmelden
 }
 
 // ---------- Fahrgemeinschaften ----------
@@ -142,14 +177,12 @@ export async function joinGroup(code, displayName) {
 
 export async function setMyPerson(groupId, personId) {
   const sb = await client();
-  const user = await getUser();
-  await run(sb.from('group_members').update({ person_id: personId }).eq('group_id', groupId).eq('user_id', user.id));
+  await run(sb.from('group_members').update({ person_id: personId }).eq('group_id', groupId).eq('user_id', await userId()));
 }
 
 export async function setDisplayName(groupId, name) {
   const sb = await client();
-  const user = await getUser();
-  await run(sb.from('group_members').update({ display_name: name }).eq('group_id', groupId).eq('user_id', user.id));
+  await run(sb.from('group_members').update({ display_name: name }).eq('group_id', groupId).eq('user_id', await userId()));
 }
 
 /** Gruppe für alle löschen. Gibt false zurück, wenn der Server es nicht erlaubt hat (z. B. nicht Ersteller). */
@@ -161,12 +194,15 @@ export async function deleteGroup(groupId) {
 
 export async function leaveGroup(groupId) {
   const sb = await client();
-  const user = await getUser();
-  await run(sb.from('group_members').delete().eq('group_id', groupId).eq('user_id', user.id));
+  await run(sb.from('group_members').delete().eq('group_id', groupId).eq('user_id', await userId()));
 }
 
 /** Backend für sync.js */
 export const backend = {
+  async version(groupId) {
+    const sb = await client();
+    return (await run(sb.from('groups').select('version').eq('id', groupId).single())).version;
+  },
   async load(groupId) {
     const sb = await client();
     const row = await run(sb.from('groups').select('data, version').eq('id', groupId).single());
@@ -204,24 +240,47 @@ export async function renewInvite(groupId) {
   return run(sb.rpc('renew_invite', { p_group: groupId }));
 }
 
-/** Alle Profile der Fahrgemeinschaft: [{ userId, data, updatedAt }] */
+/** Alle Profile der Fahrgemeinschaft: [{ userId, data, version }] */
 export async function loadProfiles(groupId) {
   const sb = await client();
   const rows = await run(sb.from('member_profiles').select('user_id, data, updated_at').eq('group_id', groupId));
-  return rows.map((r) => ({ userId: r.user_id, data: r.data || {}, updatedAt: r.updated_at }));
+  return rows.map((r) => ({ userId: r.user_id, data: r.data || {}, version: r.updated_at }));
 }
 
-/** Eigenes Profil speichern. */
-export async function saveProfile(groupId, data) {
-  const sb = await client();
-  const user = await getUser();
-  await run(sb.from('member_profiles').upsert({ group_id: groupId, user_id: user.id, data, updated_at: new Date().toISOString() }));
-}
+/**
+ * Eigenes Profil für sync.js. Als Version dient der Zeitpunkt der letzten Speicherung (null: noch kein Profil) –
+ * so merkt ein Gerät, wenn ein anderes mit demselben Konto inzwischen gespeichert hat.
+ */
+export const profileBackend = {
+  async load(groupId) {
+    const sb = await client();
+    const uid = await userId();
+    const [row] = await run(sb.from('member_profiles').select('data, updated_at').eq('group_id', groupId).eq('user_id', uid));
+    return { data: row?.data || {}, version: row?.updated_at ?? null };
+  },
+  async save(groupId, data, version) {
+    const sb = await client();
+    const uid = await userId();
+    const values = { data, updated_at: new Date().toISOString() };
+    if (version) {
+      const [row] = await run(sb.from('member_profiles').update(values).eq('group_id', groupId).eq('user_id', uid).eq('updated_at', version).select('updated_at'));
+      return row ? row.updated_at : -1;
+    }
+    try {
+      const [row] = await run(sb.from('member_profiles').insert({ group_id: groupId, user_id: uid, ...values }).select('updated_at'));
+      return row.updated_at;
+    } catch (e) {
+      if (e.code === '23505') return -1; // gibt es schon
+      throw e;
+    }
+  },
+};
 
 export async function addLog(groupId, actor, action) {
-  const sb = await client();
-  const { error } = await sb.from('group_log').insert({ group_id: groupId, actor, action });
-  if (error) console.warn('Protokoll:', error.message);
+  try {
+    const sb = await client();
+    await run(sb.from('group_log').insert({ group_id: groupId, actor, action }));
+  } catch (e) { console.warn('Protokoll:', e.message); }
 }
 
 export async function loadLog(groupId, limit = 150) {

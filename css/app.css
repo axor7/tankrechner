@@ -566,7 +566,7 @@ body[data-mode="flow"] #toast { bottom: calc(env(safe-area-inset-bottom) + 24px)
 @media (min-width: 900px) { body[data-mode="app"] #toast { bottom: 24px; left: calc(50% + var(--rail-w) / 2); } }
 #update-banner {
   position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 50%; transform: translateX(-50%); z-index: 2500; display: flex; align-items: center; gap: 10px;
-  background: var(--card); border-radius: 999px; padding: 6px 6px 6px 16px; box-shadow: 0 8px 30px rgb(0 0 0 / .2); font-size: 14px; font-weight: 600; white-space: nowrap;
+  background: var(--card); border-radius: 999px; padding: 6px 6px 6px 16px; box-shadow: 0 8px 30px rgb(0 0 0 / .2); font-size: 14px; font-weight: 600; width: max-content; max-width: calc(100vw - 20px);
 }
 #update-banner button { border: 0; border-radius: 999px; padding: 7px 14px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
 #update-banner button + button { background: none; color: var(--text-2); padding: 7px 8px; }
