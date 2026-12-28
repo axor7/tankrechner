@@ -1,7 +1,9 @@
 // Versionsanzeige: GitHub Pages liefert bei jeder Veröffentlichung einen neuen
 // Last-Modified-Zeitstempel. Daran erkennen wir, welche Version geladen ist und
-// ob inzwischen eine neuere online ist.
+// ob inzwischen eine neuere online ist. Die App hat stattdessen eine feste Versionsnummer.
 import { h } from './ui.js';
+import { icon } from './icons.js';
+import { appVersion } from './platform.js';
 
 const pageUrl = () => location.href.split('#')[0];
 
@@ -14,6 +16,7 @@ export function loadedVersion() {
 }
 
 export function formatVersion(d) {
+  if (appVersion()) return `App-Version ${appVersion()}`;
   return d
     ? `Version vom ${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}, ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`
     : 'Version unbekannt';
@@ -35,9 +38,9 @@ async function reloadFresh() {
 function showUpdateBanner() {
   if (document.getElementById('update-banner')) return;
   document.body.append(h('div', { id: 'update-banner', role: 'status' },
-    h('span', {}, '✨ Neue Version verfügbar'),
-    h('button', { type: 'button', class: 'btn btn-small btn-primary', onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Lädt …'; reloadFresh(); } }, 'Jetzt neu laden'),
-    h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Später', onclick: (e) => e.target.closest('#update-banner').remove() }, '✕'),
+    h('span', {}, 'Neue Version verfügbar'),
+    h('button', { type: 'button', class: 'btn yellow small', onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Lädt …'; reloadFresh(); } }, 'Jetzt neu laden'),
+    h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Später', onclick: (e) => e.target.closest('#update-banner').remove() }, icon('x', { size: 22 })),
   ));
 }
 
@@ -55,6 +58,7 @@ async function checkForUpdate() {
 export function setupVersion() {
   const text = formatVersion(loadedVersion());
   for (const el of document.querySelectorAll('[data-version]')) el.textContent = text;
+  if (appVersion()) return; // Updates der App kommen über den Store
   setTimeout(checkForUpdate, 3000);
   // Beim Zurückkehren zur Seite/App erneut prüfen (z. B. Tablet-Startbildschirm)
   document.addEventListener('visibilitychange', checkForUpdate);

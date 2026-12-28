@@ -56,7 +56,9 @@ export function debounce(fn, ms) {
 let toastTimer;
 export function toast(msg, kind = 'info') {
   let el = document.getElementById('toast');
-  if (!el) { el = h('div', { id: 'toast' }); document.body.append(el); }
+  if (!el) { el = h('div', { id: 'toast', role: 'status', popover: 'manual' }); document.body.append(el); }
+  try { el.hidePopover(); } catch { /* war nicht offen */ }
+  try { el.showPopover(); } catch { /* ältere Browser: liegt dann unter offenen Fenstern */ } // über offene Fenster legen
   el.textContent = msg;
   el.className = `show ${kind}`;
   clearTimeout(toastTimer);

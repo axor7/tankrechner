@@ -9,21 +9,23 @@ import { me, setAddress, setMyName, addPerson, adminSet, setGroupCar, applyAccou
 import { openPairs } from '../derived.js';
 import { data } from '../engine.js';
 import { addressInput } from '../address.js';
-import { h, icon, list, row, btn, field, avatar, attempt, toast } from '../kit.js';
-import { rhythmEditor } from './rides.js';
+import { h, icon, appMark, list, row, btn, field, avatar, dot, roundBtn, attempt, toast, registerSheet, openSheet, closeSheet, sheet } from '../kit.js';
+import { landscape, progressRoad, crossRoad } from '../road.js';
+import { rhythmEditor } from './day.js';
+import { openTripCalc } from './tripcalc.js';
 import { signInWays, askSignOut } from './signin.js';
 import { nameOf, shortLabel, rhythmText } from '../plan.js';
 import { stateName } from '../holidays.js';
+import { legalPages } from '../legal.js';
 import { fmtEuro } from '../ui.js';
 
 const rerender = () => update(() => {});
 
-/** Vollbild-Seite eines Ablaufs: oben Zurück und Fortschritt, Titel, Inhalt, unten der Hauptknopf. */
-function page({ step, steps, back, title, text, body, foot }) {
-  return h('div', { class: 'flow' },
-    h('div', { class: 'flow-top' },
-      back ? h('button', { type: 'button', class: 'back', onclick: back }, icon('chevron-left', { size: 22 }), 'Zurück') : h('span'),
-      steps ? h('div', { class: 'dots' }, Array.from({ length: steps }, (_, i) => h('span', { class: i <= step ? 'on' : '' }))) : null),
+/** Eine Seite eines Ablaufs: oben Zurück und die Straße als Fortschritt, große Frage, Inhalt, unten der Hauptknopf. */
+function page({ step, steps, back, title, text, body, foot, tone = '', art }) {
+  return h('div', { class: `flow ${tone}` },
+    h('div', { class: 'flow-top' }, back ? roundBtn('arrow-left', 'Zurück', back, { cls: 'back' }) : null, steps ? progressRoad(step, steps) : null),
+    art || null,
     h('div', { class: 'flow-body' },
       h('h1', {}, title),
       text ? h('p', { class: 'flow-text' }, text) : null,
@@ -60,8 +62,8 @@ export function renderFlow(el, flow) {
   el.append(fn(flow));
 }
 
-const loading = (flow) => h('div', { class: 'flow center' },
-  h('span', { class: 'app-mark' }, '⛽'),
+const loading = (flow) => h('div', { class: 'flow blue center' },
+  appMark({ big: true }),
   flow === 'switching' ? h('p', { class: 'flow-text' }, `Öffne „${switchingTo()}“ …`) : null);
 
 // ---------- Angemeldet, aber in keiner Gruppe ----------
@@ -71,10 +73,10 @@ function hub() {
   const list = allGroups();
   return page({
     title: `Hallo ${myName()}!`,
-    text: list.length ? 'Wähle eine Fahrgemeinschaft – oder starte eine neue.' : 'Du bist gerade in keiner Fahrgemeinschaft. Starte eine neue oder tritt mit einem Code bei.',
+    text: list.length ? 'Wähle eine Fahrgemeinschaft oder starte eine neue.' : 'Du bist gerade in keiner Fahrgemeinschaft. Starte eine neue oder tritt mit einem Code bei.',
     body: [
       list.length ? groupList(list) : null,
-      btn('Neue Gruppe erstellen', { kind: 'primary', full: true, ic: 'plus', onClick: () => update((s) => { s.ui.flow = 'newgroup'; }) }),
+      btn('Fahrgemeinschaft gründen', { kind: 'primary', full: true, ic: 'plus', onClick: () => update((s) => { s.ui.flow = 'newgroup'; }) }),
       joinForm(hubUi),
     ],
     foot: h('button', { type: 'button', class: 'link-btn', onclick: askSignOut }, 'Abmelden'),
@@ -84,9 +86,9 @@ function hub() {
 /** Liste von Gruppen zum Wechseln (auch im Fenster „Deine Gruppen“). */
 export function groupList(items, { onPicked } = {}) {
   return list(...items.map((g) => row({
-    lead: h('span', { class: `av av-m grp ${g.local ? 'local' : ''}` }, icon(g.local ? 'smartphone' : 'users', { size: 17 })),
+    lead: dot(g.local ? 'smartphone' : 'users'),
     title: g.name, sub: g.local ? 'ohne Konto, nur hier' : g.role === 'admin' ? 'Admin' : 'Mitfahrer',
-    trail: g.current ? icon('check', { size: 18 }) : null, chevron: !g.current,
+    trail: g.current ? icon('check', { size: 24 }) : null, chevron: !g.current,
     onClick: g.current ? null : () => { onPicked?.(); attempt(() => switchGroup(g)); },
   })));
 }
@@ -121,8 +123,8 @@ function newGroup() {
     }).finally(() => { ng.busy = false; rerender(); });
   };
   return page({
-    back: closeFlow, title: 'Neue Gruppe',
-    text: `Wie soll eure Fahrgemeinschaft heißen? Danach geht es wie beim ersten Mal weiter${known.length ? ` – ${known.join(', ')} und Name setzt die App aus deinem Konto ein` : ''}.`,
+    back: closeFlow, title: 'Wie heißt eure Fahrgemeinschaft?',
+    text: known.length ? `Name, ${known.join(', ')} kommen aus deinem Konto mit.` : null,
     body: h('form', { class: 'stack', onsubmit: submit },
       field('Name der Gruppe', h('input', { type: 'text', value: ng.name, placeholder: 'z. B. Arbeit Erfurt', maxlength: 80, 'data-focus-key': 'ng-name', 'data-autofocus': '', oninput: (e) => { ng.name = e.target.value; rerender(); } }))),
     foot: btn(ng.busy ? 'Wird erstellt …' : 'Weiter', { kind: 'primary', full: true, disabled: !ng.name.trim() || ng.busy, onClick: submit }),
@@ -131,34 +133,45 @@ function newGroup() {
 
 // ---------- Willkommen ----------
 
-let joinCode = '';
+const text = (label, onClick) => h('button', { type: 'button', class: 'link-btn', onclick: onClick }, label);
+
 function welcome() {
-  return h('div', { class: 'flow welcome' },
+  return h('div', { class: 'flow blue welcome' }, landscape(),
     h('div', { class: 'welcome-top' },
-      h('span', { class: 'app-mark big' }, '⛽'),
-      h('h1', {}, 'Spritfair'),
-      h('p', { class: 'flow-text' }, 'Fahrgemeinschaft planen und Spritkosten fair teilen.')),
+      h('img', { class: 'welcome-mark', src: './icons/zeichen.svg', alt: '' }),
+      h('h1', {}, h('img', { src: './icons/spritfair-weiss.svg', alt: 'Spritfair' })),
+      h('p', {}, 'Zusammen fahren.', h('br'), 'Sprit fair teilen.')),
     h('div', { class: 'welcome-actions' },
-      btn('Ich fahre', { kind: 'primary', full: true, ic: 'car', onClick: () => update((s) => { s.ui.welcomeDone = true; s.ui.setupStep = 0; }) }),
-      h('p', { class: 'or' }, 'Bin nur Mitfahrer'),
-      h('form', { class: 'join-box', onsubmit: (e) => {
-        e.preventDefault();
-        const j = parseJoin(joinCode);
-        if (!j) { toast('Das ist kein gültiger Code', 'error'); return; }
-        setPendingJoin(j);
-        if (isLoggedIn()) attempt(() => joinWith(j));
-      } },
-      h('input', { type: 'text', placeholder: 'Einladungscode', autocapitalize: 'characters', value: joinCode, 'data-focus-key': 'w-code', oninput: (e) => { joinCode = e.target.value; } }),
-      h('button', { type: 'submit', class: 'btn tinted' }, 'Beitreten')),
+      btn('Fahrgemeinschaft gründen', { kind: 'yellow', full: true, onClick: () => update((s) => { s.ui.welcomeDone = true; s.ui.setupStep = 0; }) }),
+      btn('Ich fahre nur mit', { kind: 'glass', full: true, onClick: () => openSheet('join') }),
       h('div', { class: 'welcome-links' },
-        h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.flow = 'login'; }) }, 'Anmelden'),
-        h('button', { type: 'button', class: 'link-btn', onclick: data.example }, 'Beispiel ansehen'))));
+        text('Anmelden', () => update((s) => { s.ui.flow = 'login'; })),
+        text('Nur ausrechnen', openTripCalc),
+        text('Beispiel ansehen', data.example)),
+      legalPages().length ? h('div', { class: 'welcome-legal' }, legalPages().map(([title, url]) => h('a', { href: url, target: '_blank', rel: 'noopener' }, title))) : null));
 }
+
+const join = { code: '' };
+registerSheet('join', () => {
+  const go = () => {
+    const j = parseJoin(join.code);
+    if (!j) { toast('Das ist kein gültiger Code', 'error'); return; }
+    closeSheet();
+    setPendingJoin(j);
+    if (isLoggedIn()) attempt(() => joinWith(j));
+  };
+  return sheet({
+    tone: 'sky', title: 'Wie lautet dein Code?', sub: 'Er steht in der Einladung. Hast du einen Link bekommen, tippe einfach darauf.',
+    body: h('form', { onsubmit: (e) => { e.preventDefault(); go(); } },
+      h('input', { type: 'text', class: 'code-input', 'aria-label': 'Einladungscode', placeholder: 'Code oder Link', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, value: join.code, 'data-focus-key': 'w-code', 'data-autofocus': '', oninput: (e) => { join.code = e.target.value; } })),
+    foot: btn('Weiter', { kind: 'primary', full: true, onClick: go }),
+  });
+});
 
 // ---------- Anmelden / Registrieren ----------
 
-const form = { name: '', email: '', password: '', password2: '', busy: false, sent: '' };
-const closeFlow = () => update((s) => { s.ui.flow = null; });
+const form = { name: '', email: '', password: '', password2: '', busy: false, sent: '', byMail: false };
+const closeFlow = () => { form.byMail = false; update((s) => { s.ui.flow = null; }); };
 
 function auth(flow) {
   const register = flow === 'register';
@@ -170,22 +183,30 @@ function auth(flow) {
     attempt(async () => {
       if (register) await signUp(form.name, form.email, form.password);
       else await signIn(form.email, form.password);
-      form.password = '';
+      Object.assign(form, { password: '', byMail: false });
       if (upgrade) toast('Dein Konto ist angelegt', 'ok');
       leaveSignIn();
     }).finally(() => { form.busy = false; rerender(); });
   };
+  const invited = hasPendingJoin();
+  const other = upgrade && inGroup() ? null : h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.flow = register ? 'login' : 'register'; }) }, register ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen');
+  const head = {
+    title: !register ? 'Willkommen zurück' : invited ? 'Du bist eingeladen' : 'Konto anlegen',
+    text: invited ? 'Noch ein Schritt, dann bist du dabei.' : upgrade ? (state.ui.flow === 'newgroup' ? 'Zum Gründen brauchst du ein Konto.' : 'Dein Platz und deine Einträge bleiben.') : register ? 'Damit seht ihr alle dieselben Fahrten.' : null,
+  };
+  // Erst die einfachen Wege, das Formular nur auf Wunsch
+  const ways = form.byMail ? null : signInWays();
+  if (ways) return page({ ...head, back: closeFlow, tone: 'sky', body: [ways, btn('Mit E-Mail', { kind: 'plain', full: true, onClick: () => { form.byMail = true; rerender(); } })], foot: other });
   return page({
-    back: closeFlow,
-    title: !register ? 'Anmelden' : hasPendingJoin() ? 'Du bist eingeladen' : 'Konto anlegen',
-    text: hasPendingJoin() ? 'Noch ein Schritt, dann bist du dabei.' : upgrade ? (state.ui.flow === 'newgroup' ? 'Zum Gründen brauchst du ein Konto.' : 'Dein Platz und deine Einträge bleiben.') : register ? 'Damit ihr die Fahrgemeinschaft gemeinsam nutzt.' : null,
-    body: [signInWays(), h('form', { class: 'stack', id: 'auth-form', onsubmit: submit },
+    ...head,
+    back: form.byMail && signInWays() ? () => { form.byMail = false; rerender(); } : closeFlow,
+    body: h('form', { class: 'stack', id: 'auth-form', onsubmit: submit },
       register ? field('Dein Name', h('input', { type: 'text', required: true, autocomplete: 'name', value: form.name, oninput: (e) => { form.name = e.target.value; } })) : null,
       field('E-Mail', h('input', { type: 'email', required: true, autocomplete: 'email', value: form.email, oninput: (e) => { form.email = e.target.value; } })),
       field('Passwort', h('input', { type: 'password', required: true, minlength: 6, autocomplete: register ? 'new-password' : 'current-password', value: form.password, oninput: (e) => { form.password = e.target.value; } }), register ? 'Mindestens 6 Zeichen' : null),
-      h('button', { type: 'submit', class: 'btn primary full', disabled: form.busy }, form.busy ? 'Einen Moment …' : register ? 'Konto anlegen' : 'Anmelden'))],
+      h('button', { type: 'submit', class: 'btn primary full', disabled: form.busy }, form.busy ? 'Einen Moment …' : register ? 'Konto anlegen' : 'Anmelden')),
     foot: [
-      upgrade && inGroup() ? null : h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.flow = register ? 'login' : 'register'; }) }, register ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen'),
+      other,
       register ? null : h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.flow = 'forgot'; }) }, 'Passwort vergessen?'),
     ],
   });
@@ -197,7 +218,7 @@ function forgot() {
       text: `Falls es ein Konto für ${form.sent} gibt, kommt gleich ein Link. Damit legst du ein neues Passwort fest. Der Link gilt eine Stunde.` });
   }
   return page({
-    back: () => update((s) => { s.ui.flow = 'login'; }), title: 'Passwort vergessen', text: 'Du bekommst einen Link, mit dem du ein neues Passwort festlegst.',
+    back: () => update((s) => { s.ui.flow = 'login'; }), title: 'Passwort vergessen?', text: 'Du bekommst einen Link, mit dem du ein neues Passwort festlegst.',
     body: h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); attempt(async () => { await requestPasswordReset(form.email); form.sent = form.email; rerender(); }); } },
       field('E-Mail', h('input', { type: 'email', required: true, autocomplete: 'email', value: form.email, oninput: (e) => { form.email = e.target.value; } })),
       h('button', { type: 'submit', class: 'btn primary full' }, 'Link schicken')),
@@ -237,13 +258,13 @@ function setup() {
   if (step === 0) {
     return page({ ...common, title: 'Wohin fahrt ihr?',
       body: h('div', { class: 'choices' }, KINDS.map(([k, label, sub]) => h('button', {
-        type: 'button', class: `choice ${state.kind === k ? 'on' : ''}`,
+        type: 'button', class: `choice ${state.kind === k ? 'on' : ''}`, 'aria-pressed': String(state.kind === k),
         onclick: () => {
           const today = todayIso();
           attempt(() => adminSet((s) => { s.kind = k; s.holidays = { ...s.holidays, enabled: k === 'school', from: today, fetchedAt: 0, public: { ...(s.holidays?.public || {}), enabled: k !== 'other', from: today, fetchedAt: 0 } }; }, `Gruppenart: ${label}`));
           next();
         },
-      }, h('strong', {}, label), h('span', {}, sub)))) });
+      }, h('span', { class: 'choice-ring' }), h('span', {}, h('strong', {}, label), h('span', {}, sub))))) });
   }
   if (step === 1) {
     sd.arrive ??= state.times?.arrive || '';
@@ -258,7 +279,7 @@ function setup() {
       foot: btn('Weiter', { kind: 'primary', full: true, disabled: !state.destination?.lat, onClick: () => { attempt(() => adminSet((s) => { s.times = { arrive: sd.arrive || '', leave: sd.leave || '' }; })); next(); } }) });
   }
   if (step === 2) {
-    return page({ ...common, title: 'Wer bist du?', text: 'Dein Name und wo die Fahrt beginnt.',
+    return page({ ...common, title: 'Wo startest du?', text: 'Dein Name und wo die Fahrt beginnt.',
       body: [
         field('Name', h('input', { type: 'text', autocomplete: 'given-name', value: driver?.name && driver.name !== 'Ich' ? driver.name : '', 'data-focus-key': 'su-name', onchange: (e) => e.target.value.trim() && attempt(() => setMyName(e.target.value.trim())) })),
         field('Startadresse', addressInput({ value: driver?.address, allowLocate: true, focusKey: 'su-start', onSelect: (a) => a && attempt(() => setAddress(state.defaultDriver, a)) })),
@@ -267,12 +288,12 @@ function setup() {
   }
   if (step === 3) {
     const local = (sd.car ??= { consumption: state.car.consumption, fuel: state.car.fuel, price: state.price.manual });
-    return page({ ...common, title: 'Dein Auto', text: 'Den Spritpreis kann die App später auch automatisch holen.',
+    return page({ ...common, title: 'Was verbraucht dein Auto?', text: 'Den Spritpreis kann die App später auch automatisch holen.',
       body: [
         h('div', { class: 'two' },
-          field('Verbrauch (l/100 km)', h('input', { type: 'number', step: 0.1, min: 0, inputmode: 'decimal', value: local.consumption, oninput: (e) => { local.consumption = Number(e.target.value); } })),
+          field('Liter auf 100 km', h('input', { type: 'number', step: 0.1, min: 0, inputmode: 'decimal', value: local.consumption, oninput: (e) => { local.consumption = Number(e.target.value); } })),
           field('Kraftstoff', h('select', { onchange: (e) => { local.fuel = e.target.value; } }, Object.entries(FUELS).map(([k, f]) => h('option', { value: k, selected: k === local.fuel }, f.label))))),
-        field('Preis pro Liter (€)', h('input', { type: 'number', step: 0.001, min: 0, inputmode: 'decimal', value: local.price, oninput: (e) => { local.price = Number(e.target.value); } })),
+        field('Euro je Liter', h('input', { type: 'number', step: 0.001, min: 0, inputmode: 'decimal', value: local.price, oninput: (e) => { local.price = Number(e.target.value); } })),
       ],
       foot: btn('Weiter', { kind: 'primary', full: true, onClick: () => { attempt(() => setGroupCar({ consumption: Number(local.consumption) || state.car.consumption, fuel: local.fuel, price: Number(local.price) || state.price.manual })).then((ok) => ok && next()); } }) });
   }
@@ -281,9 +302,9 @@ function setup() {
     const land = stateName(state.holidays?.region);
     return page({ ...common, title: 'Wann fährst du?', text: free ? `${free}${land ? ` (${land})` : ''} fährt nach Plan niemand.` : null, body: rhythmEditor(state.defaultDriver, { saveLabel: 'Weiter', onSaved: next }) });
   }
-  return page({ ...common, title: 'Wer fährt mit?', text: 'Erst einmal nur die Namen. Wer die App nicht hat, für den trägst du ein – einladen kannst du jederzeit.',
+  return page({ ...common, title: 'Wer fährt mit?', text: 'Erst einmal nur die Namen. Einladen kannst du sie später.',
     body: [
-      others.length ? list(...others.map((p) => row({ lead: avatar(p.id, 'm'), title: p.name, sub: rhythmText(p) }))) : null,
+      others.length ? list(...others.map((p) => row({ lead: avatar(p.id, 44), title: p.name, sub: rhythmText(p) }))) : null,
       h('form', { class: 'inline-form', onsubmit: (e) => { e.preventDefault(); for (const n of sd.names.split(',').map((x) => x.trim()).filter(Boolean)) attempt(() => addPerson(n)); sd.names = ''; rerender(); } },
         h('input', { type: 'text', placeholder: 'Name', value: sd.names, 'data-focus-key': 'su-names', oninput: (e) => { sd.names = e.target.value; } }),
         h('button', { type: 'submit', class: 'btn tinted' }, 'Hinzufügen')),
@@ -304,14 +325,15 @@ function claim() {
     const owe = openPairs().filter((x) => x.from === pick).reduce((a, x) => a + x.total, 0);
     return page({
       back: () => { claimUi.pick = null; clearClaimOffer(); },
-      title: `Bist du ${p.name}?`, text: `${nameOf(state.defaultDriver)} hat diesen Platz für dich angelegt.`,
+      tone: 'sky joining', art: h('div', { class: 'join-art' }, crossRoad(avatar(pick, 160))),
+      title: `Bist du ${p.name}?`, text: `${nameOf(state.defaultDriver)} hat dir einen Platz in „${groupName()}“ freigehalten.`,
       body: list(
         row({ title: 'Abholung', value: shortLabel(p.address?.label) || 'noch offen' }),
         row({ title: 'Rhythmus', value: rhythmText(p) }),
         row({ title: 'Offen', value: owe > 0.004 ? fmtEuro(owe) : 'nichts' })),
       foot: [
         btn('Ja, das bin ich', { kind: 'primary', full: true, onClick: () => attempt(async () => { await claimPerson(pick); claimUi.pick = null; applyAccountDefaults(); toast(`Willkommen, ${p.name}!`, 'ok'); }) }),
-        btn('Nein', { kind: 'plain', full: true, onClick: () => { claimUi.pick = null; clearClaimOffer(); } }),
+        btn('Nein, jemand anderes', { kind: 'plain', full: true, onClick: () => { claimUi.pick = null; clearClaimOffer(); } }),
       ],
     });
   }
@@ -319,11 +341,11 @@ function claim() {
   claimUi.newName ||= free.length ? '' : accountData().name || '';
   return page({
     back: () => { if (confirm(`„${groupName()}“ wieder verlassen?`)) attempt(() => leaveGroup()); },
-    title: 'Wer bist du?', text: free.length ? `In „${groupName()}“ – such deinen Namen aus.` : `In „${groupName()}“ – trag deinen Namen ein.`,
+    title: 'Wer bist du?', text: `Du kommst in „${groupName()}“. ${free.length ? 'Such deinen Namen aus.' : 'Trag deinen Namen ein.'}`,
     body: [
-      free.length ? list(...free.map((p) => row({ lead: avatar(p.id, 'm'), title: p.name, sub: shortLabel(p.address?.label) || rhythmText(p), onClick: () => { claimUi.pick = p.id; rerender(); } }))) : null,
+      free.length ? list(...free.map((p) => row({ lead: avatar(p.id, 44), title: p.name, sub: shortLabel(p.address?.label) || rhythmText(p), onClick: () => { claimUi.pick = p.id; rerender(); } }))) : null,
       h('form', { class: 'inline-form', onsubmit: (e) => { e.preventDefault(); if (claimUi.newName.trim()) attempt(async () => { await claimNew(claimUi.newName.trim()); claimUi.newName = ''; applyAccountDefaults(); }); } },
-        h('input', { type: 'text', placeholder: free.length ? 'Ich bin neu – Name' : 'Dein Name', value: claimUi.newName, 'data-focus-key': 'cl-new', oninput: (e) => { claimUi.newName = e.target.value; } }),
+        h('input', { type: 'text', placeholder: free.length ? 'Nicht dabei? Dein Name' : 'Dein Name', value: claimUi.newName, 'data-focus-key': 'cl-new', oninput: (e) => { claimUi.newName = e.target.value; } }),
         h('button', { type: 'submit', class: 'btn tinted' }, 'Weiter')),
     ],
   });
@@ -337,7 +359,7 @@ function member() {
   const prof = myProfile();
   const needsAddr = !(p?.address?.lat || prof.noAddress) || state.ui.memberStep === 0;
   if (needsAddr && state.ui.memberStep !== 1) {
-    return page({ step: 0, steps: 2, title: 'Wo wirst du abgeholt?', text: 'Du zahlst ab hier.',
+    return page({ step: 0, steps: 2, title: 'Wo wirst du abgeholt?', text: 'Du zahlst nur den Weg ab hier.',
       body: [
         addressInput({ value: p?.address, placeholder: 'Deine Adresse', allowLocate: true, near: personById(state.defaultDriver)?.address, focusKey: 'm-addr', onSelect: (a) => a && attempt(() => setAddress(mine, a)) }),
         h('button', { type: 'button', class: 'link-btn', onclick: () => { updateProfile((d) => { d.noAddress = true; }); update((s) => { s.ui.memberStep = 1; }); } }, 'Ich steige beim Fahrer zu'),

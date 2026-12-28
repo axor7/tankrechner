@@ -13,6 +13,7 @@ import { me, adminSet, freezePastWeeks } from './actions.js';
 import { weeks as deriveRange, firstMonday } from './derived.js';
 import { loadExample } from './example.js';
 import { parseBackup, backupQuestion } from './backup.js';
+import { saveFile } from './platform.js';
 
 let hooks = { render: () => {}, routeReady: () => {} };
 export function setHooks(h) { hooks = { ...hooks, ...h }; }
@@ -301,6 +302,12 @@ export function startTrafficRefresh(wanted) {
   const tick = () => { if (!document.hidden && wanted()) loadTraffic(); };
   setInterval(tick, 60e3);
   document.addEventListener('visibilitychange', tick);
+  // Wieder Netz: was ohne Netz fehlgeschlagen ist, gleich noch einmal versuchen
+  window.addEventListener('online', () => {
+    for (const [key, e] of infos) if (e.error) infos.delete(key);
+    if (traffic.error) traffic = { ...traffic, key: '', error: '' };
+    tick();
+  });
 }
 
 const isoDay = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null);
@@ -448,12 +455,7 @@ const replaceData = (next) => replaceState(inGroup() ? { ...next, profiles: stat
 export const data = {
   exportData() {
     const { apiKey, ...backup } = state; // der Tankerkönig-Key bleibt auf dem Gerät
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `spritfair-${todayIso()}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    return saveFile(`spritfair-${todayIso()}.json`, JSON.stringify(backup, null, 2), 'application/json').catch((e) => toast(e.message, 'error'));
   },
   importData() {
     if (!isAdmin()) return;

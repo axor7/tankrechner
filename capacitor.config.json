@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.axor7.spritfair",
+  "appName": "Spritfair",
+  "webDir": "www",
+  "appendUserAgent": "Spritfair (io.github.axor7.spritfair)",
+  "plugins": {
+    "SystemBars": { "initialViewportFitValueHint": "cover" }
+  }
+}

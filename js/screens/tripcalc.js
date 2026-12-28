@@ -1,12 +1,13 @@
-// Fenster „Einzelfahrt“ (aus „Fahrten“): Was kostet eine Fahrt außer der Reihe – Ausflug, Ikea, Flughafen?
-// Nur zum Ausrechnen – an der Abrechnung ändert sich nichts. Eingaben bleiben auf diesem Gerät.
+// Seite „Was kostet die Fahrt?“ (Plus-Knopf und Startbild): eine Fahrt außer der Reihe – Ausflug, Ikea, Flughafen.
+// Nur zum Ausrechnen, an der Abrechnung ändert sich nichts. Eingaben bleiben auf diesem Gerät.
 import { state, update, personById, priceForFuel } from '../state.js';
 import { carOf } from '../model.js';
 import { FUELS, singleTripCost } from '../calc.js';
 import { fetchRoute } from '../api.js';
 import { me } from '../actions.js';
 import { addressInput } from '../address.js';
-import { h, icon, row, list, switchRow, field, stepper, btn, registerSheet, openSheet, sheet, shareText } from '../kit.js';
+import { h, icon, row, list, field, btn, section, registerSheet, openSheet, sheet, shareText } from '../kit.js';
+import { ring } from '../road.js';
 import { shortLabel } from '../plan.js';
 import { fmtEuro, fmtKm, fmtL, fmtDuration, fmtPrice } from '../ui.js';
 
@@ -49,21 +50,21 @@ async function ensureRoute(sg) {
   }
 }
 
-/** Fenster öffnen (Knopf oben auf „Fahrten“). */
+/** Seite öffnen. */
 export const openTripCalc = () => openSheet('calc');
 
-/** Strecke als Linie: Von → Zwischenstopps → Nach, mit Tauschen. */
+/** Strecke als Straße: Von, Zwischenhalte, Nach. */
 function routeInputs(sg) {
   const start = startPoint(sg);
-  const point = (kind, input, extra) => h('div', { class: `tp-row ${kind}` }, h('span', { class: 'tp-dot' }), input, extra || null);
-  const removeStop = (k) => h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Zwischenstopp entfernen', onclick: () => set((s) => { s.stops.splice(k, 1); }) }, icon('x', { size: 16 }));
+  const point = (kind, label, input, extra) => h('div', { class: `tp-row ${kind}` },
+    h('span', { class: 'tp-mark' }, kind === 'to' ? ring(52) : h('i')), h('div', { class: 'tp-field' }, h('span', { class: 'field-label' }, label), input), extra || null);
+  const removeStop = (k) => h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Zwischenhalt ${k + 1} entfernen`, onclick: () => set((s) => { s.stops.splice(k, 1); }) }, icon('x', { size: 22 }));
   return h('div', { class: 'tp' },
-    point('from', addressInput({ value: start, placeholder: 'Von', allowLocate: true, focusKey: 'calc-start', onSelect: (a) => a && set((s) => { s.start = a; }) })),
-    ...sg.stops.map((stop, k) => point('via', addressInput({ value: stop, placeholder: `Zwischenstopp ${k + 1}`, near: start, focusKey: `calc-stop-${k}`, onSelect: (a) => a && set((s) => { s.stops[k] = a; }) }), removeStop(k))),
-    point('to', addressInput({ value: sg.dest, placeholder: 'Wohin? z. B. Ikea Erfurt', near: start, focusKey: 'calc-dest', onSelect: (a) => a && set((s) => { s.dest = a; }) })),
-    h('div', { class: 'tp-actions' },
-      sg.stops.length < 3 ? h('button', { type: 'button', class: 'link-btn', onclick: () => set((s) => { s.stops.push(null); }) }, '+ Zwischenstopp') : h('span'),
-      sg.dest ? h('button', { type: 'button', class: 'link-btn', onclick: () => set((s) => { const a = startPoint(s); s.start = s.dest; s.dest = a; s.stops.reverse(); }) }, icon('arrow-up-down', { size: 15 }), ' Tauschen') : null));
+    point('from', 'Von', addressInput({ value: start, placeholder: 'Wo geht es los?', allowLocate: true, focusKey: 'calc-start', onSelect: (a) => a && set((s) => { s.start = a; }) })),
+    ...sg.stops.map((stop, k) => point('via', sg.stops.length > 1 ? `Zwischenhalt ${k + 1}` : 'Zwischenhalt', addressInput({ value: stop, placeholder: 'Wo wollt ihr halten?', near: start, focusKey: `calc-stop-${k}`, onSelect: (a) => a && set((s) => { s.stops[k] = a; }) }), removeStop(k))),
+    sg.stops.length < 3 ? h('button', { type: 'button', class: 'tp-row add', onclick: () => set((s) => { s.stops.push(null); }) }, h('span', { class: 'tp-mark' }, icon('plus', { size: 22 })), h('span', {}, 'Zwischenhalt')) : null,
+    point('to', 'Nach', addressInput({ value: sg.dest, placeholder: 'z. B. Flughafen Frankfurt', near: start, focusKey: 'calc-dest', onSelect: (a) => a && set((s) => { s.dest = a; }) }),
+      sg.dest ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Start und Ziel tauschen', title: 'Tauschen', onclick: () => set((s) => { const a = startPoint(s); s.start = s.dest; s.dest = a; s.stops.reverse(); }) }, icon('arrow-up-down', { size: 22 })) : null));
 }
 
 /** Zuletzt benutzte Ziele als Chips (nur solange noch kein Ziel gewählt ist). */
@@ -72,32 +73,26 @@ function recentChips(sg) {
   const list2 = (sg.recent || []).filter((r) => r?.lat != null && !(from && keyOf([r]) === keyOf([from]))); // nicht dahin, wo man schon ist
   if (sg.dest || !list2.length) return null;
   return h('div', { class: 'chips' },
-    h('span', { class: 'chips-label' }, 'Zuletzt'),
-    ...list2.map((r) => h('button', { type: 'button', class: 'chip', onclick: () => set((s) => { s.dest = r; }) }, icon('map-pin', { size: 13 }), place(r))));
+    h('span', { class: 'field-label' }, 'Zuletzt'),
+    ...list2.map((r) => h('button', { type: 'button', class: 'chip', onclick: () => set((s) => { s.dest = r; }) }, place(r))));
 }
 
-function resultCard(sg, r, start) {
+/** Blaues Feld unten: der Betrag je Person und „Teilen“. */
+function resultBox(sg, r, start) {
   const fuel = FUELS[myCar().fuel]?.label || '';
   const via = sg.stops.filter((x) => x?.lat != null).length;
   const shareMsg = [
     `🚗 ${place(start)} → ${place(sg.dest)}${via ? ` (über ${via} Stopp${via > 1 ? 's' : ''})` : ''}${sg.roundTrip ? ' und zurück' : ''}`,
     `${fmtKm(r.km)} · ${fmtDuration(r.minutes * 60)} · ${fmtL(r.liters)} ${fuel}`,
-    r.extra > 0 ? `Sprit ${fmtEuro(r.fuel)} + Nebenkosten ${fmtEuro(r.extra)} = *${fmtEuro(r.total)}*` : `Sprit: *${fmtEuro(r.total)}*`,
+    r.extra > 0 ? `Sprit ${fmtEuro(r.fuel)} + Verschleiß ${fmtEuro(r.extra)} = *${fmtEuro(r.total)}*` : `Sprit: *${fmtEuro(r.total)}*`,
     r.people > 1 ? `Pro Person (${r.people}): *${fmtEuro(r.perPerson)}*` : null,
   ].filter(Boolean).join('\n');
-  return h('div', { class: 'card trip-result' },
-    h('div', { class: 'tr-route' }, h('span', {}, place(start)), icon(sg.roundTrip ? 'repeat' : 'arrow-right', { size: 15 }), h('span', {}, place(sg.dest))),
-    h('div', { class: 'tr-total' }, fmtEuro(r.people > 1 ? r.perPerson : r.total)),
-    h('div', { class: 'tr-sub' }, r.people > 1 ? `pro Person · ${fmtEuro(r.total)} für ${r.people} Personen` : sg.roundTrip ? 'hin und zurück' : 'einfache Fahrt'),
-    h('div', { class: 'tr-facts' },
-      h('span', {}, icon('route', { size: 14 }), fmtKm(r.km)),
-      h('span', {}, icon('clock', { size: 14 }), fmtDuration(r.minutes * 60)),
-      h('span', {}, icon('fuel', { size: 14 }), `${fmtL(r.liters)} ${fuel}`)),
-    h('div', { class: 'tr-split' },
-      h('div', {}, h('small', {}, 'Sprit'), h('strong', {}, fmtEuro(r.fuel))),
-      h('div', {}, h('small', {}, 'Nebenkosten'), h('strong', {}, r.extra > 0 ? fmtEuro(r.extra) : '–')),
-      h('div', {}, h('small', {}, 'Gesamt'), h('strong', {}, fmtEuro(r.total)))),
-    btn('Teilen', { kind: 'tinted', full: true, ic: 'share', onClick: () => shareText({ title: 'Einzelfahrt', text: shareMsg }) }));
+  const facts = [r.people > 1 ? `${fmtEuro(r.total)} zusammen` : null, `${Math.round(r.km)} km`, fmtDuration(r.minutes * 60), `${String(Math.round(r.liters * 10) / 10).replace('.', ',')} Liter ${fuel}`, r.extra > 0 ? `davon ${fmtEuro(r.extra)} Verschleiß` : null].filter(Boolean);
+  return h('div', { class: 'calc-result' },
+    h('p', { class: 'cr-label' }, r.people > 1 ? 'Für jeden' : sg.roundTrip ? 'Hin und zurück' : 'Die ganze Fahrt'),
+    h('p', { class: 'cr-amount' }, fmtEuro(r.people > 1 ? r.perPerson : r.total)),
+    h('p', { class: 'cr-facts' }, facts.join(', ')),
+    btn('Teilen', { kind: 'yellow', full: true, ic: 'share', onClick: () => shareText({ title: 'Fahrtkosten', text: shareMsg }) }));
 }
 
 registerSheet('calc', () => {
@@ -113,31 +108,34 @@ registerSheet('calc', () => {
     km: result.distance / 1000, minutes: result.duration / 60, consumption, price,
     extraPerKm, includeExtra: withExtra, roundTrip: sg.roundTrip, people: sg.people,
   }) : null;
-  const ct = String(extraPerKm).replace('.', ',');
   const num = (v, step, onChange) => h('input', { type: 'number', min: 0, step, inputmode: 'decimal', value: v, onchange: (e) => e.target.value !== '' && onChange(Number(e.target.value.replace(',', '.'))) });
+  const pill = (label, on, onClick) => h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), onclick: onClick }, label);
+  const dec = (v) => String(v).replace('.', ',');
+  const maxPeople = Math.max(6, sg.people);
+  const box = !sg.dest ? null
+    : !result || result.loading ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke wird berechnet …'))
+      : result.error ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke nicht gefunden'), h('p', { class: 'cr-facts' }, result.error))
+        : resultBox(sg, r, start);
   return sheet({
-    title: 'Einzelfahrt',
-    sub: 'Was kostet eine Fahrt außer der Reihe? Ändert nichts an der Abrechnung.',
+    tone: 'sky', title: 'Was kostet die Fahrt?',
     body: [
       routeInputs(sg),
       recentChips(sg),
-      list(
-        switchRow({ title: 'Hin und zurück', checked: sg.roundTrip, onChange: (v) => set((s) => { s.roundTrip = v; }) }),
-        row({ title: 'Teilen durch', trail: stepper(sg.people, { min: 1, max: 9, onChange: (n) => set((s) => { s.people = n; }), format: (n) => `${n} ${n === 1 ? 'Person' : 'Personen'}` }) }),
-        extraPerKm > 0 ? switchRow({ title: 'Nebenkosten einrechnen', sub: `Verschleiß wie Reifen und Wartung · ${ct} ct/km`, checked: withExtra, onChange: (v) => set((s) => { s.extra = v; }) }) : null,
-        row({ title: 'Verbrauch & Preis', value: `${String(consumption).replace('.', ',')} l · ${fmtPrice(price)}${extraPerKm > 0 ? ` · ${ct} ct` : ''}`, chevron: false, cls: 'tr-edit-row',
-          trail: icon(sg.edit ? 'chevron-down' : 'chevron-right', { size: 16 }), onClick: () => set((s) => { s.edit = !s.edit; }) }),
-      ),
+      section('Wie viele fahren mit?', h('div', { class: 'count-pills', role: 'radiogroup', 'aria-label': 'Personen im Auto' },
+        Array.from({ length: maxPeople }, (_, i) => i + 1).map((n) => h('button', { type: 'button', role: 'radio', class: n <= sg.people ? 'on' : '', 'aria-checked': String(n === sg.people), 'aria-label': `${n} ${n === 1 ? 'Person' : 'Personen'}`, onclick: () => set((s) => { s.people = n; }) }, String(n))),
+        maxPeople < 9 ? h('button', { type: 'button', 'aria-label': 'Mehr Personen', onclick: () => set((s) => { s.people = maxPeople + 1; }) }, '+') : null)),
+      h('div', { class: 'pills light' },
+        pill('Hin und zurück', sg.roundTrip, () => set((s) => { s.roundTrip = !s.roundTrip; })),
+        extraPerKm > 0 ? pill('Mit Verschleiß', withExtra, () => set((s) => { s.extra = !withExtra; })) : null),
+      list(row({ title: 'Verbrauch und Preis', sub: `${dec(consumption)} l auf 100 km, ${fmtPrice(price)} je Liter${withExtra ? `, ${dec(extraPerKm)} ct/km Verschleiß` : ''}`, chevron: false,
+        trail: icon(sg.edit ? 'chevron-down' : 'chevron-right', { size: 20 }), onClick: () => set((s) => { s.edit = !s.edit; }) })),
       sg.edit ? h('div', { class: 'stack' },
         h('div', { class: 'two' },
-          field('Verbrauch (l/100 km)', num(consumption, 0.1, (v) => set((s) => { s.consumption = v; }))),
-          field('Preis (€/l)', num(Math.round(price * 1000) / 1000, 0.001, (v) => set((s) => { s.price = v; })))),
-        field('Nebenkosten (ct/km)', num(extraPerKm, 0.5, (v) => set((s) => { s.extraPerKm = v; if (v > 0 && s.extra == null) s.extra = true; })), 'Nur für diese Rechnung · 0 = keine Nebenkosten')) : null,
-      !sg.dest ? null
-        : !result || result.loading ? h('div', { class: 'card trip-result is-loading' }, h('div', { class: 'tr-sub' }, 'Route wird berechnet …'))
-          : result.error ? h('div', { class: 'card trip-result is-error' }, h('div', { class: 'tr-sub' }, `Route nicht gefunden: ${result.error}`))
-            : resultCard(sg, r, start),
+          field('Liter auf 100 km', num(consumption, 0.1, (v) => set((s) => { s.consumption = v; }))),
+          field('Euro je Liter', num(Math.round(price * 1000) / 1000, 0.001, (v) => set((s) => { s.price = v; })))),
+        field('Verschleiß in Cent je km', num(extraPerKm, 0.5, (v) => set((s) => { s.extraPerKm = v; if (v > 0 && s.extra == null) s.extra = true; })), 'Gilt nur für diese Rechnung.')) : null,
       sg.dest ? btn('Neue Fahrt', { kind: 'plain', full: true, onClick: () => set((s) => { s.dest = null; s.stops = []; s.start = null; }) }) : null,
     ],
+    foot: box,
   });
 });

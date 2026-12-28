@@ -24,6 +24,7 @@ export function loadExample() {
   s.price = { ...s.price, mode: 'manual', manual: 1.749 };
   s.setupDone = true;
   s.kind = 'work';
+  s.holidays = { ...s.holidays, enabled: false }; // Arbeit: nur Feiertage sind frei, sonst wäre das Beispiel in den Schulferien leer
   s.times = { arrive: '07:45', leave: '16:30' };
   s.setupCar = true;
   // Ein paar Ausnahmen: Ben letzte Woche am Mittwoch nicht dabei, Tom kommt nächste Woche Freitag mit

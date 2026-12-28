@@ -62,7 +62,7 @@ export function addressInput({ value, placeholder = 'Adresse suchen …', onSele
         onSelect({ label, lat: p.coords.latitude, lng: p.coords.longitude });
       }, () => toast('Standort konnte nicht ermittelt werden', 'error'));
     },
-  }, icon('locate-fixed', { size: 18 })) : null;
+  }, icon('locate-fixed', { size: 24 })) : null;
 
   return h('div', { class: 'addr' }, h('div', { class: 'stop-input' }, input, list), locate);
 }
