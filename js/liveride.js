@@ -9,7 +9,8 @@ import { dayTrip } from './dayroute.js';
 import { me } from './actions.js';
 import { nameOf } from './plan.js';
 import { initials, personColor } from './kit.js';
-import { liveNative } from './platform.js';
+import { liveNative, glance } from './platform.js';
+import { ride as plannedRide, moment } from './glance.js';
 import { createTracker, eventText, driverText, simulate, STOP_MIN } from './live.js';
 import { toast } from './ui.js';
 
@@ -26,7 +27,8 @@ const QUIET = 10 * MIN; // so lange nichts gehört: wieder den normalen Plan zei
 const DEMO_SPEED = 20;
 
 let drive = null; // eigene Fahrt: { ride, tracker, shown, pace, missed }
-let watch = null; // Fahrt, bei der ich zusteige: { key, ride, mine, off, st, pos, at }
+let watch = null; // Fahrt, bei der ich zusteige: { key, ride, mine, off, st, pos, at }, on = null: gerade nicht verbunden
+let asleep = false; // App weggelegt: nicht verbunden bleiben, wie in js/account.js
 let demo = null; // Testfahrt: { viewer, date, dir, start, base, timer }
 let noShare = false; // Erlaubnis fehlt: „Losfahren“ geht bis zum Neustart ohne Standort
 
@@ -58,8 +60,7 @@ export function rideOf(date, startAt = null) {
   const dt = dayTrip(date, 'hin');
   const stops = dt?.stops || [];
   if (!stops.some((s) => s.kind === 'pickup') || stops.some((s) => !Number.isFinite(s.lat) || !Number.isFinite(s.lng) || s.time == null)) return null;
-  const [y, m, d] = date.split('-').map(Number);
-  const at = (min) => new Date(y, m - 1, d, 0, Math.round(min)).getTime();
+  const at = (min) => moment(date, min);
   const shift = startAt == null ? 0 : startAt - at(stops[0].time);
   const legs = dt.geom?.legs || dt.legs;
   return {
@@ -103,7 +104,8 @@ export async function startSharing(date) {
   begin(ride);
   try {
     if (ON) await freshSession();
-    await liveNative().start(driverText(drive.tracker.driverState(liveNow()), nameOf));
+    await liveNative().start(notice(drive, liveNow()));
+    glance()?.depart(`${date}|hin`); // danach übernimmt wieder die Mitteilung aus dem Plan
     onChange();
     return true;
   } catch (e) {
@@ -113,6 +115,18 @@ export async function startSharing(date) {
     onChange();
     return false;
   }
+}
+
+/** Inhalt der einen Mitteilung am Steuer (RideNotice.java): die geplante Fahrt mit den echten Uhrzeiten, und wer gerade zusieht. */
+function notice(d, now) {
+  const own = d.tracker.driverState(now);
+  const plan = plannedRide(d.ride.date, 'hin', d.ride.driver);
+  const shift = d.ride.stops[0].plannedAt - (plan.stops[0].at ?? 0);
+  const late = d.ride.stops.filter((s) => s.pickup).at(-1);
+  const delay = own.stops.at(-1).etaAt - late.plannedAt;
+  const stops = plan.stops.map((s, i, all) => ({ ...s, at: i && i < all.length - 1 ? own.stops[i - 1]?.etaAt ?? s.at : s.at + shift + (i ? delay : 0) }));
+  const { title, text } = driverText(own, nameOf);
+  return JSON.stringify({ ride: { ...plan, stops, start: stops[0].at, end: stops.at(-1).at }, next: 1 + (own.myStop ?? own.stops.length), sharing: own.phase === 'waiting' ? text : `${title}.` });
 }
 
 function begin(ride) { drive = { ride, tracker: createTracker(ride, liveNow()), shown: '', pace: '', missed: new Map() }; }
@@ -134,7 +148,7 @@ function step(pos = null) {
   if (list.length) deliver(d, list);
   if (d.tracker.phase === 'ended') {
     drive = null;
-    if (!demo) liveNative()?.stop();
+    if (!demo) { liveNative()?.update(notice(d, now)); liveNative()?.stop(); } // die Mitteilung zeigt danach weiter den Plan, ab diesem Halt
     if (!demo || demo.viewer === d.ride.driver) toast(d.tracker.reason === 'done' ? 'Alle sind eingestiegen. Dein Standort ist wieder aus.' : 'Dein Standort wird nicht mehr geteilt.', 'ok');
     if (demo && demo.viewer === d.ride.driver) stopDemo();
     onChange();
@@ -144,7 +158,7 @@ function step(pos = null) {
   const { pace } = d.tracker;
   if (text.title + text.text === d.shown && pace === d.pace) return;
   Object.assign(d, { shown: text.title + text.text, pace });
-  if (!demo) liveNative()?.update({ ...text, pace });
+  if (!demo) liveNative()?.update(notice(d, now), pace);
   onChange();
 }
 
@@ -165,23 +179,35 @@ async function deliver(d, list) {
 
 /** Heute Mitfahrer und gleich dran? Dann zuhören, sonst nicht. */
 function listen() {
-  if (demo) return;
+  if (demo || asleep) return;
   const mine = ON && inGroup() ? me() : null;
   const ride = mine ? rideOf(todayIso()) : null;
   const on = ride && ride.driver !== mine && due(ride) && ride.stops.some((s) => s.pickup && s.personIds.includes(mine));
   const key = on ? [groupId(), ride.rideId, mine].join('|') : '';
-  if (key === (watch?.key || '')) { if (watch) watch.ride = ride; return; }
+  if (key === (watch?.key || '')) { if (watch) { watch.ride = ride; if (!watch.on && Date.now() - watch.tried > 15_000) connect(watch); } return; }
   unwatch();
   if (!on) return;
-  const w = { key, ride, mine, off: null, st: null, pos: null, at: 0 };
-  watch = w;
-  watchRide(groupId(), ride.driver, mine, (x) => { if (watch === w) receive(x); })
-    .then((off) => { if (watch === w) w.off = off; else off(); })
-    .catch(() => { if (watch === w) watch = null; }); // ohne Netz: nächster Versuch beim nächsten Durchgang
+  watch = { key, ride, mine, on: null, off: null, st: null, pos: null, at: 0 };
+  connect(watch);
+}
+
+function connect(w) {
+  w.tried = Date.now();
+  const on = w.on = {}; // dieser Versuch gilt, bis ein anderer kommt
+  watchRide(groupId(), w.ride.driver, w.mine, (x) => { if (watch === w && w.on === on) receive(x); })
+    .then((off) => { if (watch === w && w.on === on) w.off = off; else off(); })
+    .catch(() => { if (w.on === on) w.on = null; }); // ohne Netz: nächster Versuch beim nächsten Durchgang
+}
+
+/** Verbindung trennen, den letzten Stand aber behalten. */
+function disconnect() {
+  if (!watch) return;
+  watch.off?.();
+  Object.assign(watch, { on: null, off: null, tried: 0 });
 }
 
 function unwatch() {
-  watch?.off?.();
+  disconnect();
   watch = null;
 }
 
@@ -251,10 +277,13 @@ export function stopDemo() {
 
 // ---------- Start ----------
 
+let allowed = null;
 let tickKey = '';
 /** Zeit vergeht: Minuten zählen herunter, und wer lange nichts geschickt hat, verschwindet wieder. */
 function tick() {
   listen();
+  const yes = !!me() && consent(me()) === true;
+  if (yes !== allowed) { allowed = yes; liveNative()?.allow(yes); }
   if (drive && !demo) step();
   const v = watch ? liveView(watch.ride.date, 'hin', watch.mine) : null;
   const key = v ? [v.phase, v.minutes, !!v.pos, Math.floor((v.age || 0) / 45_000)].join() : '';
@@ -269,6 +298,12 @@ export function startLive() {
   live?.on('location', (p) => { if (!demo) step(p); });
   live?.on('stopped', ({ reason }) => { if (reason !== 'page') stopSharing(); });
   document.addEventListener('group-switched', () => { stopSharing(); unwatch(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  let away = 0;
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(away);
+    asleep = false;
+    if (document.hidden) away = setTimeout(() => { asleep = true; disconnect(); }, 20_000);
+    else tick();
+  });
   setInterval(tick, 1000);
 }

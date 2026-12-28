@@ -19,6 +19,7 @@ import { fmtPrice, fmtDuration } from '../ui.js';
 import { placeName } from '../dayroute.js';
 import { accountRows } from './signin.js';
 import { orderSeq, orderText } from './route.js';
+import { phoneRows } from './phone.js';
 import { carName, carText, ctPerKm, needsPrice } from './people.js';
 import { STATES, stateName, withRegion } from '../holidays.js';
 import { liveOn } from '../liveride.js';
@@ -153,6 +154,7 @@ registerSheet('settings', () => {
         inGroup() && admin ? row({ lead: lead('users'), title: 'Rechte', sub: `${members().filter((m) => m.role === 'admin').map((m) => m.display_name).join(', ') || 'Admins'} darf alles ändern`.replace(/(,.*) darf/, '$1 dürfen'), onClick: () => openSheet('members') }) : null,
         admin && inGroup() ? row({ lead: lead('clock'), title: 'Verlauf', sub: 'Wer hat was geändert', onClick: () => openSheet('log') }) : null,
         canGiveLive(mine) ? row({ lead: lead('navigation'), title: 'Standort beim Fahren', sub: consentText(), onClick: () => openSheet('live-consent') }) : null,
+        ...phoneRows(),
         row({ lead: lead('moon'), title: 'Aussehen', sub: THEMES.find(([k]) => k === theme())[1], onClick: () => openSheet('look') }),
         row({ lead: lead('download'), title: 'Daten und Infos', sub: 'Sichern, laden, Quellen', onClick: () => openSheet('about') })),
       inGroup() ? list(

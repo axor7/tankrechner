@@ -1,6 +1,7 @@
 package io.github.axor7.spritfair;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationManager;
@@ -22,8 +23,9 @@ import java.util.List;
 
 /**
  * Verbindet js/liveride.js mit dem Standort-Dienst.
- * - start({ title, text }): fragt nach Erlaubnis und startet. Fehler-Codes: LOCATION, PRECISE, NOTIFICATIONS, OFF
- * - update({ title, text, pace }), stop()
+ * - start({ notice }): fragt nach Erlaubnis und startet. Fehler-Codes: LOCATION, PRECISE, NOTIFICATIONS, OFF
+ * - update({ notice, pace }), stop()
+ * - allow({ on }): hat zugestimmt; dann startet auch „Losfahren“ in der Mitteilung das Teilen
  * - Ereignisse: „location“ { lat, lng, accuracy, at } und „stopped“ { reason }
  */
 @CapacitorPlugin(
@@ -52,27 +54,37 @@ public class LiveRidePlugin extends Plugin implements LocationShareService.Liste
     /** Ohne sichtbare Mitteilung wird nicht geteilt: Wer fährt, soll immer sehen und beenden können, dass es läuft. */
     @PermissionCallback
     private void launch(PluginCall call) {
-        if (!allowed(Manifest.permission.ACCESS_FINE_LOCATION)) {
-            boolean rough = allowed(Manifest.permission.ACCESS_COARSE_LOCATION);
+        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            boolean rough = granted(Manifest.permission.ACCESS_COARSE_LOCATION);
             call.reject("Keine Erlaubnis für den Standort", rough ? "PRECISE" : "LOCATION");
         } else if (!NotificationManagerCompat.from(getContext()).areNotificationsEnabled()) {
             call.reject("Keine Erlaubnis für Mitteilungen", "NOTIFICATIONS");
         } else if (!LocationManagerCompat.isLocationEnabled(getContext().getSystemService(LocationManager.class))) {
             call.reject("Standort ist ausgeschaltet", "OFF");
         } else {
-            LocationShareService.start(getContext(), call.getString("title"), call.getString("text"));
+            LocationShareService.start(getContext(), call.getString("notice", "{}"));
             call.resolve();
         }
     }
 
-    private boolean allowed(String permission) {
+    static boolean allowed(Context context) {
+        return Outlook.prefs(context).getBoolean("share", false);
+    }
+
+    @PluginMethod
+    public void allow(PluginCall call) {
+        Outlook.prefs(getContext()).edit().putBoolean("share", call.getBoolean("on", false)).apply();
+        call.resolve();
+    }
+
+    private boolean granted(String permission) {
         return ContextCompat.checkSelfPermission(getContext(), permission) == PackageManager.PERMISSION_GRANTED;
     }
 
     @PluginMethod
     public void update(PluginCall call) {
         getBridge().executeOnMainThread(() -> {
-            LocationShareService.update(call.getString("title"), call.getString("text"), call.getString("pace"));
+            LocationShareService.update(call.getString("notice"), call.getString("pace"));
             call.resolve();
         });
     }
@@ -80,7 +92,7 @@ public class LiveRidePlugin extends Plugin implements LocationShareService.Liste
     @PluginMethod
     public void stop(PluginCall call) {
         getBridge().executeOnMainThread(() -> {
-            LocationShareService.stop();
+            LocationShareService.stop("page");
             call.resolve();
         });
     }
@@ -98,7 +110,7 @@ public class LiveRidePlugin extends Plugin implements LocationShareService.Liste
 
     @Override
     protected void handleOnDestroy() {
-        LocationShareService.stop();
+        LocationShareService.stop("page");
         LocationShareService.setListener(null);
     }
 }

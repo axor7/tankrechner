@@ -368,7 +368,7 @@ body[data-layout="phone"] .ride .btn.glass { background: linear-gradient(rgb(255
 /* Unterwegs: das Auto auf der Straße und auf der Karte */
 .road-car { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--yellow); color: var(--ink); border: 4px solid var(--under); }
 .clocks.single { flex-direction: column; align-items: flex-start; gap: 0; }
-.live-line { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
+.live-line { margin-top: 6px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
 .ride.is-live { padding-top: 0; }
 .live-map { position: relative; flex: 1; min-height: 240px; margin-bottom: -28px; }
 .live-canvas { position: absolute; inset: 0; }

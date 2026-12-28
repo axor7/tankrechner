@@ -64,7 +64,7 @@ export function seg(options, value, onChange, { disabled = false } = {}) {
 export function btn(label, { kind = 'tinted', ic, onClick, href, small = false, full = false, disabled = false, cls = '' } = {}) {
   const props = { class: `btn ${kind} ${small ? 'small' : ''} ${full ? 'full' : ''} ${cls}`, disabled };
   const kids = [ic ? icon(ic, { size: small ? 20 : 22 }) : null, label];
-  return href ? h('a', { ...props, href, target: '_blank', rel: 'noopener' }, ...kids) : h('button', { ...props, type: 'button', onclick: onClick }, ...kids);
+  return href ? h('a', { ...props, href, target: '_blank', rel: 'noopener', onclick: onClick }, ...kids) : h('button', { ...props, type: 'button', onclick: onClick }, ...kids);
 }
 
 

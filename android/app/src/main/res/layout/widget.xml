@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Alle Widgets: farbige Fläche, darauf das gezeichnete Bild (WidgetArt.java), einmal hell und einmal dunkel -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView
+        android:id="@+id/widget_day"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="@dimen/widget_day"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+    <ImageView
+        android:id="@+id/widget_night"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="@dimen/widget_night"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+</FrameLayout>

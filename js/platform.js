@@ -16,6 +16,9 @@ export function onBackButton(fn) { app()?.onBackButton(fn); return !!app(); }
 /** Seite außerhalb öffnen, z. B. die Navigation. */
 export const openLink = (url) => { window.open(url, '_blank', 'noopener'); };
 
+/** Widgets und Mitteilungen des Handys: { set, state, remind, addWidget, settings, depart, onOpen } – auf der Website null. */
+export const glance = () => app()?.glance || null;
+
 let bars = '';
 /**
  * Status- und Navigationsleiste an die Seite anpassen: gleiche Farbe dahinter, Symbole hell oder dunkel.

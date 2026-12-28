@@ -8,6 +8,7 @@ import { Share } from '@capacitor/share';
 const SaveFile = registerPlugin('SaveFile'); // android/app/src/main/java/…/SaveFilePlugin.java
 const Look = registerPlugin('Look'); // …/LookPlugin.java
 const LiveRide = registerPlugin('LiveRide'); // …/LiveRidePlugin.java
+const Glance = registerPlugin('Glance'); // …/GlancePlugin.java
 
 Look.addListener('night', ({ night }) => { window.systemDark = night; window.applyTheme(); }); // js/theme.js
 
@@ -23,13 +24,24 @@ window.nativeApp = {
   // Standort beim Fahren (js/liveride.js). test: Test-APK mit LIVE=1 gebaut
   live: {
     test: __LIVE_TEST__,
-    start: (text) => LiveRide.start(text),
-    update: (now) => LiveRide.update(now),
+    allow: (on) => LiveRide.allow({ on }), // zugestimmt: „Losfahren“ in der Mitteilung teilt dann auch
+    start: (notice) => LiveRide.start({ notice }), // notice: JSON { ride, next, sharing } für RideNotice.java
+    update: (notice, pace) => LiveRide.update({ notice, pace }),
     stop: () => LiveRide.stop(),
     on: (event, fn) => LiveRide.addListener(event, fn),
   },
   // Senden am Gerät vorbei an der Seite: Android bremst Anfragen der Seite, sobald eine andere App vorne ist (z. B. Google Maps)
   post: async (url, headers, data) => (await CapacitorHttp.post({ url, headers, data })).status,
+  glance: {
+    set: (outlook) => Glance.set({ outlook }), // JSON aus js/glance.js
+    // state, remind: → { minutes, allowed, live: 'on' | 'off' | 'none', canAdd }
+    state: () => Glance.state(),
+    remind: (minutes) => Glance.remind({ minutes }), // 0 = aus; fragt beim ersten Mal nach der Erlaubnis
+    settings: (live) => Glance.settings({ live }),
+    addWidget: (kind) => Glance.addWidget({ kind }),
+    depart: (id) => Glance.depart({ id }), // der Fahrer ist auf „Losfahren“ gegangen
+    onOpen: (fn) => { Glance.addListener('open', fn); },
+  },
 };
 
 // Android WebView kennt kein navigator.share und erlaubt das Kopieren nicht überall

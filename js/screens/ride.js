@@ -10,6 +10,7 @@ import { dirsNow, tripResult } from '../derived.js';
 import { relevantClosures, getTraffic, refreshTraffic } from '../engine.js';
 import { cleanTitle, trafficStamp } from '../traffic.js';
 import { navigationLink } from '../navigate.js';
+import { glance } from '../platform.js';
 import { h, icon, btn, banner, avatar, dot, openSheet, attempt, toast, shareText } from '../kit.js';
 import { road, ring, landscape } from '../road.js';
 import { nameOf, nextRideDate, longDay, driverGaps, datesText, REASONS, shortLabel } from '../plan.js';
@@ -189,7 +190,7 @@ function clocks(date, dirs, dir, mine, info, pick) {
 
 /** „Losfahren“ öffnet die Navigation. Wer dem Teilen zustimmt, startet damit auch den eigenen Standort für die Mitfahrer. */
 function leaveBtn(date, dir, mine, go) {
-  if (!canShare(date, dir) || consent(mine) === false) return btn('Losfahren', { kind: 'yellow', ic: 'navigation', href: go });
+  if (!canShare(date, dir) || consent(mine) === false) return btn('Losfahren', { kind: 'yellow', ic: 'navigation', href: go, onClick: () => glance()?.depart(`${date}|${dir}`) });
   return btn(h('span', { class: 'btn-lines' }, 'Losfahren', h('small', {}, 'mit Standort')), { kind: 'yellow', ic: 'navigation', onClick: () => (consent(mine) ? leave(date, go) : openSheet('live-consent', { date, go })) });
 }
 

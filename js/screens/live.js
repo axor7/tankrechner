@@ -3,11 +3,13 @@
 import { h, icon, btn, sheet, registerSheet, backSheet, closeSheet, dot, list, banner, toast, initials, personColor } from '../kit.js';
 import { me } from '../actions.js';
 import { locate, makeLine, clockOf } from '../live.js';
-import { consent, setConsent, startSharing, startDemo, stopDemo, demoView, liveTest, liveNow, setLiveHooks } from '../liveride.js';
+import { canShare, consent, setConsent, startSharing, startDemo, stopDemo, demoView, liveTest, liveNow, setLiveHooks } from '../liveride.js';
 import { addBaseMap } from '../basemap.js';
 import { escapeHtml } from '../map.js';
 import { color } from '../look.js';
 import { openLink } from '../platform.js';
+import { navigationLink } from '../navigate.js';
+import { dayTrip } from '../dayroute.js';
 import { nameOf } from '../plan.js';
 
 // ---------- Am Steuer ----------
@@ -23,7 +25,7 @@ registerSheet('live-consent', ({ date, go }) => {
     else { closeSheet(); if (yes) leave(date, go); else openLink(go); }
   };
   return sheet({
-    title: 'Dürfen deine Mitfahrer sehen, wo du bist?', sub: 'So weiß jeder, wann er raus muss, und du musst niemandem schreiben.',
+    title: 'Dürfen deine Mitfahrer sehen, wo du bist?', sub: 'So wissen alle, wann sie raus müssen, und du musst niemandem schreiben.',
     body: [
       point('clock', 'Erst 10 Minuten vorher', 'Bis dahin erfahren sie nur, dass du losgefahren bist und wann du da bist.'),
       point('users', 'Nur wer gleich einsteigt', 'Ist jemand eingestiegen, sieht dich diese Person nicht mehr.'),
@@ -38,6 +40,13 @@ registerSheet('live-consent', ({ date, go }) => {
 
 /** „Losfahren“ mit Standort: erst das Teilen starten (dafür muss die App zu sehen sein), dann die Navigation öffnen. */
 export async function leave(date, go) { if (await startSharing(date)) openLink(go); }
+
+/** „Losfahren“ in der Mitteilung angetippt, mit Zustimmung: Die App kommt kurz nach vorn, damit das Teilen starten darf. */
+export function leaveFor(date) {
+  const go = navigationLink(dayTrip(date, 'hin')?.stops);
+  if (go && canShare(date, 'hin') && consent(me())) leave(date, go);
+  else if (go) openLink(go);
+}
 
 export const consentText = () => (consent(me()) ? 'Mitfahrer sehen dich 10 Minuten vorher' : 'Aus');
 

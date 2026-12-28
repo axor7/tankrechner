@@ -26,7 +26,9 @@ import './screens/people.js';
 import { openTripCalc } from './screens/tripcalc.js';
 import { onBackButton, systemBars } from './platform.js';
 import { setLiveHooks, startLive } from './liveride.js';
+import { leaveFor } from './screens/live.js';
 import { isDark, colorAt, onLookChange } from './look.js';
+import { initGlance, passOutlook } from './glance.js';
 
 const $ = (id) => document.getElementById(id);
 const TABS = [
@@ -196,6 +198,16 @@ function renderOverview(out, mode) {
 
 let place = ''; // welcher Bereich oder Schritt zuletzt zu sehen war
 
+let wanted = null; // auf Widget oder Mitteilung getippt: { screen, date }
+function openWanted() {
+  const { screen, date } = wanted;
+  wanted = null;
+  closeSheet();
+  update((s) => { s.ui.screen = screen === 'leave' ? 'rides' : screen; });
+  if (screen === 'leave') leaveFor(date);
+  else if (date) openSheet('cancel', { date });
+}
+
 function render() {
   const flow = currentFlow();
   const screen = ['rides', 'week', 'money', 'group', 'route'].includes(state.ui.screen) ? state.ui.screen : 'rides';
@@ -232,6 +244,9 @@ function render() {
     // Admins: Sperrungen im Blick behalten (für den Hinweis auf „Fahrt“)
     if (isAdmin() && state.destination?.lat) { routeInfo('hin'); if (state.roundTrip !== false) routeInfo('rueck'); loadTraffic(); }
   } else if (flow === 'setup') ensureHolidays(); // Bundesland schon beim Einrichten zeigen
+  if (!['loading', 'switching'].includes(flow)) passOutlook(); // vorher fehlt die Gruppe noch
+  if (wanted && !flow) setTimeout(openWanted, 0);
+  else if (flow !== 'loading') wanted = null;
 }
 
 function init() {
@@ -268,6 +283,7 @@ function init() {
   });
   onLookChange(requestRender);
   new MutationObserver(() => requestAnimationFrame(paintBars)).observe($('sheet'), { attributes: true, childList: true });
+  initGlance((x) => { wanted = x; requestRender(); });
   setLiveHooks({ render: requestRender });
   initAccount();
   requestRender();

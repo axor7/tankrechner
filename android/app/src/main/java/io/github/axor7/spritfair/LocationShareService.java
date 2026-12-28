@@ -2,7 +2,6 @@ package io.github.axor7.spritfair;
 
 import android.annotation.SuppressLint;
 import android.app.Notification;
-import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
@@ -13,31 +12,28 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import androidx.core.app.NotificationChannelCompat;
-import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.location.LocationListenerCompat;
 import androidx.core.location.LocationManagerCompat;
 import androidx.core.location.LocationRequestCompat;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * Standort während der Fahrt. Läuft nur, nachdem jemand am Steuer auf „Losfahren“ getippt und dem Teilen zugestimmt hat,
- * und zeigt so lange eine Mitteilung mit „Beenden“. Der Dienst speichert und sendet nichts: Er gibt den Standort an die
+ * und zeigt so lange die Mitteilung zur Fahrt (RideNotice) mit „Beenden“. Der Dienst speichert und sendet nichts: Er gibt den Standort an die
  * Seite weiter, und js/live.js entscheidet, wer ihn sehen darf. Es reicht die Erlaubnis „während der Nutzung“.
  */
 public class LocationShareService extends Service {
 
     interface Listener {
         void onLocation(Location location);
-        /** reason: „user“ (Beenden getippt), „removed“ (App weggewischt), „time“ (zu lange), „system“ */
+        /** reason: „page“ (die Seite selbst), „user“ (in der Mitteilung beendet), „removed“ (App weggewischt), „time“ (zu lange), „system“ */
         void onStopped(String reason);
     }
 
-    private static final String CHANNEL = "fahrt";
-    private static final int ID = 1;
-    private static final String STOP = "stop";
     private static final long MAX_MS = 3 * 60 * 60_000L; // Sicherung, falls die Seite sich nicht mehr meldet
 
     private static Listener listener;
@@ -58,35 +54,28 @@ public class LocationShareService extends Service {
     }
 
     /** Darf nur aufgerufen werden, solange die App zu sehen ist (Regel von Android für Standort-Dienste). */
-    static void start(Context context, String title, String text) {
-        ContextCompat.startForegroundService(context, new Intent(context, LocationShareService.class).putExtra("title", title).putExtra("text", text));
+    static void start(Context context, String notice) {
+        ContextCompat.startForegroundService(context, new Intent(context, LocationShareService.class).putExtra("notice", notice));
     }
 
-    static void update(String title, String text, String pace) {
+    static void update(String notice, String pace) {
         if (running == null) return;
-        if (title != null) running.show(title, text);
+        if (notice != null) running.show(notice);
         if (pace != null) running.listen(pace);
     }
 
-    static void stop() {
-        if (running != null) running.end("page");
+    static void stop(String reason) {
+        if (running != null) running.end(reason);
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || STOP.equals(intent.getAction())) {
-            end("user");
-            return START_NOT_STICKY;
-        }
         running = this;
         manager = (LocationManager) getSystemService(LOCATION_SERVICE);
-        NotificationManagerCompat.from(this).createNotificationChannel(
-            new NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW).setName("Während der Fahrt").build()
-        );
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0;
         try {
-            ServiceCompat.startForeground(this, ID, notification(intent.getStringExtra("title"), intent.getStringExtra("text")), type);
-        } catch (RuntimeException e) { // Erlaubnis fehlt oder App nicht mehr sichtbar
+            ServiceCompat.startForeground(this, RideNotice.ID, build(intent.getStringExtra("notice")), type);
+        } catch (JSONException | RuntimeException e) { // Erlaubnis fehlt oder App nicht mehr sichtbar
             end("system");
             return START_NOT_STICKY;
         }
@@ -97,30 +86,23 @@ public class LocationShareService extends Service {
         return START_NOT_STICKY; // nach einem Abbruch nie von selbst wieder anfangen
     }
 
-    /** Die einzige Stelle, die die Mitteilung baut. Hier kommt später die Live-Mitteilung mit Fortschritt hin. */
-    private Notification notification(String title, String text) {
-        int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), flags);
-        PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, LocationShareService.class).setAction(STOP), flags);
-        return new NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_spritfair)
-            .setColor(0xFF0B4EA2)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
-            .setCategory(NotificationCompat.CATEGORY_LOCATION_SHARING)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setShowWhen(false)
-            .setContentIntent(open)
-            .addAction(0, "Standort beenden", stop)
-            .build();
+    /** Dieselbe Mitteilung wie vor der Fahrt, jetzt mit echten Zeiten: { ride, next, sharing } aus js/liveride.js */
+    private Notification build(String notice) throws JSONException {
+        JSONObject n = new JSONObject(notice);
+        long now = System.currentTimeMillis();
+        JSONObject ride = n.getJSONObject("ride");
+        int next = n.getInt("next");
+        RideNotice.pass(this, ride.getJSONArray("stops").getJSONObject(next - 1).optString("name")); // dort geht es nach dem Teilen weiter
+        return RideNotice.build(this, ride, next, now, now, n.getString("sharing"));
     }
 
     @SuppressLint("MissingPermission") // geprüft in LiveRidePlugin; ohne Erlaubnis startet der Dienst gar nicht
-    private void show(String title, String text) {
-        NotificationManagerCompat.from(this).notify(ID, notification(title, text));
+    private void show(String notice) {
+        try {
+            NotificationManagerCompat.from(this).notify(RideNotice.ID, build(notice));
+        } catch (JSONException e) {
+            end("system");
+        }
     }
 
     /** Wie oft wird der Standort gebraucht? „wait“: fährt es los? · „slow“: nur für die Uhrzeit · „fast“: jemand sieht zu */
@@ -162,7 +144,8 @@ public class LocationShareService extends Service {
         handler.removeCallbacksAndMessages(null);
         if (manager != null) LocationManagerCompat.removeUpdates(manager, onLocation);
         if (running == this) running = null;
-        if (listener != null && !reason.equals("page")) listener.onStopped(reason);
+        Timetable.planNotice(this); // ab hier gilt wieder der Plan
+        if (listener != null) listener.onStopped(reason);
     }
 
     @Override
