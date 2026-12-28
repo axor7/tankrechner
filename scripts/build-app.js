@@ -11,7 +11,7 @@ const { version } = JSON.parse(await read('package.json'));
 
 await rm(path('www'), { recursive: true, force: true });
 await mkdir(path('www/vendor'), { recursive: true });
-for (const p of ['index.html', 'css', 'js']) await cp(path(p), path(`www/${p}`), { recursive: true });
+for (const p of ['index.html', 'css', 'js', 'icons']) await cp(path(p), path(`www/${p}`), { recursive: true });
 
 const bundle = (options) => build({ bundle: true, minify: true, target: 'es2022', absWorkingDir: fileURLToPath(root), logLevel: 'warning', ...options });
 
