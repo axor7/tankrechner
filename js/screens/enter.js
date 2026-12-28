@@ -36,7 +36,7 @@ registerSheet('add', () => {
   return sheet({
     kind: 'bottom', title: 'Was gibt’s?',
     body: h('div', { class: 'tile-grid' },
-      tile('calendar-x', 'Ich kann nicht', 'Ein Tag, krank, Urlaub', 'blue', () => (next ? openSheet('cancel', { date: next }) : openSheet('absence', { pid: mine }))),
+      tile('calendar-x', 'Ich kann nicht', 'Ein Tag oder länger', 'blue', () => (next ? openSheet('cancel', { date: next }) : openSheet('absence', { pid: mine }))),
       tile('car', 'Extra-Fahrt', 'Außer der Reihe', '', () => openSheet('extra')),
       tile('calculator', 'Fahrt ausrechnen', 'Was kostet es?', 'yellow', openTripCalc),
       tile('hand-coins', pays ? 'Bezahlen' : 'Geld bekommen', pays ? 'Deinen Teil abgeben' : 'Zahlung abhaken', '', () => goTo('money'))),
@@ -90,7 +90,7 @@ registerSheet('cancel', ({ date }) => {
   const options = [
     ['all', `${cap(relWhen(date))}, ganzer Tag`, longDay(date)],
     ...(mineDirs.length > 1 ? [['hin', 'Nur die Hinfahrt', `Zurück fährst du mit${start('rueck')}`], ['rueck', 'Nur die Rückfahrt', `Hin fährst du mit${start('hin')}`]] : []),
-    ['longer', 'Länger weg', 'Urlaub, krank oder Praktikum'],
+    ['longer', 'Länger weg', 'Urlaub, Praktikum oder etwas anderes'],
   ];
   if (!options.some(([k]) => k === off.pick)) off.pick = 'all';
   const dirs = off.pick === 'hin' || off.pick === 'rueck' ? [off.pick] : all;

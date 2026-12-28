@@ -85,9 +85,9 @@ export function setPlan(pid, hin, rueck, rhythm = {}) {
   log(`Rhythmus von ${nameOf(pid)} ab ${fmtDate(from)}: ${RHYTHM_TEXT(rhythm)}${rhythm.mode === 'flex' ? '' : `, ${planText(hin, rueck)}`}`);
 }
 
-// ---------- Abwesenheit (Urlaub, krank …) ----------
+// ---------- Abwesenheit (Urlaub, Praktikum …) ----------
 
-const ABS_TEXT = { vacation: 'Urlaub', sick: 'krank', other: 'abwesend' };
+const ABS_TEXT = { vacation: 'Urlaub', other: 'abwesend' };
 const span = (from, until) => (until && until !== from ? `${fmtDate(from)} – ${fmtDate(until)}${until.slice(0, 4)}` : `${fmtDate(from)}${from.slice(0, 4)}`);
 
 /** Abwesenheit eintragen: an diesen Tagen fährt die Person nicht (zahlt nichts); ist sie Fahrer, fallen ihre Fahrten aus. */

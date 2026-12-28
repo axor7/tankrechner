@@ -15,6 +15,7 @@ import { rhythmEditor } from './day.js';
 import { openTripCalc } from './tripcalc.js';
 import { nameOf, shortLabel, rhythmText } from '../plan.js';
 import { stateName } from '../holidays.js';
+import { legalPages } from '../legal.js';
 import { fmtEuro } from '../ui.js';
 
 const rerender = () => update(() => {});
@@ -141,11 +142,12 @@ function welcome() {
       h('p', {}, 'Zusammen fahren.', h('br'), 'Sprit fair teilen.')),
     h('div', { class: 'welcome-actions' },
       btn('Fahrgemeinschaft gründen', { kind: 'yellow', full: true, onClick: () => update((s) => { s.ui.welcomeDone = true; s.ui.setupStep = 0; }) }),
-      btn('Ich habe eine Einladung', { kind: 'glass', full: true, onClick: () => openSheet('join') }),
+      btn('Ich fahre nur mit', { kind: 'glass', full: true, onClick: () => openSheet('join') }),
       h('div', { class: 'welcome-links' },
         text('Anmelden', () => update((s) => { s.ui.flow = 'login'; })),
         text('Nur ausrechnen', openTripCalc),
-        text('Beispiel ansehen', data.example))));
+        text('Beispiel ansehen', data.example)),
+      legalPages().length ? h('div', { class: 'welcome-legal' }, legalPages().map(([title, url]) => h('a', { href: url, target: '_blank', rel: 'noopener' }, title))) : null));
 }
 
 const join = { code: '' };

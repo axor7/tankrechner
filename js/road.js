@@ -26,7 +26,7 @@ export function roadPath(n, { left, right, top, step }) {
 }
 
 /** Abstand der Halte: füllt die freie Höhe, bleibt aber immer lesbar (bei wenigen Halten darf er größer sein). */
-export const roadStep = (n, free) => (n > 1 ? Math.max(84, Math.min(n < 4 ? 190 : 124, Math.floor(free / (n - 1)))) : 0);
+export const roadStep = (n, free) => (n > 1 ? Math.max(76, Math.min(n < 4 ? 190 : 124, Math.floor(free / (n - 1)))) : 0);
 
 /** Der gelbe Ring aus dem Logo: immer das Ziel. */
 export const ring = (size = 48) => h('span', { class: 'ring-mark', 'aria-hidden': 'true', style: { width: `${size}px`, height: `${size}px`, borderWidth: `${Math.round(size * 0.3)}px` } });
@@ -41,7 +41,7 @@ export function road(stops, { width, free }) {
   const right = width - left;
   const top = 34;
   const { points, path } = roadPath(stops.length, { left, right, top, step });
-  const height = top + step * (stops.length - 1) + 40;
+  const height = top + step * (stops.length - 1) + 36;
   const labelWidth = width - left - 62 - 12;
   return h('div', { class: 'road', style: { width: `${width}px`, height: `${height}px` } },
     svg('svg', { 'aria-hidden': 'true', width, height },
@@ -76,13 +76,13 @@ export function landscape({ trees = true } = {}) {
  */
 export function moneyLanes(lanes, target, { width, step = 88 }) {
   const n = lanes.length;
-  const mx = width - 66;
+  const mx = width - (width < 350 ? 48 : 66);
   const y = (i) => 34 + i * step;
   const my = n === 1 ? y(0) : (y(0) + y(n - 1)) / 2;
   const height = y(n - 1) + 44;
-  const bend = Math.max(90, mx - 150);
-  const lane = (i) => `M48 ${y(i)}H${bend}C${mx - 60} ${y(i)} ${mx - 90} ${my} ${mx} ${my}`;
-  const dash = (i) => `M${bend + 4} ${y(i)}C${mx - 60} ${y(i)} ${mx - 90} ${my} ${mx - 40} ${my}`;
+  const bend = Math.max(164, mx - 150); // davor steht der Betrag
+  const lane = (i) => `M48 ${y(i)}H${bend}C${mx - 50} ${y(i)} ${mx - 80} ${my} ${mx} ${my}`;
+  const dash = (i) => `M${bend + 4} ${y(i)}C${mx - 50} ${y(i)} ${mx - 80} ${my} ${mx - 40} ${my}`;
   return h('div', { class: 'lanes', style: { width: `${width}px`, height: `${height}px` } },
     svg('svg', { 'aria-hidden': 'true', width, height },
       ...lanes.map((_, i) => svg('path', { d: lane(i), class: 'lane' })),

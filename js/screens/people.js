@@ -66,7 +66,7 @@ function planRows(p) {
   const can = model().canDrive(p);
   return [
     row({ lead: lead('repeat'), title, sub, onClick: () => openSheet('rhythm', { pid }) }),
-    row({ lead: lead('palm-tree'), title: 'Urlaub oder krank', sub: absenceText(p) || 'nichts eingetragen', onClick: () => openSheet('absence', { pid }) }),
+    row({ lead: lead('palm-tree'), title: 'Länger weg', sub: absenceText(p) || 'Urlaub oder etwas anderes', onClick: () => openSheet('absence', { pid }) }),
     row({ lead: lead('car'), title: can || c ? carName(c, c ? null : p) : 'Selbst fahren', sub: c ? carText(c) : can ? 'Auto eintragen' : pid === me() ? 'Du kannst einspringen, wenn jemand ausfällt' : 'Kann einspringen, wenn jemand ausfällt', onClick: () => openSheet('car', { pid }) }),
   ];
 }

@@ -97,7 +97,7 @@ export function renderWeek(el) {
 
   el.append(h('section', { class: 'week' },
     h('div', { class: 'week-head' },
-      h('div', {}, h('h1', { class: named ? '' : 'long' }, title), h('p', {}, `${named ? `${rangeText(monday, days.at(-1).date)}, ` : ''}KW ${isoWeek(monday).week}`)),
+      h('div', {}, h('h1', { class: named ? '' : 'long' }, title), h('p', {}, `${named ? `${rangeText(monday, days.at(-1).date)}, ` : ''}KW ${isoWeek(monday).week}`)),
       h('div', { class: 'week-move' }, roundBtn('chevron-left', 'Vorige Woche', () => move(-1)), roundBtn('chevron-right', 'Nächste Woche', () => move(1)))),
     h('div', { class: `wk-grid ${days.length > 5 ? 'seven' : ''}` },
       h('div', { class: 'wk-names', 'aria-hidden': 'true' }, people.map((x) => h('span', { class: 'wk-name' }, x.id === mine ? 'Du' : x.name)), h('span', { class: 'wk-foot-name' }, 'Dein Teil in €')),
@@ -106,6 +106,6 @@ export function renderWeek(el) {
       : note(`${admin ? 'Tippen trägt jemanden ein oder aus.' : 'Tippen in deiner Zeile trägt dich ein oder aus.'}${dirsNow().length > 1 ? ' Ein halber Kreis fährt nur hin oder nur zurück mit.' : ''}`),
     h('div', { class: 'week-sum' }, h('span', {}, h('span', {}, monday > now ? 'Dein Sprit, voraussichtlich' : monday === now ? 'Dein Sprit diese Woche' : 'Dein Sprit in der Woche'), paid ? h('small', {}, paid) : null), h('strong', {}, fmtEuro(w.share))),
     p ? h('div', { class: 'list week-list' },
-      row({ lead: icon('palm-tree', { size: 24 }), title: 'Urlaub oder krank', sub: absenceText(p) || 'Tage auf einmal austragen', onClick: () => openSheet('absence', { pid: mine }) }),
+      row({ lead: icon('palm-tree', { size: 24 }), title: 'Länger weg', sub: absenceText(p) || 'Tage auf einmal austragen', onClick: () => openSheet('absence', { pid: mine }) }),
       row({ lead: icon('repeat', { size: 24 }), title: 'Dein Rhythmus', sub: rhythmText(p), onClick: () => openSheet('rhythm', { pid: mine }) })) : null));
 }

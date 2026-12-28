@@ -19,11 +19,10 @@ const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFracti
 
 // ---------- Fenster: ein Tag ----------
 
-/** „Jonas ist krank“, „Jonas hat Urlaub“, „Jonas fährt nicht“ */
+/** „Jonas hat Urlaub“, „Jonas ist nicht da“, „Jonas fährt nicht“ */
 function absentText(pid, date) {
   const abs = absenceOn(personById(pid), date);
   const n = nameOf(pid);
-  if (abs?.reason === 'sick') return `${n} ist krank`;
   if (abs?.reason === 'vacation') return `${n} hat Urlaub`;
   if (abs) return `${n} ist nicht da`;
   return `${n} fährt nicht`;
@@ -296,7 +295,7 @@ export function absenceEditor(pid, { onSaved } = {}) {
       trail: (a.src === 'profile' && mine && inGroup()) || (a.src !== 'profile' && isAdmin())
         ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Löschen', onclick: () => attempt(() => removeAbsence(pid, a.id)) }, icon('trash-2', { size: 22 })) : null,
     }))) : null,
-    seg([['vacation', 'Urlaub'], ['sick', 'Krank'], ['other', 'Sonstiges']], abs.reason, (v) => { abs.reason = v; redraw(); }),
+    seg([['vacation', 'Urlaub'], ['other', 'Anderer Grund']], abs.reason, (v) => { abs.reason = v; redraw(); }),
     h('div', { class: 'two' },
       field('Von', h('input', { type: 'date', value: abs.from, onchange: (e) => { abs.from = e.target.value; if (abs.until && abs.until < abs.from) abs.until = abs.from; redraw(); } })),
       field('Bis', h('input', { type: 'date', value: abs.until, min: abs.from, onchange: (e) => { abs.until = e.target.value; redraw(); } }))),

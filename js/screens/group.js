@@ -10,6 +10,7 @@ import { applyPriceMode, sortedStations, liveFuel, loadStations, stationsLoading
 import { data, fullStops, displayRoute } from '../engine.js';
 import { miniMap } from '../minimap.js';
 import { formatVersion, loadedVersion } from '../version.js';
+import { legalPages } from '../legal.js';
 import { h, icon, section, list, row, switchRow, seg, btn, note, banner, field, avatar, dot, initials, personColor, roundBtn, registerSheet, openSheet, backSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
 import { landscape } from '../road.js';
 import { groupList, joinForm } from './start.js';
@@ -88,7 +89,7 @@ function mapHead(admin) {
   const pins = stops.map((s) => (s.id === 'dest' ? { lat: s.lat, lng: s.lng, cls: 'dest' }
     : s.pids?.length ? { lat: s.lat, lng: s.lng, color: personColor(s.pids[0]), text: initials(nameOf(s.pids[0])) } : null)).filter(Boolean);
   return h('div', { class: 'group-map' },
-    miniMap({ id: 'group', still: true, pad: [70, 40, 40, 40], key: [stops.map((s) => `${s.lat},${s.lng}`).join(';'), r?.key, r?.distance].join('|'), stops: pins, coords: r?.coords }),
+    miniMap({ id: 'group', still: true, pad: [94, 44, 52, 44], key: [stops.map((s) => `${s.lat},${s.lng}`).join(';'), r?.key, r?.distance].join('|'), stops: pins, coords: r?.coords }),
     h('button', { type: 'button', class: 'gm-open', 'aria-label': 'Strecke ansehen', onclick: toRoute }), head);
 }
 
@@ -436,8 +437,9 @@ registerSheet('about', () => sheet({
       row({ title: 'Beispiel laden', onClick: data.example }),
       row({ title: 'Einrichtung erneut starten', onClick: () => { closeSheet(); adminSet((s) => { s.setupDone = false; s.ui.setupStep = 0; }); } }),
       row({ title: 'Alles löschen', tone: 'bad', onClick: data.reset })) : null,
+    legalPages().length ? list(...legalPages().map(([title, url]) => row({ title, onClick: () => window.open(url, '_blank', 'noopener') }))) : null,
     note(formatVersion(loadedVersion())),
-    note('Ohne Konto bleiben alle Daten auf diesem Gerät. Karte: © OpenStreetMap-Mitwirkende. Routen: OSRM und Valhalla (FOSSGIS). Adresssuche: Photon. Spritpreise: tankerkoenig.de (CC BY 4.0). Verkehrsmeldungen: Autobahn GmbH des Bundes. Ferien und Feiertage: OpenHolidays. QR-Code: qrcode-generator (MIT). Symbole: Lucide (ISC). Schrift: Barlow (OFL).'),
+    note('Ohne Konto bleiben alle Daten auf diesem Gerät. Karte: OpenFreeMap, © OpenMapTiles, © OpenStreetMap-Mitwirkende. Routen: OSRM und Valhalla (FOSSGIS). Adresssuche: Photon. Spritpreise: tankerkoenig.de (CC BY 4.0). Verkehrsmeldungen: Autobahn GmbH des Bundes. Ferien und Feiertage: OpenHolidays. QR-Code: qrcode-generator (MIT). Symbole: Lucide (ISC). Schrift: Barlow (OFL).'),
   ],
 }));
 

@@ -216,7 +216,7 @@ export function renderRide(el, { wide = false, upright = false } = {}) {
   const stops = roadStops(date, dir, mine);
   const width = roadWidth();
   // Freie Höhe für die Straße: Bildschirm minus Kopf, Uhrzeiten, Satz, Knöpfe und Leiste
-  const free = window.innerHeight - (wide ? (upright ? window.innerHeight - 470 : 392) : 494);
+  const free = window.innerHeight - (wide ? (upright ? window.innerHeight - 380 : 392) : 494);
 
   const me1 = personById(mine);
   const canTake = !driver && me1 && model().canDrive(me1) && !absenceOn(me1, date) && (info.riders[dir] || []).length > 0;
