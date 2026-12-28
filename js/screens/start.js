@@ -134,7 +134,7 @@ function welcome() {
   return h('div', { class: 'flow welcome' },
     h('div', { class: 'welcome-top' },
       h('span', { class: 'app-mark big' }, '⛽'),
-      h('h1', {}, 'Tankrechner'),
+      h('h1', {}, 'Spritfair'),
       h('p', { class: 'flow-text' }, 'Fahrgemeinschaft planen und Spritkosten fair teilen.')),
     h('div', { class: 'welcome-actions' },
       btn('Ich fahre', { kind: 'primary', full: true, ic: 'car', onClick: () => update((s) => { s.ui.welcomeDone = true; s.ui.setupStep = 0; }) }),

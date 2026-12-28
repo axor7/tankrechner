@@ -324,7 +324,7 @@ function invitePersonal(pid) {
     qrCode(link, { onReady: rerender }),
     note(`Dieser Link gehört nur zum Platz „${p.name}“ – wer ihn öffnet, bestätigt nur noch.`),
     h('div', { class: 'two' },
-      btn('Link teilen', { kind: 'primary', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Tankrechner', text: `Hi ${p.name}, hier ist dein Platz in „${groupName()}“:`, url: link }) }),
+      btn('Link teilen', { kind: 'primary', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Spritfair', text: `Hi ${p.name}, hier ist dein Platz in „${groupName()}“:`, url: link }) }),
       btn('Kopieren', { kind: 'tinted', full: true, ic: 'copy', disabled: !link, onClick: () => copyText(link, 'Link kopiert') })));
 }
 
@@ -341,7 +341,7 @@ registerSheet('invite', () => {
         qrCode(link, { onReady: rerender }),
         h('div', { class: 'code' }, code || '…'),
         h('div', { class: 'two' },
-          btn('Link teilen', { kind: 'primary', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Tankrechner', text: `Komm in unsere Fahrgemeinschaft „${groupName()}“ – Code ${code}`, url: link }) }),
+          btn('Link teilen', { kind: 'primary', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Spritfair', text: `Komm in unsere Fahrgemeinschaft „${groupName()}“ – Code ${code}`, url: link }) }),
           btn('Code kopieren', { kind: 'tinted', full: true, ic: 'copy', disabled: !code, onClick: () => copyText(code, 'Code kopiert') }))),
       open.length ? section('Persönlich einladen', list(...open.map((p) => row({ lead: avatar(p.id, 'm'), title: p.name, sub: 'ohne App', onClick: () => openSheet('person', { pid: p.id }) })))) : null,
       btn('Neuen Code erstellen', { kind: 'plain', full: true, onClick: () => { if (confirm('Neuen Link und Code erstellen? Die alten funktionieren dann nicht mehr.')) attempt(renewInvite); } }),
