@@ -1,7 +1,7 @@
 // Datenmodell v2 (reine Logik, ohne DOM – wird getestet).
 //
 // Wer fährt wann? Von oben nach unten, die jüngere Angabe gewinnt:
-//   einzelner Tag (selbst oder vom Fahrer eingetragen) · Abwesenheit (Urlaub, krank …) ·
+//   einzelner Tag (selbst oder vom Fahrer eingetragen) · Abwesenheit (Urlaub …) ·
 //   fahrfreie Zeit (Schulferien, Feiertage, eigene Zeiträume) · Rhythmus (immer / bestimmte Wochen / nach Absprache).
 // Daten kommen aus zwei Quellen:
 //   • gemeinsame Daten (nur Admins ändern): Personen, Ziel, Auto, Tage (Admin-Änderungen), Zahlungen …
