@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="widget_corner">24dp</dimen>
+    <!-- Jedes Widget enthält ein helles und ein dunkles Bild, sichtbar ist das zum Gerät passende (values-night) -->
+    <item name="widget_day" type="dimen" format="float">1</item>
+    <item name="widget_night" type="dimen" format="float">0</item>
+</resources>

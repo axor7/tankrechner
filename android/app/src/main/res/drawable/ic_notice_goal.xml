@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Der Ring aus dem Logo: das Ziel -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12 4.500A7.500 7.500 0 1 0 12 19.500A7.500 7.500 0 1 0 12 4.500Z"
+        android:strokeColor="#F0A500"
+        android:strokeWidth="6" />
+</vector>

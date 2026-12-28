@@ -24,6 +24,74 @@
 
         </activity>
 
+        <!-- Widgets. Die Namen (android:name) nach der ersten Veröffentlichung nicht mehr ändern, sonst verschwinden
+             sie vom Startbildschirm. -->
+        <receiver
+            android:name=".Widgets$Ride"
+            android:exported="false"
+            android:label="@string/widget_ride_small">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ride_small" />
+        </receiver>
+        <receiver
+            android:name=".Widgets$RideWide"
+            android:exported="false"
+            android:label="@string/widget_ride_wide">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ride_wide" />
+        </receiver>
+        <receiver
+            android:name=".Widgets$Week"
+            android:exported="false"
+            android:label="@string/widget_week">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_week" />
+        </receiver>
+        <receiver
+            android:name=".Widgets$Money"
+            android:exported="false"
+            android:label="@string/widget_money">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_money" />
+        </receiver>
+
+        <!-- Wecker für Widgets und Mitteilungen; nach Neustart, Update oder neuer Uhrzeit neu stellen -->
+        <receiver
+            android:name=".Timetable"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- „Losfahren“ in der Mitteilung -->
+        <activity
+            android:name=".DepartActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -40,6 +108,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- damit die Seite merkt, ob das Gerät offline ist (navigator.onLine) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Erinnerung vor der Fahrt (gefragt wird erst beim Einschalten), ab Android 16 auch oben in der Statusleiste -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- „Meinen Standort verwenden“ bei der Adresse; Geräte ohne GPS bleiben im Store erlaubt -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

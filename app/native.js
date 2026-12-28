@@ -7,6 +7,7 @@ import { Share } from '@capacitor/share';
 
 const SaveFile = registerPlugin('SaveFile'); // android/app/src/main/java/…/SaveFilePlugin.java
 const Look = registerPlugin('Look'); // …/LookPlugin.java
+const Glance = registerPlugin('Glance'); // …/GlancePlugin.java
 
 Look.addListener('night', ({ night }) => { window.systemDark = night; window.applyTheme(); }); // js/theme.js
 
@@ -19,6 +20,16 @@ window.nativeApp = {
     for (const [bar, at] of [[SystemBarType.StatusBar, top], [SystemBarType.NavigationBar, bottom]]) if (at) SystemBars.setStyle({ bar, style: at.dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
   },
   saveFile: (name, text, type) => SaveFile.save({ name, text, type }),
+  glance: {
+    set: (outlook) => Glance.set({ outlook }), // JSON aus js/glance.js
+    // state, remind: → { minutes, allowed, live: 'on' | 'off' | 'none', canAdd }
+    state: () => Glance.state(),
+    remind: (minutes) => Glance.remind({ minutes }), // 0 = aus; fragt beim ersten Mal nach der Erlaubnis
+    settings: (live) => Glance.settings({ live }),
+    addWidget: (kind) => Glance.addWidget({ kind }),
+    depart: (id) => Glance.depart({ id }), // der Fahrer ist auf „Losfahren“ gegangen
+    onOpen: (fn) => { Glance.addListener('open', fn); },
+  },
 };
 
 // Android WebView kennt kein navigator.share und erlaubt das Kopieren nicht überall
