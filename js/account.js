@@ -264,10 +264,14 @@ async function reloadProfiles() {
     const own = rows.find((r) => r.userId === user.id);
     profileSync.remoteLoaded({ data: own?.data || {}, version: own?.version ?? null }, known);
     const personOf = new Map(mem.map((m) => [m.user_id, m.person_id]));
-    // Eigenes Profil: der Stand auf diesem Gerät, solange der Server ihn noch nicht (oder schon einen neueren) hat
-    const mine = own && !profileSync.pendingCount && own.version === profileSync.version ? own.data : myProfile();
+    // Eigenes Profil: der Stand auf diesem Gerät, solange der Server ihn noch nicht (oder schon einen neueren) hat.
+    // Wer gerade erst dabei ist, hat dort noch gar keine Zeile – auch dann gilt das Gerät.
+    const mine = !profileSync.pendingCount && (own?.version ?? null) === profileSync.version ? own?.data || {} : myProfile();
     const list = rows.map((r) => ({ userId: r.userId, personId: personOf.get(r.userId) || null, ...(r.userId === user.id ? { data: mine } : { data: r.data, version: r.version }) }));
-    for (const m of mem) if (m.person_id && !list.some((p) => p.userId === m.user_id)) list.push({ userId: m.user_id, personId: m.person_id, data: {} });
+    for (const m of mem) {
+      const data = m.user_id === user.id ? mine : {};
+      if ((m.person_id || Object.keys(data).length) && !list.some((p) => p.userId === m.user_id)) list.push({ userId: m.user_id, personId: m.person_id, data });
+    }
     const me = mem.find((m) => m.user_id === user.id);
     if (me) { meta.personId = me.person_id; meta.role = me.role; store(META_KEY, meta); }
     if (membersChanged || !same(list, state.profiles)) setProfiles(list);
@@ -710,10 +714,12 @@ export async function signUp(name, email, password) {
 }
 
 export async function signOut() {
+  const guest = isGuest();
   // Ohne Konto kommt niemand zurück: Plätze freigeben, damit sie mit der Einladung neu übernommen werden können
-  if (isGuest()) for (const g of await cloud.myGroups()) await leaveGroup(g.id);
+  if (guest) for (const g of await cloud.myGroups()) await leaveGroup(g.id);
   if (inGroup()) { await settleCurrent(); resetToLocal(); }
-  await pushAccountNow();
+  if (guest) { pendingAccount = {}; await cloud.clearAccount(); } // sonst lägen Name, Adresse und PayPal für immer auf dem Server
+  else await pushAccountNow();
   await cloud.signOut();
   forgetRoutes();
   user = null;
