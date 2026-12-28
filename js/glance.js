@@ -123,6 +123,7 @@ let sent = '';
 let timer = 0;
 function pass() {
   clearTimeout(timer);
+  timer = 0;
   const next = JSON.stringify(outlook());
   if (next === sent) return;
   sent = next;
@@ -140,7 +141,7 @@ export function initGlance(open) {
   if (!glance()) return;
   glance().onOpen(open);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pass(); // sonst ginge eine Änderung kurz vor dem Schließen verloren
+    if (document.hidden) { if (timer) pass(); } // sonst ginge eine Änderung kurz vor dem Schließen verloren
     else { sent = ''; passOutlook(); } // neuer Zeitstempel, auch wenn sich nichts geändert hat
   });
 }

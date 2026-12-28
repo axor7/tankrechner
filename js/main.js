@@ -241,7 +241,7 @@ function render() {
     // Admins: Sperrungen im Blick behalten (für den Hinweis auf „Fahrt“)
     if (isAdmin() && state.destination?.lat) { routeInfo('hin'); if (state.roundTrip !== false) routeInfo('rueck'); loadTraffic(); }
   } else if (flow === 'setup') ensureHolidays(); // Bundesland schon beim Einrichten zeigen
-  passOutlook();
+  if (!['loading', 'switching'].includes(flow)) passOutlook(); // vorher fehlt die Gruppe noch
   if (wanted && !flow) setTimeout(openWanted, 0);
   else if (flow !== 'loading') wanted = null;
 }

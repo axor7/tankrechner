@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.graphics.drawable.IconCompat;
@@ -141,7 +142,7 @@ final class RideNotice {
                 .addAction(0, "Ich kann nicht", GlancePlugin.open(context, "rides", ride.optString("date")));
             if (!driver) notice.addAction(0, "Bin da", share(context, ride.optString("here")));
             else if (!ride.optString("nav").isEmpty()) notice.addAction(0, "Losfahren", DepartActivity.intent(context, id));
-            return notice.build();
+            return live(notice);
         }
 
         JSONArray stops = Outlook.list(ride, "stops");
@@ -159,7 +160,15 @@ final class RideNotice {
             .setStyle(progress(context, stops, next));
         if (next < last) notice.addAction(0, to.optString("done", "Weiter"), Timetable.intent(context, Timetable.PASS, to.optString("name")));
         notice.addAction(0, "Beenden", Timetable.intent(context, Timetable.GONE, id));
-        return notice.build();
+        return live(notice);
+    }
+
+    /** Die erste Fassung von Android 16 nimmt nur eingefärbte Mitteilungen als Live-Mitteilung an, alle späteren nur nicht eingefärbte. */
+    private static Notification live(NotificationCompat.Builder notice) {
+        Notification built = notice.build();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || built.hasPromotableCharacteristics()) return built;
+        Notification colored = notice.setColorized(true).build();
+        return colored.hasPromotableCharacteristics() ? colored : built;
     }
 
     /** Der Balken: je Abschnitt so lang wie geplant, Punkte in den Farben der Leute, das Auto am letzten erledigten Halt. */
