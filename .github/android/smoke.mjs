@@ -45,9 +45,9 @@ async function js(expression, wait = true) {
   return result.result.value;
 }
 const click = (text) => js(`(() => { const e = [...document.querySelectorAll('dialog[open] button, dialog[open] .row, #screen button')].find((x) => x.textContent.includes(${JSON.stringify(text)})); if (!e) throw new Error('nicht gefunden: ' + ${JSON.stringify(text)}); e.click(); return true; })()`);
-const tab = (text) => js(`[...document.querySelectorAll('#tabs button')].find((x) => x.textContent.startsWith(${JSON.stringify(text)})).click()`);
+const tab = (text) => js(`[...document.querySelectorAll('#tabs button')].find((x) => x.textContent.includes(${JSON.stringify(text)})).click()`);
 const screen = () => js(`document.body.dataset.screen + (document.getElementById('sheet').open ? '+fenster' : '')`);
-const painted = () => until('gezeichnet', async () => { const t = await js(`performance.getEntriesByName('first-contentful-paint')[0]?.startTime`); return t && `sichtbar nach ${Math.round(t)} ms`; });
+const painted = () => until('gezeichnet', async () => { const t = await js(`performance.getEntriesByName('first-contentful-paint')[0]?.startTime`); return t && `geladen nach ${await js(`Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)`)} ms, sichtbar nach ${Math.round(t)} ms`; });
 const back = async () => { sh('input keyevent 4'); await sleep(900); };
 const tapNode = (re) => {
   sh('uiautomator dump /sdcard/ui.xml'); const xml = sh('cat /sdcard/ui.xml');
