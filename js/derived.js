@@ -1,11 +1,9 @@
 // Berechnete Werte für die Ansichten: Wochen, Kosten, offene Beträge, nächste Fahrten.
 import { state, model, liveSnap, allRoutes, frozenWeeks, todayIso, personById } from './state.js';
 import { deriveWeeks, dirsOf, effectivePayments, paymentStates, tripSnap } from './model.js';
-import { calcTrip, aggregate, mondayOf, addDays, weekDates, isoWeek, DIRECTIONS } from './calc.js';
-import { weeklyDebts, withPayments, openByPair, payKey } from './debts.js';
-import { fmtDate } from './ui.js';
+import { calcTrip, mondayOf, addDays, weekDates, DIRECTIONS } from './calc.js';
+import { weeklyDebts, withPayments, openByPair } from './debts.js';
 
-export const weekLabel = (monday) => `KW ${isoWeek(monday).week} (${fmtDate(monday)} – ${fmtDate(addDays(monday, 6))})`;
 export const dirsNow = () => dirsOf(state);
 /** Werte der Woche dieses Tages: festgehalten oder aktuell. */
 export const weekOf = (date) => frozenWeeks()[mondayOf(date)] || liveSnap(mondayOf(date));
@@ -172,36 +170,3 @@ export function myWeek(me, monday) {
   }
   return { done, planned, trips };
 }
-
-/** Nächste Tage (ab heute), an denen jemand fährt – zusammengefasst je Tag. me: nur Tage, an denen ich dabei bin. */
-export function nextDays(me, limit = 5, horizon = 42) {
-  const m = model();
-  const out = [];
-  const t0 = todayIso();
-  for (let k = 0; k < horizon && out.length < limit; k++) {
-    const date = addDays(t0, k);
-    const info = m.dayInfo(date);
-    const dirs = dirsNow().filter((dir) => info.driver[dir] && info.riders[dir].length && (!me || info.riders[dir].includes(me)));
-    if (!dirs.length) continue;
-    const people = [...new Set(dirs.flatMap((dir) => info.riders[dir]))];
-    const driver = info.driver[dirs[0]];
-    const share = me ? dirs.reduce((a, dir) => a + (tripResult(date, dir)?.result.shares[me] || 0), 0) : 0;
-    out.push({ date, dirs, people, driver, share });
-  }
-  return out;
-}
-
-/** Was kostet mich eine Fahrt (Hin) typischerweise? Nächste Fahrt, sonst ganze Fahrt geteilt durch die üblichen Mitfahrer. */
-export function perTrip(me) {
-  const t0 = todayIso();
-  for (let k = 0; k < 42; k++) {
-    const date = addDays(t0, k);
-    for (const dir of dirsNow()) {
-      const r = tripResult(date, dir);
-      if (r && (!me || r.result.shares[me])) return { mine: me ? r.result.shares[me] : null, total: r.result.total, date, dir };
-    }
-  }
-  return null;
-}
-
-export { payKey, personById, aggregate };
