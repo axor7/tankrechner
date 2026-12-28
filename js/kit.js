@@ -30,8 +30,6 @@ export function section(title, content, { action, foot } = {}) {
 /** Gruppierte Liste (Zeilen untereinander in einer Karte). */
 export const list = (...rows) => h('div', { class: 'list' }, ...rows);
 
-/** Karte für freie Inhalte. */
-export const card = (...children) => h('div', { class: 'card' }, ...children);
 
 /**
  * Eine Zeile: vorne Kreis/Symbol, Titel + Untertitel, hinten Wert oder Bedienelement.
@@ -69,8 +67,6 @@ export function btn(label, { kind = 'tinted', ic, onClick, href, small = false, 
   return href ? h('a', { ...props, href, target: '_blank', rel: 'noopener' }, ...kids) : h('button', { ...props, type: 'button', onclick: onClick }, ...kids);
 }
 
-/** Knöpfe nebeneinander. */
-export const actions = (...btns) => h('div', { class: 'actions' }, ...btns.filter(Boolean));
 
 /** Kleiner, grauer Text. */
 export const note = (text) => h('p', { class: 'note' }, text);
@@ -88,14 +84,6 @@ export function banner({ tone = 'info', ic, lead, title, text, onClick, buttons 
 
 /** Beschriftetes Eingabefeld. */
 export const field = (label, control, hint) => h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), control, hint ? h('span', { class: 'field-hint' }, hint) : null);
-
-/** Plus/Minus-Zähler. */
-export function stepper(value, { min = 1, max = 9, onChange, format = String }) {
-  return h('div', { class: 'stepper' },
-    h('button', { type: 'button', 'aria-label': 'Weniger', disabled: value <= min, onclick: () => onChange(value - 1) }, '−'),
-    h('span', {}, format(value)),
-    h('button', { type: 'button', 'aria-label': 'Mehr', disabled: value >= max, onclick: () => onChange(value + 1) }, '+'));
-}
 
 // ---------- Personen ----------
 
@@ -117,9 +105,6 @@ export function avatar(pid, size = 'm', { cls = '', markApp = false } = {}) {
 
 /** Runder Kreis mit Symbol, z. B. vorne in einer Zeile. */
 export const dot = (ic, size = 44, cls = '') => h('span', { class: `av dot ${cls}`, 'aria-hidden': 'true', style: { '--s': `${size}px` } }, icon(ic, { size: Math.round(size * 0.52) }));
-
-/** Mehrere Kreise in einer Reihe. */
-export const faces = (pids, size = 's') => h('span', { class: 'faces' }, pids.map((id) => avatar(id, size)));
 
 /** „ohne App“ (nur in einer Fahrgemeinschaft) bzw. „nicht mehr dabei“. */
 export const noApp = (pid) => (personById(pid)?.archived ? h('span', { class: 'tag' }, 'nicht mehr dabei') : isPlaceholder(pid) ? h('span', { class: 'tag' }, 'ohne App') : null);
@@ -179,7 +164,6 @@ export function closeSheet() {
 }
 
 export const sheetIsOpen = () => !!current && !!dialog()?.open;
-export const sheetIs = (kind) => sheetIsOpen() && current.kind === kind;
 
 /**
  * Inhalt einer Seite: Titel (+ Untertitel), Inhalt, unten optional der Hauptknopf.

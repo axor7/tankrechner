@@ -14,7 +14,7 @@ import { legalPages } from '../legal.js';
 import { h, icon, section, list, row, switchRow, seg, btn, note, banner, field, avatar, dot, initials, personColor, roundBtn, registerSheet, onLeave, openSheet, backSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
 import { landscape } from '../road.js';
 import { groupList, joinForm } from './start.js';
-import { nameOf, shortLabel, absenceText, upcomingFree, span } from '../plan.js';
+import { nameOf, absenceText, upcomingFree, span } from '../plan.js';
 import { fmtPrice, fmtDuration } from '../ui.js';
 import { placeName } from '../dayroute.js';
 import { orderSeq, orderText } from './route.js';
@@ -78,7 +78,7 @@ function mapHead(admin) {
   const head = h('div', { class: 'map-head' },
     h('button', { type: 'button', class: 'pill-btn', 'aria-haspopup': 'dialog', onclick: () => { refreshGroups(); openSheet('groups'); } }, h('span', {}, groupName() || (isLoggedIn() ? 'Auf diesem Gerät' : 'Meine Fahrten')), icon('chevron-down', { size: 20 })),
     roundBtn('settings', 'Einstellungen', () => openSheet('settings')));
-  const toRoute = () => { update((s) => { s.ui.screen = 'route'; }); window.scrollTo({ top: 0 }); };
+  const toRoute = () => { update((s) => { s.ui.screen = 'route'; }); };
   const ready = personById(state.defaultDriver)?.address?.lat && state.destination?.lat;
   if (!ready) {
     return h('div', { class: 'group-map is-empty' }, landscape(), head,
@@ -100,7 +100,7 @@ function routeRow() {
   const r = displayRoute('hin');
   const t = state.times || {};
   const facts = [r ? `${Math.round(r.distance / 1000)} km, ${fmtDuration(r.duration)}` : null, t.arrive ? `Ankunft ${t.arrive}` : null, state.roundTrip !== false && t.leave ? `zurück ${t.leave}` : null].filter(Boolean);
-  return row({ title: `${from} nach ${to}`, sub: facts.join(', ') || null, onClick: () => { update((s) => { s.ui.screen = 'route'; }); window.scrollTo({ top: 0 }); } });
+  return row({ title: `${from} nach ${to}`, sub: facts.join(', ') || null, onClick: () => { update((s) => { s.ui.screen = 'route'; }); } });
 }
 
 export function renderGroup(el) {

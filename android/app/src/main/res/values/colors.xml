@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hintergrund beim Start, gleich wie „bg“ in css/app.css -->
+<!-- Hintergrund beim Start, gleich wie --ride in css/app.css (hell und dunkel) -->
 <resources>
-    <color name="app_background">#F2F2F7</color>
+    <color name="app_background">#0B4EA2</color>
 </resources>

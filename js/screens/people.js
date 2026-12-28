@@ -9,7 +9,7 @@ import { addressInput } from '../address.js';
 import { qrCode } from '../qr.js';
 import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, isPlaceholder, registerSheet, onLeave, openSheet, backSheet, sheet, attempt, toast, copyText, shareText } from '../kit.js';
 import { landscape } from '../road.js';
-import { shortLabel, rhythmText, absenceText } from '../plan.js';
+import { shortLabel, absenceText } from '../plan.js';
 import { fmtPrice, fmtEuro } from '../ui.js';
 import { tripResult } from '../derived.js';
 import { placeName } from '../dayroute.js';
@@ -79,7 +79,7 @@ registerSheet('me', () => {
   if (!p) return null;
   return sheet({
     tone: 'blue',
-    hero: h('div', { class: 'me-hero' }, avatar(mine, 88, { cls: 'white-ring' }), h('div', {}, h('h1', {}, p.name), h('p', {}, p.address?.label ? shortLabel(p.address.label) : 'Adresse fehlt noch'))),
+    hero: h('div', { class: 'me-hero' }, avatar(mine, 88, { cls: 'white-ring' }), h('div', {}, h('h1', { class: p.name.length > 11 ? 'long' : '' }, p.name), h('p', {}, p.address?.label ? shortLabel(p.address.label) : 'Adresse fehlt noch'))),
     body: [
       section('An welchen Tagen fährst du?', dayButtons(p, true)),
       list(
@@ -247,7 +247,7 @@ registerSheet('person', ({ pid }) => {
   let name = p.name;
   return sheet({
     tone: 'blue',
-    hero: h('div', { class: 'me-hero' }, avatar(pid, 88, { cls: 'white-ring' }), h('div', {}, h('h1', {}, p.name), h('p', {}, claim ? 'hat die App' : inGroup() ? 'ohne App, du trägst ein' : shortLabel(p.address?.label) || 'Adresse fehlt noch'))),
+    hero: h('div', { class: 'me-hero' }, avatar(pid, 88, { cls: 'white-ring' }), h('div', {}, h('h1', { class: p.name.length > 11 ? 'long' : '' }, p.name), h('p', {}, claim ? 'hat die App' : inGroup() ? 'ohne App, du trägst ein' : shortLabel(p.address?.label) || 'Adresse fehlt noch'))),
     body: [
       section(`An welchen Tagen fährt ${p.name}?`, dayButtons(p, true)),
       inGroup() && !claim ? btn(`${p.name} einladen`, { kind: 'primary', full: true, ic: 'share', onClick: () => openSheet('invite-one', { pid }) }) : null,

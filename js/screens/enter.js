@@ -1,6 +1,6 @@
 // Der Plus-Knopf: „Was gibt’s?“ mit den vier Dingen, die man im Alltag einträgt.
 // Dazu die Seiten „Ich kann nicht“ (absagen) und „Extra-Fahrt“ (ein Tag außer der Reihe).
-import { state, update, model, personById, activePersons, todayIso } from '../state.js';
+import { update, model, personById, activePersons, todayIso } from '../state.js';
 import { addDays, fmtTime, weekdayIndex } from '../calc.js';
 import { absenceOn } from '../model.js';
 import { isAdmin, inGroup } from '../account.js';
@@ -20,7 +20,6 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 export function goTo(screen) {
   closeSheet();
   update((s) => { s.ui.screen = screen; });
-  window.scrollTo({ top: 0 });
 }
 
 // ---------- Was gibt’s? ----------

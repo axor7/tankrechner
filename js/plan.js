@@ -21,14 +21,6 @@ export function longDay(iso) {
   return `${WD_LONG[weekdayIndex(iso)]}, ${d}. ${MONTHS[m - 1]}`;
 }
 
-/** „Heute“, „Morgen“ oder „Freitag, 9. Oktober“ */
-export function relDay(iso) {
-  const t0 = todayIso();
-  if (iso === t0) return 'Heute';
-  if (iso === addDays(t0, 1)) return 'Morgen';
-  return longDay(iso);
-}
-
 /** „12.–24.10.“ bzw. „09.10.“ */
 export function span(from, until) {
   if (!until || until === from) return fmtDate(from);

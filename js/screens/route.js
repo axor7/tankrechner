@@ -318,7 +318,7 @@ export function trafficStatus() {
 
 // ---------- Seite ----------
 
-const back = () => { ui.pickVia = false; update((s) => { s.ui.screen = 'group'; }); window.scrollTo({ top: 0 }); };
+const back = () => { ui.pickVia = false; update((s) => { s.ui.screen = 'group'; }); };
 const hasRoute = () => !!personById(state.defaultDriver)?.address?.lat && !!state.destination?.lat;
 
 /** Bedienung auf der Karte: Zurück, Richtung und (Admins) „Weg ändern“. */

@@ -93,7 +93,6 @@ function syncMap() {
     if (s && !s.loading && s.list.length) setTimeout(() => map.fitLines(s.list.map((x) => x.coords)), 80);
     mapKeys.sugg = gk;
   }
-  map.setDirControl({ show: false, dir, onChange: () => {} });
 }
 
 setRouteHooks({
@@ -105,8 +104,8 @@ setRouteHooks({
 // ---------- Navigation ----------
 
 function go(screen) {
-  update((s) => { s.ui.screen = screen; });
-  window.scrollTo({ top: 0 });
+  if (state.ui.screen === screen) window.scrollTo({ top: 0, behavior: 'smooth' }); // noch einmal getippt: nach oben
+  else update((s) => { s.ui.screen = screen; });
 }
 
 /** Zurück-Pfeil des Bildschirms (Abläufe, „Strecke“). */
@@ -194,6 +193,8 @@ function renderOverview(out, mode) {
   renderMoney(money, { width: Math.max(280, mode === 'side' ? (inner - 80) / 2 : inner - 40) });
 }
 
+let place = ''; // welcher Bereich oder Schritt zuletzt zu sehen war
+
 function render() {
   const flow = currentFlow();
   const screen = ['rides', 'week', 'money', 'group', 'route'].includes(state.ui.screen) ? state.ui.screen : 'rides';
@@ -215,6 +216,8 @@ function render() {
     else ({ rides: renderRide, week: renderWeek, group: renderGroup, route: renderRoute })[screen](out);
     if (offlineShown) out.append(offlineNote());
   }
+  const now = [flow, screen, flow && state.ui.setupStep, flow && state.ui.memberStep].join();
+  if (now !== place) { place = now; window.scrollTo({ top: 0 }); } // Neues beginnt immer oben
   requestAnimationFrame(paintBars);
   if (focusKey) {
     const f = el.querySelector(`[data-focus-key="${focusKey}"]`);

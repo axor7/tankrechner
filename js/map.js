@@ -32,12 +32,6 @@ const INCIDENT = {
 const POPUP = { maxWidth: 300, autoPanPaddingTopLeft: [12, 64], autoPanPaddingBottomRight: [12, 12] };
 const incidentClass = (it) => (it.kind === 'closure' || it.kind === 'ramp' ? 'closure' : it.kind === 'short' ? 'short' : 'works');
 
-function priceColor(t) {
-  // t: 0 = günstigste, 1 = teuerste
-  const hue = 130 - 130 * t;
-  return `hsl(${hue} 70% 38%)`;
-}
-
 export class MapView {
   constructor(el, handlers) {
     this.h = handlers;
@@ -45,7 +39,6 @@ export class MapView {
     addBaseMap(this.map);
     this.stopLayer = L.layerGroup().addTo(this.map);
     this.routeLayer = L.layerGroup().addTo(this.map);
-    this.stationLayer = L.layerGroup().addTo(this.map);
     this.incidentLayer = L.layerGroup().addTo(this.map);
     this.suggestLayer = L.layerGroup().addTo(this.map);
     this.incidentMarkers = new Map();
@@ -54,8 +47,6 @@ export class MapView {
   }
 
   invalidate() { setTimeout(() => this.map.invalidateSize(), 50); }
-
-  closePopup() { this.map.closePopup(); }
 
   showAddMenu(latlng) {
     const box = document.createElement('div');
@@ -151,65 +142,6 @@ export class MapView {
     this.map.fitBounds(L.latLngBounds(it.shown || it.coords).pad(0.6), { maxZoom: 14 });
     const m = this.incidentMarkers.get(it.id);
     if (m) setTimeout(() => m.openPopup(), 350);
-  }
-
-  /** Umschalter Hinfahrt / Rückfahrt oben rechts auf der Karte. */
-  setDirControl({ show, dir, onChange }) {
-    if (!this.dirEl) {
-      const Ctl = L.Control.extend({
-        onAdd() {
-          const el = L.DomUtil.create('div', 'map-dir');
-          L.DomEvent.disableClickPropagation(el);
-          L.DomEvent.disableScrollPropagation(el);
-          return el;
-        },
-      });
-      this.dirCtl = new Ctl({ position: 'topright' });
-      this.dirCtl.addTo(this.map);
-      this.dirEl = this.dirCtl.getContainer();
-    }
-    this.dirEl.hidden = !show;
-    this.dirEl.replaceChildren(...[['hin', 'Hinfahrt'], ['rueck', 'Rückfahrt']].map(([d, label]) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = d === dir ? `active ${d}` : d;
-      b.textContent = label;
-      b.setAttribute('aria-pressed', String(d === dir));
-      b.onclick = () => onChange(d);
-      return b;
-    }));
-  }
-
-  setStations(stations, fuel, selectedId, onSelect) {
-    this.stationLayer.clearLayers();
-    const priced = stations.filter((s) => s[fuel] > 0);
-    if (!priced.length) return;
-    const prices = priced.map((s) => s[fuel]);
-    const min = Math.min(...prices);
-    const max = Math.max(...prices);
-    for (const s of priced) {
-      const t = max > min ? (s[fuel] - min) / (max - min) : 0;
-      const sel = s.id === selectedId;
-      const html = `<div class="station-pin${sel ? ' selected' : ''}${s.isOpen ? '' : ' closed'}" style="--c:${priceColor(t)}">${s[fuel].toFixed(3).replace('.', ',')}</div>`;
-      const m = L.marker([s.lat, s.lng], { icon: L.divIcon({ className: '', html, iconSize: [58, 24], iconAnchor: [29, 12] }), zIndexOffset: sel ? 900 : 0 });
-      const box = document.createElement('div');
-      box.className = 'station-popup';
-      const fmt = (v) => (v > 0 ? `${v.toFixed(3).replace('.', ',')} €` : '–');
-      box.innerHTML = `<strong>${escapeHtml(s.brand || s.name)}</strong><div class="muted">${escapeHtml(s.address)}</div>
-        <table><tr><td>E10</td><td>${fmt(s.e10)}</td></tr><tr><td>E5</td><td>${fmt(s.e5)}</td></tr><tr><td>Diesel</td><td>${fmt(s.diesel)}</td></tr></table>
-        <div class="${s.isOpen ? 'ok' : 'warn'}">${s.isOpen ? 'Geöffnet' : 'Geschlossen'}</div>`;
-      const b = document.createElement('button');
-      b.className = 'btn btn-small btn-primary';
-      b.textContent = sel ? 'Ausgewählt ✓' : 'Diese Tankstelle nutzen';
-      b.onclick = () => { this.map.closePopup(); onSelect(s.id); };
-      box.append(b);
-      m.bindPopup(box);
-      m.addTo(this.stationLayer);
-    }
-  }
-
-  focusStation(s) {
-    this.map.setView([s.lat, s.lng], Math.max(this.map.getZoom(), 14));
   }
 
   fit(stops, route) {

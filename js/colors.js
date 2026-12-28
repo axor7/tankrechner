@@ -13,9 +13,6 @@ const lum = (c) => {
   const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-/** Kontrast von Weiß auf dieser Farbe. */
-export const whiteContrast = (hex) => 1.05 / (lum(rgb(hex)) + 0.05);
-
 /** Anzeigefarbe zu einer gespeicherten Farbe. */
 export function tone(hex) {
   const key = String(hex || '').toLowerCase();

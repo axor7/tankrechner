@@ -175,7 +175,6 @@ body[data-offline] { --offline-h: 52px; }
 .icon-btn:disabled { opacity: .3; }
 .link-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 4px; color: var(--link); font-weight: 600; }
 .link-btn.danger { color: var(--bad); }
-.actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pills button { min-height: 52px; padding: 0 22px; border-radius: 26px; background: var(--soft); color: var(--soft-text); font-weight: 600; }
 .pills button.on { background: var(--main); color: var(--main-text); }
@@ -260,7 +259,7 @@ input:focus-visible, select:focus-visible { outline: none; border-color: var(--l
 input:disabled, select:disabled { opacity: .6; }
 select { padding-right: 44px; background: var(--page) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='%236f7f96' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center; }
 .fake-input { display: flex; align-items: center; color: var(--muted); }
-.mini-select { width: auto; max-width: 200px; height: 48px; padding: 0 40px 0 16px; border-radius: 24px; border-color: transparent; background-color: var(--soft); color: var(--soft-text); font-size: 17px; background-position: right 12px center; }
+.mini-select { width: auto; max-width: min(200px, 42vw); text-overflow: ellipsis; height: 48px; padding: 0 40px 0 16px; border-radius: 24px; border-color: transparent; background-color: var(--soft); color: var(--soft-text); font-size: 17px; background-position: right 12px center; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field-label { font-size: 16px; font-weight: 600; }
 .field-hint { color: var(--muted); font-size: 15px; }
@@ -274,8 +273,6 @@ select { padding-right: 44px; background: var(--page) url("data:image/svg+xml,%3
 .seg button { min-height: 48px; padding: 4px 8px; border-radius: 26px; color: var(--soft-text); font-size: 16px; line-height: 1.12; font-weight: 600; text-align: center; }
 .seg button.on { background: var(--main); color: var(--main-text); }
 .seg button:disabled { opacity: .6; }
-.stepper { display: flex; align-items: center; gap: 8px; }
-.stepper button { width: 48px; height: 48px; border-radius: 50%; background: var(--soft); color: var(--soft-text); font-size: 24px; text-align: center; }
 .addr { display: flex; align-items: center; gap: 6px; }
 .stop-input { position: relative; flex: 1; min-width: 0; }
 .suggest { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; max-height: 300px; overflow: auto; padding: 6px; border-radius: 20px; background: var(--page); box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(11 37 80 / .25); }
@@ -351,6 +348,7 @@ body[data-layout="phone"] .ride .btn.glass { background: color-mix(in srgb, #fff
 .stop-text { font-size: 17px; }
 .is-me .stop-time, .is-goal .stop-time { color: var(--yellow); }
 .is-small .stop-text { font-size: 16px; color: var(--pale); }
+@media (max-width: 759px) { .stop-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 
 /* ---------- Bereich Woche ---------- */
 
@@ -574,7 +572,9 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: 92dvh; border-r
 
 /* Du, Mitfahrer */
 .me-hero { display: flex; align-items: center; gap: 20px; padding: 6px 3px 8px; }
-.me-hero h1 { font-size: 40px; }
+.me-hero > div { min-width: 0; }
+.me-hero h1 { font-size: 40px; overflow-wrap: anywhere; }
+.me-hero h1.long { font-size: 28px; }
 .me-hero p { color: var(--pale); }
 .day-pills { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .day-pills button { height: 60px; border-radius: 26px; background: var(--soft); color: var(--soft-text); text-align: center; font-weight: 700; }
