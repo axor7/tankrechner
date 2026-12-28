@@ -63,6 +63,7 @@ async function check(name, fn) {
 const expect = async (want, fn = screen) => { let got; await until(`erwartet ${want}`, async () => { got = await fn(); if (got !== want) throw new Error(`ist ${got}`); return true; }, 8000); };
 
 console.log(sh('getprop ro.build.version.release'), sh('dumpsys webviewupdate').match(/Current WebView package.*/)?.[0]);
+sh('settings put global hide_error_dialogs 1'); // sonst verdeckt „Pixel Launcher reagiert nicht“ die App, wenn der Testrechner langsam ist
 await check('installieren', () => { adb('install', '-r', apk); });
 await check('starten', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await until('Willkommen', () => js(`document.querySelector('h1')?.textContent`)); const t = await painted(); await sleep(1500); await shot('1-willkommen'); return `${await js(`document.querySelector('h1').textContent`)}, ${t}`; });
 await check('Sicherheitsabstände', () => js(`(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)'; document.body.append(d); const c = getComputedStyle(d); const r = 'oben ' + c.paddingTop + ', unten ' + c.paddingBottom + ', Fenster ' + innerWidth + 'x' + innerHeight + ', Bildschirm ' + window.screen.height; d.remove(); return r; })()`));
