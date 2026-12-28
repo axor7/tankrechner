@@ -1,9 +1,13 @@
 # Baut die Test-APK und tippt sie auf virtuellen Handys durch. Ergebnis (APK, Bildschirmfotos) hängt am Lauf.
+# Startet bei Änderungen an der Verpackung von selbst, für alles andere von Hand: Actions → Android → Run workflow.
 name: Android
 on:
   workflow_dispatch:
   push:
-    paths: ['index.html', 'android/**', 'app/**', 'scripts/build-app.js', 'capacitor.config.json', 'package-lock.json', '.github/android/**', '.github/workflows/android.yml']
+    paths: ['index.html', 'js/platform.js', 'js/back.js', 'android/**', 'app/**', 'scripts/build-app.js', 'capacitor.config.json', 'package-lock.json', '.github/android/**', '.github/workflows/android.yml']
+concurrency: # ein neuer Stand ersetzt den laufenden Test
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -34,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ['android-34;google_apis', 'android-36;google_apis', 'android-37.0;google_apis']
+        image: ['android-30;google_apis', 'android-33;google_apis', 'android-34;google_apis', 'android-36;google_apis', 'android-37.0;google_apis']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

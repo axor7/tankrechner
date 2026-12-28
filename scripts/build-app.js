@@ -37,6 +37,7 @@ for (const [file, pkg, out] of [['js/cloud.js', '@supabase/supabase-js', 'supaba
   await useLocal(file, pkg, '+esm', `../vendor/${out}`);
 }
 
+await cp(path('app/veraltet.html'), path('www/veraltet.html'));
 await bundle({ entryPoints: ['app/native.js'], format: 'iife', outfile: 'www/native.js', define: { __APP_VERSION__: JSON.stringify(version) } });
 const main = '<script type="module" src="js/main.js"></script>';
 const html = await read('www/index.html');

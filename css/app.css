@@ -48,6 +48,7 @@
   /* Bereiche */
   --ride: #0b4ea2;
   --week: #e3eefc;
+  --week-line: #b4cbe8;
   --lane: #ffffff;
   --lane-past: #d3e2f6;
   --lane-now: #0b4ea2;
@@ -77,7 +78,9 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --bottom: calc(var(--tabs-h) + var(--safe-b) + var(--offline-h, 0px));
   color-scheme: light;
+  --vh: 1vh;
 }
+@supports (height: 1dvh) { :root { --vh: 1dvh; } } /* Höhe ohne die Leisten des Browsers, ältere kennen das nicht */
 /* data-theme setzt js/theme.js: wie das Gerät oder selbst gewählt */
 :root[data-theme="dark"] {
   --page: #122039;
@@ -96,6 +99,7 @@
   --warn: #ffc56b;
   --ride: #0b2550;
   --week: #0b2550;
+  --week-line: #2c436d;
   --lane: #1b3157;
   --lane-past: #122a50;
   --lane-now: #ffd23f;
@@ -140,7 +144,7 @@ img, svg { display: block; }
 
 /* ---------- Gerüst und Leiste ---------- */
 
-.screen { min-height: 100dvh; padding-left: var(--rail-w); }
+.screen { min-height: calc(100 * var(--vh)); padding-left: var(--rail-w); }
 .tabs {
   position: fixed; z-index: 700; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; justify-items: center;
   height: calc(var(--tabs-h) + var(--safe-b)); padding: 0 6px var(--safe-b); background: var(--bar); border-radius: 28px 28px 0 0; box-shadow: 0 -1px 0 var(--bar-line);
@@ -297,13 +301,13 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 50%; }
 
 /* ---------- Bereich Fahrt: die Straße ---------- */
 
-.ride { position: relative; display: flex; flex-direction: column; min-height: 100dvh; padding: var(--safe-t) 0 calc(var(--bottom) + 12px); background: var(--ride); color: #fff; overflow: clip; --page: #fff; --under: var(--ride); }
+.ride { position: relative; display: flex; flex-direction: column; min-height: calc(100 * var(--vh)); padding: var(--safe-t) 0 calc(var(--bottom) + 12px); background: var(--ride); color: #fff; overflow: clip; --page: #fff; --under: var(--ride); }
 .ride.is-rueck { background: var(--night); --under: var(--night); }
 .ride > :not(.landscape) { position: relative; z-index: 1; }
 .landscape { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .hill-light { fill: rgb(255 255 255 / .05); }
-.hill-dark { fill: color-mix(in srgb, var(--shade) 20%, transparent); }
-.trees { fill: color-mix(in srgb, var(--shade) 34%, transparent); }
+.hill-dark { fill: var(--shade); fill-opacity: .2; }
+.trees { fill: var(--shade); fill-opacity: .34; }
 .ride-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; padding: 0 20px; }
 .group-btn { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 48px; font-weight: 600; }
 .group-btn > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -330,7 +334,7 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .ride-actions { margin-top: auto; padding: 10px 16px 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 /* Handy: Die Knöpfe bleiben über der Leiste stehen, auch wenn die Straße länger als der Bildschirm ist */
 body[data-layout="phone"] .ride > .ride-actions { position: sticky; z-index: 2; bottom: var(--bottom); margin-bottom: -12px; padding: 14px 16px 12px; background: linear-gradient(transparent, var(--under) 14px); }
-body[data-layout="phone"] .ride .btn.glass { background: color-mix(in srgb, #fff 17%, var(--under)); }
+body[data-layout="phone"] .ride .btn.glass { background: linear-gradient(rgb(255 255 255 / .17) 0 0), var(--under); }
 .ride-actions .btn { padding-inline: 12px; white-space: nowrap; }
 @media (max-height: 780px) and (max-width: 759px) {
   .ride-day { min-height: 36px; }
@@ -363,7 +367,7 @@ body[data-layout="phone"] .ride .btn.glass { background: color-mix(in srgb, #fff
 
 /* ---------- Bereich Woche ---------- */
 
-.week { min-height: 100dvh; display: flex; flex-direction: column; gap: 14px; padding: calc(var(--safe-t) + 16px) 20px calc(var(--bottom) + 24px); background: var(--week); }
+.week { min-height: calc(100 * var(--vh)); display: flex; flex-direction: column; gap: 14px; padding: calc(var(--safe-t) + 16px) 20px calc(var(--bottom) + 24px); background: var(--week); }
 .week-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .week-head h1.long { font-size: 26px; padding-top: 5px; }
 .week-head p { color: var(--muted); font-size: 16px; }
@@ -380,8 +384,10 @@ body[data-layout="phone"] .ride .btn.glass { background: color-mix(in srgb, #fff
 .wk-cell { display: grid; place-items: center; width: 100%; height: 68px; border-radius: 28px; }
 .wk-dot { display: grid; place-items: center; width: min(50px, 100% - 4px); aspect-ratio: 1; border-radius: 50%; color: #fff; font-size: 18px; font-weight: 700; }
 .wk-dot.full { background: var(--pc); }
-.wk-dot.half { background: linear-gradient(90deg, var(--pc) 50%, color-mix(in srgb, var(--pc) 26%, var(--half)) 50%); }
-.wk-dot.half.back { background: linear-gradient(270deg, var(--pc) 50%, color-mix(in srgb, var(--pc) 26%, var(--half)) 50%); }
+/* Halber Kreis: eine Hälfte voll, die andere nur getönt */
+.wk-dot.half { position: relative; background: linear-gradient(90deg, var(--pc) 50%, var(--half) 50%); }
+.wk-dot.half.back { background: linear-gradient(270deg, var(--pc) 50%, var(--half) 50%); }
+.wk-dot.half::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--pc); opacity: .26; }
 .wk-dot.none { width: 12px; background: var(--lane-dot); }
 .wk-dot.away { color: var(--muted); }
 .is-past .wk-lane { background: var(--lane-past); }
@@ -401,12 +407,11 @@ body[data-layout="phone"] .ride .btn.glass { background: color-mix(in srgb, #fff
 .week-sum > span { display: flex; flex-direction: column; }
 .week-sum small { color: var(--muted); font-weight: 500; font-size: 15px; }
 .week-sum strong { font-size: 34px; line-height: 1; letter-spacing: -.5px; }
-.week-list { border-top: 1px solid var(--line); --line: color-mix(in srgb, var(--blue) 22%, var(--week)); }
-[data-theme="dark"] .week-list { --line: var(--track); }
+.week-list { border-top: 1px solid var(--line); --line: var(--week-line); }
 
 /* ---------- Bereich Kasse ---------- */
 
-.money { min-height: 100dvh; display: flex; flex-direction: column; background: var(--page); }
+.money { min-height: calc(100 * var(--vh)); display: flex; flex-direction: column; background: var(--page); }
 .money-hero { padding: calc(var(--safe-t) + 20px) 20px 52px; background: var(--money); color: var(--money-text); --ring-hole: var(--money); }
 .money-label { font-size: 20px; font-weight: 600; letter-spacing: 0; }
 .money-amount { font-size: clamp(56px, 19.4vw, 80px); line-height: 1.02; font-weight: 700; letter-spacing: -2.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -446,7 +451,7 @@ body[data-layout="phone"] .ride .btn.glass { background: color-mix(in srgb, #fff
 
 /* ---------- Bereich Gruppe ---------- */
 
-.group { min-height: 100dvh; display: flex; flex-direction: column; }
+.group { min-height: calc(100 * var(--vh)); display: flex; flex-direction: column; }
 .group-map { position: relative; height: calc(300px + var(--safe-t)); background: var(--map); overflow: hidden; }
 .group-map.is-empty { display: grid; place-items: center; background: var(--ride); color: #fff; }
 .gm-empty { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 30px; font-size: 22px; font-weight: 700; }
@@ -469,9 +474,10 @@ body[data-layout="phone"] .ride .btn.glass { background: color-mix(in srgb, #fff
 .pt-plus { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; border: 3px dashed var(--link); color: var(--link); }
 .person-tile.add .pt-name { color: var(--link); }
 .plan-dots { display: flex; gap: 4px; height: 18px; align-items: center; }
-.plan-dots i { width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--pc) 22%, var(--page)); }
+.plan-dots i { position: relative; width: 9px; height: 9px; border-radius: 50%; }
+.plan-dots i::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--pc); opacity: .22; }
 .plan-dots .on { background: var(--pc); }
-.plan-dots .half { background: linear-gradient(90deg, var(--pc) 50%, color-mix(in srgb, var(--pc) 22%, var(--page)) 50%); }
+.plan-dots .half { background: linear-gradient(90deg, var(--pc) 50%, transparent 50%); }
 
 /* ---------- Karten ---------- */
 
@@ -504,7 +510,7 @@ body[data-layout="phone"] .ride .btn.glass { background: color-mix(in srgb, #fff
 
 /* Strecke: Karte oben, Einzelheiten darunter */
 .map-host { display: none; position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: var(--map-h); }
-body[data-screen="route"] { --map-h: clamp(300px, 50dvh, 470px); }
+body[data-screen="route"] { --map-h: clamp(300px, calc(50 * var(--vh)), 470px); }
 body[data-screen="route"] .map-host { display: block; }
 #map { width: 100%; height: 100%; }
 #map .leaflet-top { top: calc(var(--safe-t) + 66px); }
@@ -516,7 +522,7 @@ body[data-screen="route"] .map-host { display: block; }
 .pills.on-map button { min-height: 44px; background: none; color: var(--link); }
 .pills.on-map button.on { background: var(--main); color: var(--main-text); }
 .way-btn.on { background: var(--main); color: var(--main-text); }
-.route { position: relative; z-index: 2; display: flex; flex-direction: column; min-height: 100dvh; pointer-events: none; padding-top: calc(var(--map-h) - 28px); }
+.route { position: relative; z-index: 2; display: flex; flex-direction: column; min-height: calc(100 * var(--vh)); pointer-events: none; padding-top: calc(var(--map-h) - 28px); }
 .route.is-empty { padding-top: 0; background: var(--page); }
 body:has(.route.is-empty) .map-host { display: none; }
 .route > * { pointer-events: auto; }
@@ -545,7 +551,7 @@ body:has(.route.is-empty) .map-host { display: none; }
 
 /* ---------- Seiten und Fenster ---------- */
 
-dialog.sheet { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--page); color: var(--text); overflow: hidden; }
+dialog.sheet { position: fixed; inset: 0; width: 100vw; max-width: none; height: calc(100 * var(--vh)); max-height: none; margin: 0; padding: 0; border: 0; background: var(--page); color: var(--text); overflow: hidden; }
 dialog.sheet[open] { display: flex; flex-direction: column; }
 dialog.sheet::backdrop { background: rgb(5 15 35 / .62); }
 dialog.sheet:focus-visible { outline: none; box-shadow: none; }
@@ -568,7 +574,7 @@ dialog.sheet:focus-visible { outline: none; box-shadow: none; }
 .sheet.tone-yellow .sh-hero .pair-lane { margin-top: 14px; }
 .sheet.tone-sky { background: var(--week); }
 .sheet.tone-night { background: var(--night); color: #fff; }
-dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: 92dvh; border-radius: 32px 32px 0 0; }
+dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: calc(92 * var(--vh)); border-radius: 32px 32px 0 0; }
 .sh-grip { flex: none; width: 40px; height: 5px; margin: 10px auto 8px; border-radius: 3px; background: var(--edge); }
 @media (prefers-reduced-motion: no-preference) {
   dialog.sheet[open] { animation: page-in .22s cubic-bezier(.2, .8, .2, 1); }
@@ -675,7 +681,7 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: 92dvh; border-r
 /* Einladen */
 .invite { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 10px; text-align: center; }
 .invite p { color: var(--pale); max-width: 300px; }
-.qr { width: min(280px, 74vw, 42dvh); aspect-ratio: 1; padding: 18px; border-radius: 32px; background: #fff; color: var(--ink); }
+.qr { width: min(280px, 74vw, calc(42 * var(--vh))); aspect-ratio: 1; padding: 18px; border-radius: 32px; background: #fff; color: var(--ink); }
 .qr svg { width: 100%; height: 100%; }
 .qr-empty { display: grid; place-items: center; font-size: 16px; }
 .code { min-height: 56px; font-size: 48px; line-height: 1; font-weight: 700; letter-spacing: 1px; }
@@ -711,7 +717,7 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: 92dvh; border-r
 
 /* ---------- Abläufe: Start, Einrichten, Beitreten ---------- */
 
-.flow { position: relative; min-height: 100dvh; display: flex; flex-direction: column; padding: var(--safe-t) 0 var(--safe-b); background: var(--page); }
+.flow { position: relative; min-height: calc(100 * var(--vh)); display: flex; flex-direction: column; padding: var(--safe-t) 0 var(--safe-b); background: var(--page); }
 .flow.blue { background: var(--ride); color: #fff; }
 .flow.sky { background: var(--week); }
 .flow.center { align-items: center; justify-content: center; gap: 18px; }
@@ -735,7 +741,7 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: 92dvh; border-r
 .pr-goal { position: absolute; right: -18px; top: 2px; }
 .welcome { overflow: hidden; }
 .welcome-top { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 28px 20px 12px; font-size: 24px; line-height: 1.25; font-weight: 600; }
-.welcome-mark { height: min(330px, 34dvh); align-self: center; }
+.welcome-mark { height: min(330px, calc(34 * var(--vh))); align-self: center; }
 .welcome-top h1 img { height: 58px; margin-top: 14px; }
 .welcome-top p { max-width: 260px; }
 .welcome-actions { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 10px; }
@@ -769,7 +775,7 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: 92dvh; border-r
 /* ---------- Tablet hoch: Übersicht mit Leiste unten ---------- */
 
 @media (min-width: 760px) {
-  dialog.sheet, dialog.sheet.bottom { inset: 0; width: 560px; height: min(860px, 92dvh); max-height: 92dvh; margin: auto; border-radius: 32px; --safe-t: 0px; --safe-b: 0px; }
+  dialog.sheet, dialog.sheet.bottom { inset: 0; width: 560px; height: min(860px, calc(92 * var(--vh))); max-height: calc(92 * var(--vh)); margin: auto; border-radius: 32px; --safe-t: 0px; --safe-b: 0px; }
   dialog.sheet.bottom { height: fit-content; }
   .sh-grip { visibility: hidden; margin: 6px auto 0; }
   @media (prefers-reduced-motion: no-preference) { dialog.sheet[open], dialog.sheet.bottom[open] { animation-name: rise; } }
@@ -790,7 +796,7 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: 92dvh; border-r
   .ov > section { height: 100%; min-height: 0; }
   .ov .clocks .on .clock-time { font-size: 84px; }
   .ov .money-amount { font-size: 64px; }
-  .overview.tablet { grid-template-columns: 1.18fr 1fr; grid-template-rows: auto 1fr; min-height: 100dvh; }
+  .overview.tablet { grid-template-columns: 1.18fr 1fr; grid-template-rows: auto 1fr; min-height: calc(100 * var(--vh)); }
   .tablet .ov-ride { grid-column: 1 / -1; }
   .tablet .ride { padding-bottom: 24px; }
   .tablet .ride-main { display: grid; grid-template-columns: 1fr 396px; align-items: center; }
@@ -811,9 +817,9 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: 92dvh; border-r
   .rail-brand img, .rail-calc, .rail-add .btn, .rail-name, .rail .sync { display: none; }
   .rail-me { margin-top: auto; display: flex; align-items: center; gap: 12px; }
   .rail-me .av { box-shadow: none; }
-  .overview.side { grid-template-columns: 440px minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100dvh; }
+  .overview.side { grid-template-columns: 440px minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: calc(100 * var(--vh)); }
   .side .ov-ride { grid-row: 1 / 3; }
-  .side .ride { position: sticky; top: 0; height: 100dvh; min-height: 0; overflow-y: auto; padding: calc(var(--safe-t) + 20px) 0 20px; }
+  .side .ride { position: sticky; top: 0; height: calc(100 * var(--vh)); min-height: 0; overflow-y: auto; padding: calc(var(--safe-t) + 20px) 0 20px; }
   .side .landscape { position: absolute; }
   .side .week { padding: 24px 28px 20px; }
   .side .wk-names { max-width: 140px; min-width: 90px; }
@@ -829,8 +835,8 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: 92dvh; border-r
   .side .money-hero > :nth-child(2) { align-self: start; }
   .side .money-ring { padding: 0; }
   .side .money-sheet { padding-inline: 28px; }
-  .group-map { height: 44dvh; }
-  .map-host { left: calc(var(--rail-w) + 440px); height: 100dvh; position: fixed; }
+  .group-map { height: calc(44 * var(--vh)); }
+  .map-host { left: calc(var(--rail-w) + 440px); height: calc(100 * var(--vh)); position: fixed; }
   body[data-screen="route"] { --map-h: 28px; }
   .route { width: 440px; }
   .route .route-sheet { border-radius: 0; }

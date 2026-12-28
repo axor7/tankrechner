@@ -13,12 +13,11 @@ import { navigationLink } from '../navigate.js';
 import { h, icon, btn, banner, avatar, dot, openSheet, attempt, toast, shareText } from '../kit.js';
 import { road, ring, landscape } from '../road.js';
 import { nameOf, nextRideDate, longDay, driverGaps, datesText, REASONS, shortLabel } from '../plan.js';
-import { fmtDate, fmtEuro } from '../ui.js';
+import { fmtDate, fmtEuro, joinNames } from '../ui.js';
 
 export const DIR = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
 const DIR_SHORT = { hin: 'Hin', rueck: 'Zurück' };
 const COUNT = ['niemand', 'eine Person', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'];
-const joinNames = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} und ${xs.at(-1)}` : xs[0] || '');
 
 // ---------- Die Straße: Halte einer Fahrt ----------
 

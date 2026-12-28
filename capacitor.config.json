@@ -3,6 +3,8 @@
   "appName": "Spritfair",
   "webDir": "www",
   "appendUserAgent": "Spritfair (io.github.axor7.spritfair)",
+  "server": { "errorPath": "veraltet.html" },
+  "android": { "minWebViewVersion": 98 },
   "plugins": {
     "SystemBars": { "initialViewportFitValueHint": "cover" }
   }

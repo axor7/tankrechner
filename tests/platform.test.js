@@ -8,7 +8,7 @@ test('Website: Links zeigen auf die eigene Adresse, keine App-Version', () => {
   globalThis.location = { origin: 'https://example.org', pathname: '/tank/' };
   assert.equal(publicUrl(), 'https://example.org/tank/');
   assert.equal(appVersion(), null);
-  onBackButton(() => assert.fail('gibt es auf der Website nicht'));
+  assert.equal(onBackButton(() => assert.fail('gibt es auf der Website nicht')), false);
 });
 
 test('App: Links zeigen auf die Website, nicht auf localhost', () => {

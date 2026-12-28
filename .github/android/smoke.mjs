@@ -12,8 +12,8 @@ mkdirSync(out, { recursive: true });
 async function shot(name) {
   const start = Date.now();
   let png;
-  do { png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }); writeFileSync(`${out}/${name}.png`, png); if (png.length > 40_000) break; await sleep(500); } while (Date.now() - start < 20_000);
-  if (png.length <= 40_000) throw new Error(`${name}: Bild bleibt leer`);
+  do { png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }); writeFileSync(`${out}/${name}.png`, png); if (png.length > 28_000) break; await sleep(500); } while (Date.now() - start < 20_000);
+  if (png.length <= 28_000) throw new Error(`${name}: Bild bleibt leer`);
   if (Date.now() - start > 1500) console.log(`      ${name}: erst nach ${Date.now() - start} ms gezeichnet`);
 }
 const focus = () => sh('dumpsys window').match(/mCurrentFocus=.*/)?.[0] || '';
@@ -47,7 +47,7 @@ async function js(expression, wait = true) {
 const click = (text) => js(`(() => { const e = [...document.querySelectorAll('dialog[open] button, dialog[open] .row, #screen button')].find((x) => (x.textContent + (x.getAttribute('aria-label') || '')).includes(${JSON.stringify(text)})); if (!e) throw new Error('nicht gefunden: ' + ${JSON.stringify(text)}); e.click(); return true; })()`);
 const tab = (text) => js(`[...document.querySelectorAll('#tabs button')].find((x) => x.querySelector('.nav-label')?.textContent === ${JSON.stringify(text)}).click()`);
 const screen = () => js(`document.body.dataset.screen + (document.getElementById('sheet').open ? '+fenster' : '')`);
-const painted = () => until('gezeichnet', async () => { const t = await js(`performance.getEntriesByName('first-contentful-paint')[0]?.startTime`); return t && `sichtbar nach ${Math.round(t)} ms`; });
+const painted = () => until('gezeichnet', async () => { const t = await js(`performance.getEntriesByName('first-contentful-paint')[0]?.startTime`); return t && `geladen nach ${await js(`Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)`)} ms, sichtbar nach ${Math.round(t)} ms`; });
 const back = async () => { sh('input keyevent 4'); await sleep(900); };
 const tapNode = (re) => {
   sh('uiautomator dump /sdcard/ui.xml'); const xml = sh('cat /sdcard/ui.xml');
@@ -56,14 +56,26 @@ const tapNode = (re) => {
   sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`); return true;
 };
 
+// Auf langsamen Testrechnern meldet Android gern „Pixel Launcher reagiert nicht“. Das Fenster verdeckt sonst die App.
+async function closeForeignErrors() {
+  for (let i = 0; i < 5 && /Application Not Responding/.test(focus()) && !focus().includes(PKG); i++) { tapNode(/text="(Wait|Close app)"/); await sleep(2000); }
+}
+
 let failed = 0;
 async function check(name, fn) {
+  await closeForeignErrors();
   try { const r = await fn(); console.log(`ok    ${name}${r === undefined || r === true ? '' : `: ${r}`}`); } catch (e) { failed++; console.log(`FEHLT ${name}: ${e.message}`); try { await shot(`fehler-${failed}`); console.log(`      ${focus()}`); } catch { /* egal */ } }
 }
 const expect = async (want, fn = screen) => { let got; await until(`erwartet ${want}`, async () => { got = await fn(); if (got !== want) throw new Error(`ist ${got}`); return true; }, 8000); };
 
-console.log(sh('getprop ro.build.version.release'), sh('dumpsys webviewupdate').match(/Current WebView package.*/)?.[0]);
+const webView = sh('dumpsys webviewupdate').match(/Current WebView package.*/)[0];
+console.log(sh('getprop ro.build.version.release'), webView);
+await until('Startbildschirm', async () => { await closeForeignErrors(); return /launcher/i.test(focus()) && !/Not Responding/.test(focus()); }, 90_000).catch((e) => console.log(e.message));
 await check('installieren', () => { adb('install', '-r', apk); });
+if (+webView.match(/, (\d+)/)[1] < 98) { // minWebViewVersion in capacitor.config.json
+  await check('Hinweis statt weißer Seite', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); const t = await until('Hinweis', () => js(`document.querySelector('h1')?.textContent`)); await shot('1-veraltet'); if (!/aktualisieren/.test(t)) throw new Error(t); return t; });
+  process.exit(failed ? 1 : 0);
+}
 await check('starten', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await until('Willkommen', () => js(`!!document.querySelector('.welcome')`)); const t = await painted(); await sleep(1500); await shot('1-willkommen'); return `${await js(`document.querySelector('.welcome h1').textContent || document.querySelector('.welcome h1 img').alt`)}, ${t}`; });
 await check('Sicherheitsabstände', () => js(`(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)'; document.body.append(d); const c = getComputedStyle(d); const r = 'oben ' + c.paddingTop + ', unten ' + c.paddingBottom + ', Fenster ' + innerWidth + 'x' + innerHeight + ', Bildschirm ' + window.screen.height; d.remove(); return r; })()`));
 await check('Zurück aus Anmelden', async () => { await click('Anmelden'); await sleep(300); await shot('2-anmelden'); await back(); await until('Willkommen', () => js(`!!document.querySelector('.welcome')`), 5000); });
@@ -104,7 +116,7 @@ await check('Kontoserver erreichbar', () => js(`import('/js/cloud.js').then(asyn
 await check('Zurück auf „Fahrt“ legt die App in den Hintergrund', async () => { await tab('Fahrt'); await expect('rides'); await back(); await until('Startbildschirm', () => !focus().includes(PKG), 8000); sh(`pidof ${PKG}`); });
 await check('Icon in der App-Übersicht', async () => { sh('input keyevent 3'); await sleep(1500); const [w, h] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number); sh(`input swipe ${w / 2} ${h * 0.85} ${w / 2} ${h * 0.2} 200`); await sleep(2500); await shot('11-icons'); });
 await check('Dunkel', async () => { sh('cmd uimode night yes'); sh(`am start -n ${PKG}/.MainActivity`); await until('dunkle Farben', () => js(`matchMedia('(prefers-color-scheme: dark)').matches`), 10_000); await sleep(4000); await shot('12-dunkel'); sh('cmd uimode night no'); });
-await check('Neustart ohne Internet', async () => { sh('cmd connectivity airplane-mode enable'); sh(`am force-stop ${PKG}`); sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await expect('rides'); const t = await painted(); await sleep(1500); await shot('13-offline'); const r = await js('navigator.onLine'); sh('cmd connectivity airplane-mode disable'); if (r) throw new Error('onLine ist true'); return `Daten sind noch da, offline erkannt, ${t}`; });
+await check('Neustart ohne Internet', async () => { sh('cmd connectivity airplane-mode enable'); sh(`am force-stop ${PKG}`); sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await expect('rides'); const t = await painted(); await sleep(1500); await shot('13-offline'); await expect(false, () => js('navigator.onLine')).finally(() => sh('cmd connectivity airplane-mode disable')); return `Daten sind noch da, offline erkannt, ${t}`; });
 await check('Tablet', async () => { sh('wm size 1600x2560'); sh('wm density 320'); await sleep(4000); await shot('14-tablet'); sh('wm size reset'); sh('wm density reset'); });
 await check('kein Absturz', () => { const l = adb('logcat', '-b', 'crash', '-d').split('\n').filter((x) => x.includes(PKG)); if (l.length) throw new Error(l.slice(0, 3).join(' | ')); });
 writeFileSync(`${out}/konsole.txt`, adb('logcat', '-d', '-s', 'Capacitor/Console:V', 'Capacitor:W', 'AndroidRuntime:E'));
