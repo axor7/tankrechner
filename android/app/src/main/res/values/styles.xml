@@ -10,4 +10,9 @@
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
+
+    <style name="AppTheme.NoActionBarLaunch.Pro">
+        <item name="windowSplashScreenBackground">#081A3A</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_pro</item>
+    </style>
 </resources>
