@@ -84,11 +84,14 @@ const edges = () => { const b = execFileSync('adb', ['exec-out', 'screencap'], {
 await check('Status- und Navigationsleiste in der Farbe der Seite', async () => {
   const out = [];
   for (const t of ['Fahrt', 'Woche', 'Kasse', 'Gruppe']) {
-    await tab(t); await sleep(1200);
-    const page = await js(`import('/js/look.js').then((m) => ({ top: m.colorAt(innerWidth / 2, 1), bottom: m.colorAt(innerWidth / 2, innerHeight - 2) }))`);
-    const seen = edges();
-    for (const at of ['top', 'bottom']) if (page[at].some((v, i) => Math.abs(v - seen[at][i]) > 6)) throw new Error(`${t} ${at}: Seite ${page[at]}, Bildschirm ${seen[at]}`);
-    out.push(`${t} ${seen.top}`);
+    await tab(t); await sleep(700);
+    // Das virtuelle Handy zeichnet mit Verzögerung, deshalb mehrmals nachsehen
+    out.push(await until(t, async () => {
+      const page = await js(`import('/js/look.js').then((m) => ({ top: m.colorAt(innerWidth / 2, 1), bottom: m.colorAt(innerWidth / 2, innerHeight - 2) }))`);
+      const seen = edges();
+      for (const at of ['top', 'bottom']) if (page[at].some((v, i) => Math.abs(v - seen[at][i]) > 6)) throw new Error(`${at}: Seite ${page[at]}, Bildschirm ${seen[at]}`);
+      return `${t} ${seen.top}`;
+    }, 15_000));
   }
   await tab('Kasse'); await expect('money');
   return out.join(' · ');
@@ -101,7 +104,7 @@ await check('Einladungslink zeigt auf die Website', () => js(`import('/js/platfo
 await check('Kontoserver erreichbar', () => js(`import('/js/cloud.js').then(async (c) => { try { await c.signIn('nobody@example.org', 'falsch-123'); return 'angemeldet?'; } catch (e) { return e.message; } })`));
 await check('Zurück auf „Fahrt“ legt die App in den Hintergrund', async () => { await tab('Fahrt'); await expect('rides'); await back(); await until('Startbildschirm', () => !focus().includes(PKG), 8000); sh(`pidof ${PKG}`); });
 await check('Icon in der App-Übersicht', async () => { sh('input keyevent 3'); await sleep(1500); const [w, h] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number); sh(`input swipe ${w / 2} ${h * 0.85} ${w / 2} ${h * 0.2} 200`); await sleep(2500); await shot('11-icons'); });
-await check('Dunkel', async () => { sh('cmd uimode night yes'); sh(`am start -n ${PKG}/.MainActivity`); await sleep(2500); await shot('12-dunkel'); sh('cmd uimode night no'); });
+await check('Dunkel', async () => { sh('cmd uimode night yes'); sh(`am start -n ${PKG}/.MainActivity`); await until('dunkle Farben', () => js(`matchMedia('(prefers-color-scheme: dark)').matches`), 10_000); await sleep(4000); await shot('12-dunkel'); sh('cmd uimode night no'); });
 await check('Neustart ohne Internet', async () => { sh('cmd connectivity airplane-mode enable'); sh(`am force-stop ${PKG}`); sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await expect('rides'); const t = await painted(); await sleep(1500); await shot('13-offline'); const r = await js('navigator.onLine'); sh('cmd connectivity airplane-mode disable'); if (r) throw new Error('onLine ist true'); return `Daten sind noch da, offline erkannt, ${t}`; });
 await check('Tablet', async () => { sh('wm size 1600x2560'); sh('wm density 320'); await sleep(4000); await shot('14-tablet'); sh('wm size reset'); sh('wm density reset'); });
 await check('kein Absturz', () => { const l = adb('logcat', '-b', 'crash', '-d').split('\n').filter((x) => x.includes(PKG)); if (l.length) throw new Error(l.slice(0, 3).join(' | ')); });
