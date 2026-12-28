@@ -40,6 +40,7 @@ async function js(expression, wait = true) {
 const click = (text) => js(`(() => { const e = [...document.querySelectorAll('dialog[open] button, dialog[open] .row, #screen button')].find((x) => x.textContent.includes(${JSON.stringify(text)})); if (!e) throw new Error('nicht gefunden: ' + ${JSON.stringify(text)}); e.click(); return true; })()`);
 const tab = (text) => js(`[...document.querySelectorAll('#tabs button')].find((x) => x.textContent.startsWith(${JSON.stringify(text)})).click()`);
 const screen = () => js(`document.body.dataset.screen + (document.getElementById('sheet').open ? '+fenster' : '')`);
+const painted = () => until('gezeichnet', async () => { const t = await js(`performance.getEntriesByName('first-contentful-paint')[0]?.startTime`); return t && `sichtbar nach ${Math.round(t)} ms`; });
 const back = async () => { sh('input keyevent 4'); await sleep(900); };
 const tapNode = (re) => {
   sh('uiautomator dump /sdcard/ui.xml'); const xml = sh('cat /sdcard/ui.xml');
@@ -56,7 +57,7 @@ const expect = async (want, fn = screen) => { let got; await until(`erwartet ${w
 
 console.log(sh('getprop ro.build.version.release'), sh('dumpsys webviewupdate').match(/Current WebView package.*/)?.[0]);
 await check('installieren', () => { adb('install', '-r', apk); });
-await check('starten', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await until('Willkommen', () => js(`document.querySelector('h1')?.textContent`)); await sleep(1500); shot('1-willkommen'); return js(`document.querySelector('h1').textContent`); });
+await check('starten', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await until('Willkommen', () => js(`document.querySelector('h1')?.textContent`)); const t = await painted(); await sleep(1500); shot('1-willkommen'); return `${await js(`document.querySelector('h1').textContent`)}, ${t}`; });
 await check('Sicherheitsabstände', () => js(`(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)'; document.body.append(d); const c = getComputedStyle(d); const r = 'oben ' + c.paddingTop + ', unten ' + c.paddingBottom + ', Fenster ' + innerWidth + 'x' + innerHeight + ', Bildschirm ' + window.screen.height; d.remove(); return r; })()`));
 await check('Zurück aus Anmelden', async () => { await click('Anmelden'); await sleep(300); shot('2-anmelden'); await back(); await until('Willkommen', () => js(`document.querySelector('h1').textContent === 'Spritfair'`), 5000); });
 await check('Beispiel laden', async () => { await click('Beispiel ansehen'); await expect('rides'); await sleep(2500); shot('3-fahrten'); });
@@ -79,7 +80,7 @@ await check('Kontoserver erreichbar', () => js(`import('/js/cloud.js').then(asyn
 await check('Zurück auf Fahrten legt die App in den Hintergrund', async () => { await tab('Fahrten'); await expect('rides'); await back(); await until('Startbildschirm', () => !focus().includes(PKG), 8000); sh(`pidof ${PKG}`); });
 await check('Icon in der App-Übersicht', async () => { sh('input keyevent 3'); await sleep(1500); const [w, h] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number); sh(`input swipe ${w / 2} ${h * 0.85} ${w / 2} ${h * 0.2} 200`); await sleep(2500); shot('11-icons'); });
 await check('Dunkel', async () => { sh('cmd uimode night yes'); sh(`am start -n ${PKG}/.MainActivity`); await sleep(2500); shot('12-dunkel'); sh('cmd uimode night no'); });
-await check('Neustart ohne Internet', async () => { sh('cmd connectivity airplane-mode enable'); sh(`am force-stop ${PKG}`); sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await expect('rides'); await sleep(1500); shot('13-offline'); const r = await js('navigator.onLine'); sh('cmd connectivity airplane-mode disable'); if (r) throw new Error('onLine ist true'); return 'Daten sind noch da, offline erkannt'; });
+await check('Neustart ohne Internet', async () => { sh('cmd connectivity airplane-mode enable'); sh(`am force-stop ${PKG}`); sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await expect('rides'); const t = await painted(); await sleep(1500); shot('13-offline'); const r = await js('navigator.onLine'); sh('cmd connectivity airplane-mode disable'); if (r) throw new Error('onLine ist true'); return `Daten sind noch da, offline erkannt, ${t}`; });
 await check('Tablet', async () => { sh('wm size 1600x2560'); sh('wm density 320'); await sleep(4000); shot('14-tablet'); sh('wm size reset'); sh('wm density reset'); });
 await check('kein Absturz', () => { const l = adb('logcat', '-b', 'crash', '-d').split('\n').filter((x) => x.includes(PKG)); if (l.length) throw new Error(l.slice(0, 3).join(' | ')); });
 writeFileSync(`${out}/konsole.txt`, adb('logcat', '-d', '-s', 'Capacitor/Console:V', 'Capacitor:W', 'AndroidRuntime:E'));
