@@ -1,6 +1,8 @@
 // Supabase: Anmeldung, Fahrgemeinschaften, Speichern und Live-Updates.
 // Die Bibliothek wird erst geladen, wenn sie gebraucht wird – ohne Anmeldung bleibt alles lokal.
 
+import { publicUrl } from './platform.js';
+
 // Öffentliche Projektdaten (der "publishable" Key ist dafür gedacht, im Browser zu stehen;
 // geschützt wird über die Zugriffsregeln in supabase/setup.sql).
 export const SUPABASE_URL = 'https://xuiexfvmirbnvfffbunn.supabase.co';
@@ -142,10 +144,10 @@ export async function linkGoogle({ token, nonce }) {
   return (await run(sb.auth.linkIdentity({ provider: 'google', token, nonce }))).user;
 }
 
-/** Mail mit Link zum Zurücksetzen schicken. Der Link führt zurück auf diese Seite. */
+/** Mail mit Link zum Zurücksetzen schicken. Der Link führt auf die Website (auch aus der App). */
 export async function requestPasswordReset(email) {
   const sb = await client();
-  await run(sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}${location.pathname}` }));
+  await run(sb.auth.resetPasswordForEmail(email, { redirectTo: publicUrl() }));
 }
 
 /**

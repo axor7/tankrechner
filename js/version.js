@@ -1,7 +1,8 @@
 // Versionsanzeige: GitHub Pages liefert bei jeder Veröffentlichung einen neuen
 // Last-Modified-Zeitstempel. Daran erkennen wir, welche Version geladen ist und
-// ob inzwischen eine neuere online ist.
+// ob inzwischen eine neuere online ist. Die App hat stattdessen eine feste Versionsnummer.
 import { h } from './ui.js';
+import { appVersion } from './platform.js';
 
 const pageUrl = () => location.href.split('#')[0];
 
@@ -14,6 +15,7 @@ export function loadedVersion() {
 }
 
 export function formatVersion(d) {
+  if (appVersion()) return `App-Version ${appVersion()}`;
   return d
     ? `Version vom ${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}, ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`
     : 'Version unbekannt';
@@ -55,6 +57,7 @@ async function checkForUpdate() {
 export function setupVersion() {
   const text = formatVersion(loadedVersion());
   for (const el of document.querySelectorAll('[data-version]')) el.textContent = text;
+  if (appVersion()) return; // Updates der App kommen über den Store
   setTimeout(checkForUpdate, 3000);
   // Beim Zurückkehren zur Seite/App erneut prüfen (z. B. Tablet-Startbildschirm)
   document.addEventListener('visibilitychange', checkForUpdate);

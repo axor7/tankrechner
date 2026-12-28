@@ -4,9 +4,9 @@ import { personById } from './state.js';
 import { inGroup, claims } from './account.js';
 import { isTyping, watchTyping } from './typing.js';
 import { h, toast } from './ui.js';
-import { icon } from './icons.js';
+import { icon, appMark } from './icons.js';
 
-export { h, icon, toast };
+export { h, icon, appMark, toast };
 
 /** Fehler als Hinweis zeigen statt still zu scheitern. Gibt true zurück, wenn es geklappt hat. */
 export async function attempt(fn) {

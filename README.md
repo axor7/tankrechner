@@ -138,6 +138,26 @@ Für Live-Preise brauchst du einen kostenlosen API-Key von [Tankerkönig](https:
 Der Key wird nur in deinem Browser gespeichert. Ohne Key funktioniert alles mit einem manuell eingegebenen Preis.
 Neue Preise holt die App beim Öffnen und beim Zurückkommen, höchstens einmal pro Stunde. Tankerkönig bittet darum, nicht nach Zeitplan abzufragen.
 
+## Android-App
+
+Die App ist dieselbe Oberfläche wie die Website, verpackt mit [Capacitor](https://capacitorjs.com). Aus demselben Projekt lässt sich später mit `npx cap add ios` auch die iOS-App bauen (dafür braucht es einen Mac).
+Leaflet, Supabase und der QR-Code liegen in der App als Dateien bei; Karten, Routen, Preise und das Konto brauchen weiterhin Internet.
+
+Voraussetzungen: [Node.js](https://nodejs.org) ab Version 24 und [Android Studio](https://developer.android.com/studio) ab 2026.1.4. Die App läuft ab Android 8.
+
+```bash
+npm install          # einmalig
+npm run android      # baut die App, installiert und startet sie im Emulator oder auf dem angeschlossenen Handy
+```
+
+Nur neu bauen, ohne zu starten: `npm run android:sync`, danach den Ordner `android/` in Android Studio öffnen → Build → Generate App Bundles or APKs → Generate APKs. Nach jeder Änderung an der Website ist `npm run android:sync` (oder `npm run android`) nötig, damit sie in der App ankommt.
+
+- **Version:** `version` in `package.json`. Sie steht in der App unter Gruppe → Daten & Infos und muss mit jeder Veröffentlichung steigen.
+- **App-Kennung:** `io.github.axor7.spritfair`. Nach der ersten Veröffentlichung im Play Store lässt sie sich nicht mehr ändern.
+- **Test-Schlüssel:** `android/app/debug.keystore` ist nur für Test-APKs (Standard-Passwörter, nicht geheim). Der Schlüssel für den Store gehört nicht ins Repository.
+- **Alte Handys:** Ist „Android System WebView“ älter als Version 98, zeigt die App `app/veraltet.html` mit dem Hinweis zum Aktualisieren (`minWebViewVersion` in `capacitor.config.json`).
+- **Einladungslinks** aus der App zeigen auf die Website und öffnen sich dort; in der App tritt man mit dem Code bei.
+
 ## Daten & Datenschutz
 
 Ohne Anmeldung liegen alle Daten (Personen, Fahrten, Einstellungen) nur im `localStorage` deines Browsers. In einer Fahrgemeinschaft liegen die gemeinsamen Daten in der Supabase-Datenbank; lesen und ändern können sie nur deren Mitglieder. Tankerkönig-Key und Messwerte bleiben immer auf dem Gerät.
@@ -193,7 +213,12 @@ js/pay.js             PayPal.me-Links und Nachrichten (getestet)
 js/slim.js            Routen klein speichern: überflüssige Kartenpunkte weglassen (getestet)
 js/detours.js         Ausweichrouten: Sperrung meiden (Valhalla), nachrechnen (OSRM), aussortieren (getestet)
 js/traffic.js         Sperrungen & Baustellen (Autobahn GmbH): Zeiten, Strecke und Fahrtrichtung zuordnen (getestet)
+js/platform.js        Unterschiede zwischen Website und App (Links, Zurück-Taste, Datei speichern, Version)
 js/qr.js, address.js, map.js, api.js, state.js, icons.js, ui.js, version.js, example.js, fueltimes.js
+app/native.js         Nur in der App: Teilen, Kopieren, Zurück-Taste, Datei speichern (über Capacitor)
+scripts/build-app.js  Baut www/ für die App (Website + Bibliotheken als Dateien)
+android/              Android-Projekt (App-Symbol, Berechtigungen, Speichern-Dialog)
+icons/                App-Zeichen für den Startbildschirm des iPhones
 supabase/setup.sql    Datenbank: Tabellen, Rollen, Zugriffsregeln, Funktionen
 tests/                Tests (node --test)
 ```

@@ -14,6 +14,7 @@ import { weeks as deriveRange, firstMonday } from './derived.js';
 import { loadExample } from './example.js';
 import { parseBackup, backupQuestion } from './backup.js';
 import { slimRoute, billedLegs, isBulky } from './slim.js';
+import { saveFile } from './platform.js';
 
 let hooks = { render: () => {}, routeReady: () => {} };
 export function setHooks(h) { hooks = { ...hooks, ...h }; }
@@ -451,12 +452,7 @@ const replaceData = (next) => replaceState(inGroup() ? { ...next, profiles: stat
 export const data = {
   exportData() {
     const { apiKey, serverCopy, ...backup } = state; // der Tankerkönig-Key bleibt auf dem Gerät
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `spritfair-${todayIso()}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    return saveFile(`spritfair-${todayIso()}.json`, JSON.stringify(backup, null, 2), 'application/json').catch((e) => toast(e.message, 'error'));
   },
   importData() {
     if (!isAdmin()) return;
