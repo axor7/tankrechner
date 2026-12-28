@@ -10,6 +10,7 @@ import { data, fullStops, displayRoute } from '../engine.js';
 import { miniMap } from '../minimap.js';
 import { formatVersion, loadedVersion } from '../version.js';
 import { legalPages } from '../legal.js';
+import { theme, setTheme } from '../look.js';
 import { h, icon, section, list, row, switchRow, seg, btn, note, banner, field, avatar, dot, initials, personColor, roundBtn, registerSheet, onLeave, openSheet, backSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
 import { landscape } from '../road.js';
 import { groupList, joinForm } from './start.js';
@@ -144,6 +145,7 @@ registerSheet('settings', () => {
         row({ lead: lead('hand-coins'), title: 'Aufteilung', sub: state.split.mode === 'segment' ? 'Jeder zahlt seine Strecke' : 'Alle zahlen gleich viel', onClick: admin ? () => openSheet('split') : null }),
         inGroup() && admin ? row({ lead: lead('users'), title: 'Rechte', sub: `${members().filter((m) => m.role === 'admin').map((m) => m.display_name).join(', ') || 'Admins'} darf alles ändern`.replace(/(,.*) darf/, '$1 dürfen'), onClick: () => openSheet('members') }) : null,
         admin && inGroup() ? row({ lead: lead('clock'), title: 'Verlauf', sub: 'Wer hat was geändert', onClick: () => openSheet('log') }) : null,
+        row({ lead: lead('moon'), title: 'Aussehen', sub: THEMES.find(([k]) => k === theme())[1], onClick: () => openSheet('look') }),
         row({ lead: lead('download'), title: 'Daten und Infos', sub: 'Sichern, laden, Quellen', onClick: () => openSheet('about') })),
       inGroup() ? list(
         row({ lead: lead('log-out'), title: 'Gruppe verlassen', tone: 'bad', chevron: false, onClick: () => confirmLeave() }),
@@ -151,6 +153,13 @@ registerSheet('settings', () => {
     ],
   });
 });
+
+/** Hell oder dunkel, gilt nur auf diesem Gerät. */
+const THEMES = [['auto', 'Wie das Gerät'], ['light', 'Hell'], ['dark', 'Dunkel']];
+registerSheet('look', () => sheet({
+  title: 'Aussehen', sub: 'Gilt nur auf diesem Gerät.',
+  body: seg(THEMES, theme(), setTheme),
+}));
 
 /** Autos der Gruppe: wer fahren kann, mit Verbrauch und Kosten je km. */
 registerSheet('cars', () => {

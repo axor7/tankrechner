@@ -4,7 +4,7 @@ Eine Website für Fahrgemeinschaften: Strecke mit Zwischenstopps planen, aktuell
 
 ## Funktionen
 
-Das Motiv ist die Straße aus dem Logo: Eine Fahrt ist eine Straße mit Halten, eine Woche besteht aus Straßen für jeden Tag, Geld läuft auf Spuren zu einer Person, der gelbe Ring ist immer das Ziel. Jeder Bereich hat seine Fläche (Fahrt blau, Woche hellblau, Kasse gelb, Gruppe weiß), hell und dunkel nach dem Gerät.
+Das Motiv ist die Straße aus dem Logo: Eine Fahrt ist eine Straße mit Halten, eine Woche besteht aus Straßen für jeden Tag, Geld läuft auf Spuren zu einer Person, der gelbe Ring ist immer das Ziel. Jeder Bereich hat seine Fläche (Fahrt blau, Woche hellblau, Kasse gelb, Gruppe weiß), hell und dunkel nach dem Gerät oder fest gewählt (Gruppe, Einstellungen, Aussehen).
 
 Handy: vier Bereiche unten, in der Mitte **+** zum Eintragen · Tablet hoch: „Übersicht“ (Fahrt, Woche und Kasse zusammen), Leiste unten · Tablet quer und Computer: Übersicht mit Leiste links. Alles Weitere öffnet sich als ganze Seite (auf großen Bildschirmen als Fenster); „Zurück“ führt immer dorthin, wo man herkam.
 
@@ -186,6 +186,7 @@ index.html            Gerüst: Seitenleiste, Bildschirm, Karte (nur „Strecke�
 css/app.css           Gestaltung (Farben hell/dunkel, Bausteine, Fenster, Abläufe)
 js/main.js            Start, Navigation, Zeichnen, Karte auf „Strecke“
 js/look.js            Farben aus css/app.css für Karte, Linien und Statusleiste
+js/theme.js           Hell oder dunkel festlegen, bevor das erste Bild erscheint
 js/colors.js          Personenfarben so abdunkeln, dass weiße Schrift lesbar bleibt (getestet)
 js/kit.js             Bausteine: Abschnitt, Liste, Zeile, Schalter, Segmente, Knöpfe, Hinweise, Personen-Kreise, Seiten
 js/road.js            Die Straße: Fahrt, Fortschritt, Spuren in der Kasse, Ziel-Ring, Landschaft

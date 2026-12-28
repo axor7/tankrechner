@@ -19,10 +19,11 @@ test('Personenfarben: weiße Buchstaben sind auf jeder Farbe lesbar, auch auf se
 
 test('Aussehen: Schrift ist auf jeder Fläche lesbar, hell und dunkel', () => {
   const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  assert.ok(!css.includes('prefers-color-scheme'), 'Dunkle Farben gehören an [data-theme="dark"], sonst gilt die eigene Wahl dort nicht');
   const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
   const start = css.indexOf(':root');
-  const light = vars(css.slice(start, css.indexOf('@media', start)));
-  const dark = { ...light, ...vars(css.slice(css.indexOf('@media', start), css.indexOf('*, ::before'))) };
+  const light = vars(css.slice(start, css.indexOf(':root[data-theme="dark"]')));
+  const dark = { ...light, ...vars(css.slice(css.indexOf(':root[data-theme="dark"]'), css.indexOf('*, ::before'))) };
   const pairs = [['text', 'page'], ['muted', 'page'], ['link', 'page'], ['bad', 'page'], ['good', 'page'], ['warn', 'page'], ['soft-text', 'soft'], ['main-text', 'main'], ['text', 'week'], ['muted', 'week'], ['money-text', 'money'], ['ink', 'yellow'], ['pale', 'blue'], ['pale', 'night'], ['pale', 'ride'], ['map-text', 'map']];
   for (const [name, v] of [['hell', light], ['dunkel', dark]]) for (const [a, b] of pairs) assert.ok(contrast(v[a], v[b]) >= 4.5, `${name}: ${a} auf ${b} nur ${contrast(v[a], v[b]).toFixed(2)}`);
 });
