@@ -7,12 +7,12 @@ import { miniMap } from '../minimap.js';
 import { addDays, mondayOf, weekDates, isoWeek, fmtTime, weekdayIndex } from '../calc.js';
 import { planOn, absenceOn, activeDetours, isActive } from '../model.js';
 import { isAdmin, inGroup } from '../account.js';
-import { me, setDay, setDriver, setDayOff, volunteerDrive, setPlan, addAbsence, removeAbsence, addWaypoint, moveWaypoint, skipWaypointOn, deleteDetour } from '../actions.js';
-import { dirsNow, tripResult, debtItems } from '../derived.js';
+import { me, setDay, setDriver, setDayOff, volunteerDrive, stopDriving, setPlan, addAbsence, removeAbsence, addWaypoint, moveWaypoint, skipWaypointOn, deleteDetour } from '../actions.js';
+import { dirsNow, dirsOn, tripResult, debtItems } from '../derived.js';
 import { relevantClosures, getTraffic, refreshTraffic } from '../engine.js';
 import { openTripCalc } from './tripcalc.js';
 import { cleanTitle, trafficStamp } from '../traffic.js';
-import { planFor } from '../model.js';
+import { planFor, weekInRhythm } from '../model.js';
 import { h, icon, header, section, list, card, row, switchRow, seg, btn, note, banner, field, avatar, noApp, registerSheet, openSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
 import { relDay, longDay, span, weekdayShort, nameOf, shortLabel, rhythmText, absenceText, absencesOf, REASONS, nextRideDate, timedStops, personTime, driverGaps, datesText } from '../plan.js';
 import { fmtDate, fmtEuro, fmtPrice } from '../ui.js';
@@ -161,13 +161,13 @@ function alerts(mine) {
 
 /** Mein Status an einem Tag als runder Knopf: dabei / nicht dabei / abwesend / Fahrer. */
 function myStatus(date, info, mine) {
-  const dirs = dirsNow();
+  const dirs = dirsOn(date);
   const p = personById(mine);
   if (!p) return null;
   if (dirs.some((dir) => info.driver[dir] === mine)) return h('span', { class: 'status drive', title: 'Du fährst' }, icon('car', { size: 16 }));
   const abs = absenceOn(p, date);
   const n = dirs.filter((dir) => info.riders[dir]?.includes(mine)).length;
-  if (abs && !n) return h('span', { class: 'status away', title: REASONS[abs.reason] }, icon('palm-tree', { size: 16 }));
+  if (abs && !n) return h('span', { class: 'status away', title: REASONS[abs.reason] || 'Abwesend' }, icon('palm-tree', { size: 16 }));
   const on = n > 0;
   return h('button', {
     type: 'button', class: `status ${on ? 'on' : 'off'} ${on && n < dirs.length ? 'half' : ''}`, 'aria-pressed': String(on),
@@ -181,7 +181,7 @@ function weekItems(w) {
   const out = [];
   for (const d of w.days) {
     const { date, info } = d;
-    const any = dirsNow().some((dir) => info.riders[dir]?.length);
+    const any = dirsOn(date).some((dir) => info.riders[dir]?.length);
     if (!any && weekdayIndex(date) >= 5) continue;
     if (!any && (info.free || info.off)) {
       const name = info.off ? 'Freier Tag' : info.free.name;
@@ -205,7 +205,7 @@ function dayRow(item, mine) {
     });
   }
   const { date, info, trips } = item;
-  const dirs = dirsNow();
+  const dirs = dirsOn(date);
   const riders = [...new Set(dirs.flatMap((dir) => info.riders[dir] || []))];
   const driver = info.driver.hin || info.driver.rueck || null;
   const noDriver = item.any && dirs.some((dir) => info.riders[dir]?.length && !info.driver[dir]);
@@ -304,11 +304,10 @@ export function renderRides(el) {
 
 // ---------- Fenster: ein Tag ----------
 
-/** „Jonas ist krank“, „Jonas hat Urlaub“, „Jonas fährt nicht“ */
+/** „Jonas hat Urlaub“, „Jonas ist nicht da“, „Jonas fährt nicht“ */
 function absentText(pid, date) {
   const abs = absenceOn(personById(pid), date);
   const n = nameOf(pid);
-  if (abs?.reason === 'sick') return `${n} ist krank`;
   if (abs?.reason === 'vacation') return `${n} hat Urlaub`;
   if (abs) return `${n} ist nicht da`;
   return `${n} fährt nicht`;
@@ -448,7 +447,7 @@ function costList(dt, mine) {
     row({
       lead: h('span', { class: 'car-ic', style: { '--pc': personById(dt.driver)?.color } }, icon('car', { size: 19 })),
       title: c.own ? (c.name || `Auto von ${nameOf(dt.driver)}`) : 'Auto der Gruppe',
-      sub: [dt.driver === mine ? 'du' : nameOf(dt.driver), `${FUELS[c.fuel]?.label || ''} ${fmtPrice(c.price)}/l${c.fixedPrice ? ' (fest)' : ''}`, `${dec(c.consumption)}\u00a0l/100\u00a0km`, Number(c.extraPerKm) > 0 && state.split?.includeExtra !== false ? `${dec(c.extraPerKm)}\u00a0ct/km Verschleiß` : null].filter(Boolean).join(' · '),
+      sub: [dt.driver === mine ? 'du' : nameOf(dt.driver), `${FUELS[c.fuel]?.label || ''} ${fmtPrice(c.price)}/l${c.fixedPrice ? ' (fest)' : c.priceMissing ? ' (Preis fehlt, gerechnet mit dem der Gruppe)' : ''}`, `${dec(c.consumption)}\u00a0l/100\u00a0km`, Number(c.extraPerKm) > 0 && state.split?.includeExtra !== false ? `${dec(c.extraPerKm)}\u00a0ct/km Verschleiß` : null].filter(Boolean).join(' · '),
       value: `${dec(ct)}\u00a0ct/km`,
     }),
     ...order.map((pid) => row({
@@ -463,10 +462,10 @@ function costList(dt, mine) {
 
 registerSheet('day', ({ date }) => {
   const m = model();
-  const info = m.dayInfo(date);
+  const dirs = dirsOn(date);
+  const info = m.dayInfo(date, dirs);
   const mine = me();
   const admin = isAdmin();
-  const dirs = dirsNow();
   const t0 = todayIso();
   const people = m.persons.filter((p) => isActive(p) || dirs.some((dir) => info.riders[dir]?.includes(p.id)));
   const myP = personById(mine);
@@ -490,6 +489,7 @@ registerSheet('day', ({ date }) => {
         trail: iCan && date >= t0 ? btn('Ich fahre', { kind: 'primary', small: true, onClick: () => attempt(() => volunteerDrive(mine, [date], true)) }) : null }) : null;
     return section(dirs.length > 1 ? `Wer fährt mit · ${DIR[dir]}` : 'Wer fährt mit', list(
       driverLine,
+      drv === mine && info.regular !== mine && date >= t0 ? row({ title: h('span', { class: 'link' }, 'Doch nicht fahren'), chevron: false, onClick: () => attempt(() => stopDriving(mine, date)) }) : null,
       ...people.filter((p) => p.id !== drv).map((p) => {
         const on = riders.includes(p.id);
         const t = on ? personTime(ts, p.id) : null;
@@ -536,7 +536,7 @@ function loadDraft(pid) {
   Object.assign(draft, {
     pid, mode: p?.plan?.length ? v.mode : 'always',
     hin: has ? [...v.hin] : [...mofr], rueck: has ? [...v.rueck] : [...mofr],
-    wopt: v.weeks?.length ? 'pick' : 'every', startNext: false, weeks: new Set(v.weeks || []),
+    wopt: v.weeks?.length ? 'pick' : 'every', startNext: v.mode === 'weeks' && !v.weeks?.length && !weekInRhythm(v, mondayOf(todayIso())), weeks: new Set(v.weeks || []),
     weekend: (v.hin[5] || v.hin[6] || v.rueck[5] || v.rueck[6]) || false,
   });
   return draft;
@@ -598,6 +598,8 @@ registerSheet('rhythm', ({ pid }) => {
 // ---------- Abwesend ----------
 
 const abs = { pid: null, reason: 'vacation', from: '', until: '' };
+// Fenster ohne Speichern geschlossen: beim nächsten Öffnen wieder der echte Stand
+document.addEventListener('sheet-closed', () => { draft.pid = null; abs.pid = null; });
 
 /** Abwesenheiten ansehen und eintragen (für Fenster und eingebettet). */
 export function absenceEditor(pid, { onSaved } = {}) {
@@ -613,7 +615,7 @@ export function absenceEditor(pid, { onSaved } = {}) {
       trail: (a.src === 'profile' && mine && inGroup()) || (a.src !== 'profile' && isAdmin())
         ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Löschen', onclick: () => attempt(() => removeAbsence(pid, a.id)) }, icon('trash-2', { size: 16 })) : null,
     }))) : null,
-    seg(Object.entries(REASONS), abs.reason, (v) => { abs.reason = v; redraw(); }),
+    seg([['vacation', 'Urlaub'], ['other', 'Anderer Grund']], abs.reason, (v) => { abs.reason = v; redraw(); }),
     h('div', { class: 'two' },
       field('Von', h('input', { type: 'date', value: abs.from, onchange: (e) => { abs.from = e.target.value; if (abs.until && abs.until < abs.from) abs.until = abs.from; redraw(); } })),
       field('Bis', h('input', { type: 'date', value: abs.until, min: abs.from, onchange: (e) => { abs.until = e.target.value; redraw(); } }))),
@@ -624,6 +626,6 @@ export function absenceEditor(pid, { onSaved } = {}) {
 registerSheet('absence', ({ pid }) => {
   const p = personById(pid);
   if (!p) return null;
-  return sheet({ title: pid === me() ? 'Abwesend' : `${p.name} abwesend`, sub: 'Urlaub, krank, Praktikum', body: absenceEditor(pid, { onSaved: closeSheet }) });
+  return sheet({ title: pid === me() ? 'Abwesend' : `${p.name} abwesend`, sub: 'Urlaub, Praktikum oder etwas anderes', body: absenceEditor(pid, { onSaved: closeSheet }) });
 });
 

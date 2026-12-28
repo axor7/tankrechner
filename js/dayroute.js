@@ -1,10 +1,10 @@
 // Strecke einzelner Tage: Welche Route wird an einem Tag abgerechnet (Halte, Uhrzeiten, km je Stück,
 // wer wo im Auto sitzt, Auto des Fahrers) – und wie sähe sie mit dem normalen Fahrer aus?
 // Dazu die Wochen für „Fahrten“: Summen je Woche (dein Anteil, Fahrten, km, wer gefahren ist).
-import { state, update, model, personById, liveSnap, allRoutes, frozenWeeks, todayIso } from './state.js';
+import { state, update, model, personById, allRoutes, todayIso } from './state.js';
 import { calcTrip, resolveLegs, stopTimes, routeKey, mondayOf, weekDates, addDays, weekdayIndex } from './calc.js';
 import { tripSnap, planOn } from './model.js';
-import { tripResult, dirsNow } from './derived.js';
+import { tripResult, dirsOn, weekOf } from './derived.js';
 import { fetchRoute, reverseGeocode, snapToStreet } from './api.js';
 import { isAdmin } from './account.js';
 
@@ -84,7 +84,7 @@ function describeStops(res, dir, driver) {
   return (res.stops || []).map((s, i) => {
     const pid = s.id?.startsWith('p:') ? s.id.slice(2) : null;
     const others = (s.owners || []).filter((o) => o !== driver);
-    let kind = 'via';
+    let kind;
     if (s.via) kind = 'via';
     else if (s.id === 'dest') kind = 'dest';
     else if (pid === driver) kind = dir === 'rueck' ? 'end' : 'start';
@@ -104,7 +104,7 @@ function detail(trip, result, dir, week, date, save = false) {
   const geom = routeGeometry(res.stops, { save });
   return {
     trip, result, dir, week, date, driver: trip.driver,
-    car: { name: trip.snap.name, consumption: trip.snap.consumption, fuel: trip.snap.fuel, price: trip.snap.price, extraPerKm: trip.snap.extraPerKm, fixedPrice: !!trip.snap.fixedPrice, own: !!week.cars?.[trip.driver] },
+    car: { name: trip.snap.name, consumption: trip.snap.consumption, fuel: trip.snap.fuel, price: trip.snap.price, extraPerKm: trip.snap.extraPerKm, fixedPrice: !!trip.snap.fixedPrice, priceMissing: !!trip.snap.priceMissing, own: !!week.cars?.[trip.driver] },
     stops, legs: result.legs, km: result.km, minutes: result.legs.reduce((a, l) => a + (l.min || 0), 0),
     estimated: result.estimated, geom,
     // Ortsfolge ohne doppelte Orte hintereinander: „Bretten → Weingarten → Stutensee → Karlsruhe“
@@ -116,7 +116,7 @@ function detail(trip, result, dir, week, date, save = false) {
 export function dayTrip(date, dir) {
   const r = tripResult(date, dir);
   if (!r) return null;
-  const week = frozenWeeks()[mondayOf(date)] || liveSnap();
+  const week = weekOf(date);
   return detail(r.trip, r.result, dir, week, date, true);
 }
 
@@ -134,7 +134,7 @@ export function usualTrip(date, dir) {
   const sub = personById(t.driver);
   if (!planOn(sub, date)?.[dir]?.[weekdayIndex(date)]) riders.delete(t.driver);
   riders.add(regular);
-  const week = frozenWeeks()[mondayOf(date)] || liveSnap();
+  const week = weekOf(date);
   const trip = { driver: regular, legs: [[...riders]] };
   trip.snap = tripSnap(week, trip, { ...allRoutes(), ...loadedLegs() }, names(), date);
   const result = calcTrip(trip, trip.snap, trip.snap.split || state.split, dir);
@@ -149,14 +149,14 @@ export function usualTrip(date, dir) {
  */
 export function weekSummary(monday, mine) {
   const m = model();
-  const dirs = dirsNow();
+  const dirs = dirsOn(monday);
   const days = [];
   let share = 0;
   let trips = 0;
   let km = 0;
   const drivers = new Map();
   for (const date of weekDates(monday)) {
-    const info = m.dayInfo(date);
+    const info = m.dayInfo(date, dirs);
     const res = {};
     for (const dir of dirs) {
       const r = tripResult(date, dir);

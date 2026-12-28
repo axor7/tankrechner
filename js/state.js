@@ -1,5 +1,5 @@
 // Zustand der App + Speicherung im Browser (localStorage).
-import { toISODate } from './calc.js';
+import { toISODate, mondayOf, addDays } from './calc.js';
 import { buildModel, migrateV1, liveWeekSnap, isActive } from './model.js';
 
 const KEY = 'tankrechner:v1';
@@ -74,8 +74,12 @@ export const dataGen = () => generation;
 /** Neue Generation beginnen: laufende Hintergrundarbeiten schreiben dann nichts mehr. */
 export function newDataGen() { generation++; }
 
+let saveFailed = null;
+/** Wird einmal aufgerufen, wenn sich die Daten nicht mehr auf dem Gerät speichern lassen (Speicher voll). */
+export function onSaveFailed(fn) { saveFailed = fn; }
+
 export function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* Speicher voll o. ä. */ }
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { const fn = saveFailed; saveFailed = null; fn?.(); }
 }
 
 /** Daten, die in einer Fahrgemeinschaft geteilt werden (Rest bleibt pro Gerät). */
@@ -92,10 +96,15 @@ let changeHook = null;
 /** Wird bei jeder Änderung mit der Änderungsfunktion aufgerufen (für die Synchronisation). */
 export function onChange(fn) { changeHook = fn; }
 
+let beforeChange = null;
+/** Wird vor jeder eigenen Änderung aufgerufen (vergangene Wochen festhalten, bevor sich etwas ändert). */
+export function onBeforeChange(fn) { beforeChange = fn; }
+
 const notify = () => { rev++; listeners.forEach((l) => l(state)); };
 
 /** Zustand ändern. render=false, wenn gerade getippt wird und nichts neu gezeichnet werden soll. */
 export function update(fn, { render = true } = {}) {
+  beforeChange?.();
   fn(state);
   rev++;
   save();
@@ -162,8 +171,13 @@ export function priceForFuel(fuel, s = state) {
   return Number(s.price?.byFuel?.[fuel]) || effectivePrice(s);
 }
 
-/** Aktuelle Wochenwerte (für laufende und künftige Wochen). */
-export const liveSnap = () => liveWeekSnap(state, model().persons, effectivePrice());
+/** Wochenwerte aus dem Stand s. Für eine vergangene Woche: Adressen und Autos, die damals galten. */
+export function weekSnap(s, persons, monday) {
+  const end = monday && monday < mondayOf(todayIso()) ? new Date(`${addDays(monday, 7)}T00:00:00`).getTime() : Infinity;
+  return liveWeekSnap(s, persons, effectivePrice(s), end);
+}
+/** Aktuelle Werte für eine Woche, die noch nicht festgehalten ist. */
+export const liveSnap = (monday) => weekSnap(state, model().persons, monday);
 
 /** Alle berechneten Teilstrecken (gemeinsam + auf diesem Gerät). */
 export const allRoutes = () => ({ ...(state.routeCache || {}), ...(state.localRoutes || {}) });

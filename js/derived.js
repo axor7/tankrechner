@@ -1,16 +1,18 @@
 // Berechnete Werte für die Ansichten: Wochen, Kosten, offene Beträge, nächste Fahrten.
 import { state, model, liveSnap, allRoutes, frozenWeeks, todayIso, personById } from './state.js';
-import { deriveWeeks, effectivePayments, paymentStates, tripSnap } from './model.js';
-import { calcTrip, aggregate, mondayOf, addDays, weekDates, isoWeek, DIRECTIONS } from './calc.js';
-import { weeklyDebts, withPayments, openByPair, payKey } from './debts.js';
-import { fmtDate } from './ui.js';
+import { deriveWeeks, dirsOf, effectivePayments, paymentStates, tripSnap } from './model.js';
+import { calcTrip, mondayOf, addDays, weekDates, DIRECTIONS } from './calc.js';
+import { weeklyDebts, withPayments, openByPair } from './debts.js';
 
-export const weekLabel = (monday) => `KW ${isoWeek(monday).week} (${fmtDate(monday)} – ${fmtDate(addDays(monday, 6))})`;
-export const dirsNow = () => (state.roundTrip === false ? ['hin'] : DIRECTIONS);
+export const dirsNow = () => dirsOf(state);
+/** Werte der Woche dieses Tages: festgehalten oder aktuell. */
+export const weekOf = (date) => frozenWeeks()[mondayOf(date)] || liveSnap(mondayOf(date));
+/** Richtungen, die an diesem Tag gelten – in vergangenen Wochen die von damals. */
+export const dirsOn = (date) => dirsOf(date < mondayOf(todayIso()) ? frozenWeeks()[mondayOf(date)] || state : state);
 
 /** Wochen im calc-Format (mit Fahrten und je eigener Strecke). */
 export function weeks(fromMonday, toMonday, until) {
-  return deriveWeeks(model(), fromMonday, toMonday, { frozen: frozenWeeks(), live: liveSnap(), routes: allRoutes(), until });
+  return deriveWeeks(model(), fromMonday, toMonday, { frozen: frozenWeeks(), live: liveSnap, routes: allRoutes(), until });
 }
 
 /** Erster Montag mit Daten. */
@@ -28,7 +30,7 @@ export function entries(from, to) {
   for (const w of Object.values(ws)) {
     for (const [date, d] of Object.entries(w.days)) {
       if (date < from || date > until) continue;
-      for (const dir of dirsNow()) if (d[dir]) out.push({ trip: d[dir], snap: d[dir].snap, date, direction: dir });
+      for (const dir of DIRECTIONS) if (d[dir]) out.push({ trip: d[dir], snap: d[dir].snap, date, direction: dir });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.direction.localeCompare(b.direction));
@@ -37,14 +39,26 @@ export function entries(from, to) {
 export const payments = () => effectivePayments(state.payments, state.profiles);
 export const payStates = () => paymentStates(state.payments, state.profiles);
 
-/** Alle Ausgleichszahlungen je Woche (bis heute), mit Bezahlt-Stand. */
-export function debtItems() {
+/** Nur Einträge, deren beide Personen es noch gibt. */
+const known = (byKey) => Object.fromEntries(Object.entries(byKey).filter(([key]) => key.split('|').slice(1).every((pid) => personById(pid))));
+
+// Jedes Zeichnen fragt mehrmals danach: bis zur nächsten Änderung (neues Modell) oder zum nächsten Tag merken
+let debts = {};
+function debtCache() {
+  const m = model();
   const t0 = todayIso();
-  const ws = weeks(firstMonday(), mondayOf(t0), t0);
-  return withPayments(weeklyDebts(ws, state.split, state.roundTrip !== false, t0), payments(), payStates());
+  if (debts.model !== m || debts.t0 !== t0) {
+    const ws = weeks(firstMonday(), mondayOf(t0), t0);
+    const items = withPayments(weeklyDebts(ws, state.split, true, t0), known(payments()), known(payStates()));
+    debts = { model: m, t0, items, pairs: openByPair(items) };
+  }
+  return debts;
 }
 
-export const openPairs = () => openByPair(debtItems());
+/** Alle Ausgleichszahlungen je Woche (bis heute), mit Bezahlt-Stand. */
+export const debtItems = () => debtCache().items;
+/** Offene Beträge je Paar. */
+export const openPairs = () => debtCache().pairs;
 
 /** Was ist für mich offen? oweTotal: noch zu zahlen (ohne gemeldete), pendingOut: gemeldet, wartet auf Bestätigung */
 export function myBalance(me) {
@@ -62,32 +76,42 @@ export function myBalance(me) {
 /**
  * Gemeldete Zahlungen, die ich bestätigen soll – gruppiert je Zahler und Meldung.
  * Empfänger bestätigt selbst; hat der Empfänger kein Konto, bestätigt ein Admin.
- * → [{ from, to, items, total, at }]
+ * → [{ from, to, items: [{ key, week, from, to, amount, pending }], total, at }] – amount: der gemeldete Betrag
  */
 export function toConfirm(me, { admin = false, hasAccount = () => true } = {}) {
   const groups = new Map();
-  for (const d of debtItems()) {
-    if (!d.pending) continue;
-    if (d.to !== me && !(admin && !hasAccount(d.to))) continue;
-    const k = `${d.from}|${d.to}|${d.pending.at}`;
-    if (!groups.has(k)) groups.set(k, { from: d.from, to: d.to, items: [], total: 0, at: d.pending.at });
+  for (const [key, st] of Object.entries(known(payStates()))) {
+    const amount = Math.round((st.amount - st.confirmed) * 100) / 100;
+    if (st.state !== 'pending' || !amount) continue;
+    const [week, from, to] = key.split('|');
+    if (to !== me && !(admin && !hasAccount(to))) continue;
+    const k = `${from}|${to}|${st.at}`;
+    if (!groups.has(k)) groups.set(k, { from, to, items: [], total: 0, at: st.at });
     const g = groups.get(k);
-    g.items.push(d);
-    g.total = Math.round((g.total + d.open) * 100) / 100;
+    g.items.push({ key, week, from, to, amount, pending: st });
+    g.total = Math.round((g.total + amount) * 100) / 100;
   }
+  for (const g of groups.values()) g.items.sort((a, b) => a.week.localeCompare(b.week));
   return [...groups.values()].sort((a, b) => a.at - b.at);
 }
 
 /** Meine Meldungen, die der Empfänger abgelehnt hat (noch nicht erneut gemeldet). */
-export const myRejected = (me) => debtItems().filter((d) => d.rejected && d.from === me);
+export const myRejected = (me) => openPairs().filter((p) => p.from === me).flatMap((p) => p.items.filter((d) => d.rejected));
+
+/** Bestätigte Zahlungen, neueste Woche zuerst: [{ key, week, from, to, amount, at, via }] */
+export function paidHistory() {
+  return Object.entries(known(payments())).map(([key, e]) => {
+    const [week, from, to] = key.split('|');
+    return { key, week, from, to, amount: e.amount, at: e.at, via: e.via };
+  }).sort((a, b) => b.week.localeCompare(a.week) || b.at - a.at);
+}
 
 /** Kosten einer Fahrt (inkl. Anteil je Person). */
 export function tripResult(date, dir) {
   const m = model();
   const t = m.trip(date, dir);
   if (!t) return null;
-  const monday = mondayOf(date);
-  const week = frozenWeeks()[monday] || liveSnap();
+  const week = weekOf(date);
   const names = Object.fromEntries(m.persons.map((p) => [p.id, p.name]));
   t.snap = tripSnap(week, t, allRoutes(), names, date);
   return { trip: t, result: calcTrip(t, t.snap, t.snap.split || state.split, dir) }; // Regel der jeweiligen Woche
@@ -146,36 +170,3 @@ export function myWeek(me, monday) {
   }
   return { done, planned, trips };
 }
-
-/** Nächste Tage (ab heute), an denen jemand fährt – zusammengefasst je Tag. me: nur Tage, an denen ich dabei bin. */
-export function nextDays(me, limit = 5, horizon = 42) {
-  const m = model();
-  const out = [];
-  const t0 = todayIso();
-  for (let k = 0; k < horizon && out.length < limit; k++) {
-    const date = addDays(t0, k);
-    const info = m.dayInfo(date);
-    const dirs = dirsNow().filter((dir) => info.driver[dir] && info.riders[dir].length && (!me || info.riders[dir].includes(me)));
-    if (!dirs.length) continue;
-    const people = [...new Set(dirs.flatMap((dir) => info.riders[dir]))];
-    const driver = info.driver[dirs[0]];
-    const share = me ? dirs.reduce((a, dir) => a + (tripResult(date, dir)?.result.shares[me] || 0), 0) : 0;
-    out.push({ date, dirs, people, driver, share });
-  }
-  return out;
-}
-
-/** Was kostet mich eine Fahrt (Hin) typischerweise? Nächste Fahrt, sonst ganze Fahrt geteilt durch die üblichen Mitfahrer. */
-export function perTrip(me) {
-  const t0 = todayIso();
-  for (let k = 0; k < 42; k++) {
-    const date = addDays(t0, k);
-    for (const dir of dirsNow()) {
-      const r = tripResult(date, dir);
-      if (r && (!me || r.result.shares[me])) return { mine: me ? r.result.shares[me] : null, total: r.result.total, date, dir };
-    }
-  }
-  return null;
-}
-
-export { payKey, personById, aggregate };

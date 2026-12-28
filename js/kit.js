@@ -2,6 +2,7 @@
 // Alles, was angezeigt wird, entsteht aus diesen wenigen Teilen – damit überall dieselbe Ordnung gilt.
 import { personById } from './state.js';
 import { inGroup, claims } from './account.js';
+import { isTyping, watchTyping } from './typing.js';
 import { h, toast } from './ui.js';
 import { icon } from './icons.js';
 
@@ -120,8 +121,8 @@ export function avatar(pid, size = 'm', { ring = false } = {}) {
 /** Mehrere Kreise in einer Reihe. */
 export const faces = (pids, { driver } = {}) => h('span', { class: 'faces' }, pids.map((id) => avatar(id, 's', { ring: id === driver })));
 
-/** „ohne App“ (nur in einer Fahrgemeinschaft). */
-export const noApp = (pid) => (isPlaceholder(pid) ? h('span', { class: 'tag' }, 'ohne App') : null);
+/** „ohne App“ (nur in einer Fahrgemeinschaft) bzw. „nicht mehr dabei“. */
+export const noApp = (pid) => (personById(pid)?.archived ? h('span', { class: 'tag' }, 'nicht mehr dabei') : isPlaceholder(pid) ? h('span', { class: 'tag' }, 'ohne App') : null);
 
 // ---------- Fenster (eines zur Zeit, nie verschachtelt) ----------
 
@@ -134,7 +135,7 @@ export function registerSheet(kind, fn) { renderers.set(kind, fn); }
 /** Fenster öffnen (ersetzt ein offenes Fenster). */
 export function openSheet(kind, args = {}) {
   current = { kind, args };
-  renderSheet();
+  renderSheet(true);
   const d = dialog();
   if (d && !d.open) d.showModal();
   d?.querySelector('[data-autofocus]')?.focus();
@@ -159,9 +160,9 @@ export function sheet({ title, sub, body, foot }) {
   ];
 }
 
-export function renderSheet() {
+export function renderSheet(force = false) {
   const d = dialog();
-  if (!d || !current) return;
+  if (!d || !current || (!force && isTyping(d))) return;
   const fn = renderers.get(current.kind);
   const content = fn ? fn(current.args) : null;
   if (!content) { closeSheet(); return; }
@@ -178,9 +179,15 @@ export function renderSheet() {
   }
 }
 
-export function initSheets() {
+/** onIdle: neu zeichnen, wenn eine Eingabe im Fenster fertig ist. */
+export function initSheets(onIdle) {
   const d = dialog();
-  d.addEventListener('close', () => { current = null; document.dispatchEvent(new CustomEvent('sheet-closed')); });
+  watchTyping(d, onIdle);
+  d.addEventListener('close', () => {
+    if (d.open) return; // inzwischen wieder geöffnet
+    current = null;
+    document.dispatchEvent(new CustomEvent('sheet-closed'));
+  });
   d.addEventListener('click', (e) => { if (e.target === d) closeSheet(); });
 }
 

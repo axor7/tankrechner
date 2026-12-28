@@ -6,7 +6,7 @@ import { hasPlan } from '../model.js';
 import { inGroup, isAdmin, isLoggedIn, isGuest, claims, claimPerson, claimNew, myProfile, updateProfile, hasPendingJoin, pendingClaim, clearClaimOffer, parseJoin, setPendingJoin, joinWith, signIn, signUp, leaveSignIn, requestPasswordReset, setNewPassword, isRecovering, cancelRecovery, accountReady,
   switchingTo, localHasData, allGroups, switchGroup, createGroup, isFreshGroup, cancelNewGroup, groupSetupDone, leaveGroup, groupName, myName, accountData } from '../account.js';
 import { me, setAddress, setMyName, addPerson, adminSet, setGroupCar, applyAccountDefaults } from '../actions.js';
-import { debtItems } from '../derived.js';
+import { openPairs } from '../derived.js';
 import { data } from '../engine.js';
 import { addressInput } from '../address.js';
 import { h, icon, list, row, btn, field, avatar, attempt, toast } from '../kit.js';
@@ -274,7 +274,7 @@ function setup() {
           field('Kraftstoff', h('select', { onchange: (e) => { local.fuel = e.target.value; } }, Object.entries(FUELS).map(([k, f]) => h('option', { value: k, selected: k === local.fuel }, f.label))))),
         field('Preis pro Liter (€)', h('input', { type: 'number', step: 0.001, min: 0, inputmode: 'decimal', value: local.price, oninput: (e) => { local.price = Number(e.target.value); } })),
       ],
-      foot: btn('Weiter', { kind: 'primary', full: true, onClick: () => { attempt(() => setGroupCar({ consumption: Number(local.consumption) || state.car.consumption, fuel: local.fuel, price: Number(local.price) || state.price.manual })); next(); } }) });
+      foot: btn('Weiter', { kind: 'primary', full: true, onClick: () => { attempt(() => setGroupCar({ consumption: Number(local.consumption) || state.car.consumption, fuel: local.fuel, price: Number(local.price) || state.price.manual })).then((ok) => ok && next()); } }) });
   }
   if (step === 4) {
     const free = { school: 'In Schulferien und an Feiertagen', work: 'An Feiertagen' }[state.kind];
@@ -301,7 +301,7 @@ function claim() {
   const pick = claimUi.pick || (offer && !taken.has(offer) ? offer : null);
   if (pick && personById(pick)) {
     const p = personById(pick);
-    const owe = debtItems().filter((d) => d.from === pick && d.open > 0).reduce((a, d) => a + d.open, 0);
+    const owe = openPairs().filter((x) => x.from === pick).reduce((a, x) => a + x.total, 0);
     return page({
       back: () => { claimUi.pick = null; clearClaimOffer(); },
       title: `Bist du ${p.name}?`, text: `${nameOf(state.defaultDriver)} hat diesen Platz für dich angelegt.`,
@@ -315,7 +315,7 @@ function claim() {
       ],
     });
   }
-  const free = activePersons().filter((p) => !taken.has(p.id) && !p.self);
+  const free = activePersons().filter((p) => !taken.has(p.id) && !p.id.startsWith('u:')); // u: selbst angelegter Platz, gehört fest zu einem Konto
   claimUi.newName ||= free.length ? '' : accountData().name || '';
   return page({
     back: () => { if (confirm(`„${groupName()}“ wieder verlassen?`)) attempt(() => leaveGroup()); },

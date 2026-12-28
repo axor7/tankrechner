@@ -1,13 +1,13 @@
 // Datenmodell v2 (reine Logik, ohne DOM – wird getestet).
 //
 // Wer fährt wann? Von oben nach unten, die jüngere Angabe gewinnt:
-//   einzelner Tag (selbst oder vom Fahrer eingetragen) · Abwesenheit (Urlaub, krank …) ·
+//   einzelner Tag (selbst oder vom Fahrer eingetragen) · Abwesenheit (Urlaub …) ·
 //   fahrfreie Zeit (Schulferien, Feiertage, eigene Zeiträume) · Rhythmus (immer / bestimmte Wochen / nach Absprache).
 // Daten kommen aus zwei Quellen:
 //   • gemeinsame Daten (nur Admins ändern): Personen, Ziel, Auto, Tage (Admin-Änderungen), Zahlungen …
 //   • Mitglieder-Profile (jeder nur sein eigenes): Adresse, Regelplan, eigene Tage, „bezahlt“-Meldungen
 // Bei Widersprüchen gewinnt die jüngere Änderung (Zeitstempel `at`).
-import { weekdayIndex, mondayOf, addDays, weekDates, DIRECTIONS, tripPeople } from './calc.js';
+import { weekdayIndex, mondayOf, addDays, weekDates, toISODate, DIRECTIONS, FUELS, tripPeople } from './calc.js';
 
 /** Archivierte Personen (gelöscht, aber mit vergangenen Fahrten) werden in Listen ausgeblendet. */
 export const isActive = (p) => !p?.archived;
@@ -18,6 +18,75 @@ const safeColor = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#8e8e93');
 
 // ---------- Personen ----------
 
+/** Angaben eines Profils nur bis zu diesem Tag (danach zählen sie nicht mehr). */
+function dataUntil(d, day) {
+  const upTo = (o) => Object.fromEntries(Object.entries(o || {}).filter(([date]) => date <= day));
+  return {
+    ...d, plan: (d.plan || []).filter((v) => v.from <= day), days: upTo(d.days), drive: upTo(d.drive),
+    absences: (d.absences || []).filter((a) => a.from <= day).map((a) => ((a.until || a.from) > day ? { ...a, until: day } : a)),
+  };
+}
+
+/**
+ * Profile mit ihrem Platz: [{ userId, personId, data, until? }]
+ * Wer die Gruppe verlassen hat, sitzt auf keinem Platz mehr – der Server merkt sich in `left` Platz und Zeitpunkt.
+ * Bis zu diesem Tag (until) zählt das Profil weiter, sonst änderten sich vergangene Wochen und Zahlungen.
+ */
+function seated(profiles = []) {
+  const former = [];
+  const current = [];
+  for (const pr of profiles) {
+    const left = pr.data?.left;
+    if (pr.personId) current.push(pr);
+    else if (left?.person && left.at) {
+      const until = toISODate(new Date(left.at));
+      former.push({ ...pr, personId: left.person, data: dataUntil(pr.data, until), until });
+    }
+  }
+  return [...former, ...current];
+}
+
+/** Regelplan eines Platzes nach dem Austritt: wieder der aus den gemeinsamen Daten, beim selbst angelegten Platz keiner. */
+function planAfter(shared, from, at) {
+  const v = shared && planVersion(shared, from);
+  return v ? { ...v, from, at, ...(v.mode === 'weeks' && !v.weeks?.length ? { anchor: v.anchor || mondayOf(v.from) } : {}) } : { from, at, hin: EMPTY_WEEK(), rueck: EMPTY_WEEK() };
+}
+
+/**
+ * Eigenes Profil, wenn jemand nach dem Verlassen wieder beitritt: In der Zwischenzeit ist die Person nicht gefahren, ab heute
+ * gilt der Rhythmus von vorher. shared: der Platz in den gemeinsamen Daten. Auf einem anderen Platz bleiben nur persönliche Angaben.
+ */
+export function rejoined({ left, ...data }, personId, shared, today) {
+  if (!left?.at) return data;
+  if (left.person !== personId) {
+    const { plan, days, drive, absences, ...rest } = data;
+    return rest;
+  }
+  const day = toISODate(new Date(left.at));
+  const next = addDays(day, 1);
+  if (next >= today) return data;
+  const before = planVersion({ plan: [...(shared?.plan || []), ...(data.plan || [])] }, day);
+  const out = dataUntil(data, day);
+  out.plan.push(planAfter(shared, next, left.at));
+  if (before) out.plan.push({ ...planAfter({ plan: [before] }, today, Date.now()) });
+  return out;
+}
+
+/** Alle bekannten Stände einer Angabe (Adresse, Auto) – für Wochen, die noch nicht festgehalten sind. */
+const versions = (...list) => list.flatMap((v) => (v ? [v, v.before] : [])).filter(Boolean);
+/** Stand einer Angabe zu einem Zeitpunkt (ms): der jüngste, der da schon galt, sonst der älteste bekannte. */
+function valueAt(list, time) {
+  const sorted = [...(list || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
+  return sorted.filter((v) => (v.at || 0) < time).pop() || sorted[0] || null;
+}
+
+/** Neuer Wert, der sich merkt, was vor dieser Woche galt: Eine noch offene Vorwoche rechnet damit weiter. */
+export function withBefore(old, value, weekStart) {
+  const { label, before, ...was } = old || {};
+  const prev = (old?.at || 0) >= weekStart ? before : old && was;
+  return prev ? { ...value, before: prev } : value;
+}
+
 /**
  * Personen aus gemeinsamen Daten + Profilen zusammenführen.
  * profiles: [{ userId, personId, data }]
@@ -26,18 +95,24 @@ export function mergePersons(persons = [], profiles = []) {
   // Früheres „inaktiv“ gibt es nicht mehr (galt rückwirkend) – wer nicht mitfährt, hat keine Tage im Regelplan
   const out = persons.map(({ active, ...p }) => ({ ...p, plan: [...(p.plan || [])], absences: (p.absences || []).map((a) => ({ ...a, src: 'shared' })) }));
   const byId = new Map(out.map((p) => [p.id, p]));
-  for (const pr of profiles) {
-    if (!pr.personId) continue;
+  for (const p of out) p.was = { address: versions(p.address), car: versions(p.car) };
+  for (const pr of seated(profiles)) {
     const d = pr.data || {};
     let p = byId.get(pr.personId);
     if (!p) {
       // Selbst angelegte Person (Mitfahrer ohne Eintrag des Admins)
       if (!pr.personId.startsWith('u:')) continue;
-      p = { id: pr.personId, name: d.name || 'Neu', color: safeColor(d.color), active: true, plan: [], self: true };
+      p = { id: pr.personId, name: d.name || 'Neu', color: safeColor(d.color), active: true, plan: [], self: true, was: { address: [], car: [] } };
       out.push(p);
       byId.set(p.id, p);
     }
-    p.userId = pr.userId;
+    p.was.address.push(...versions(d.address));
+    p.was.car.push(...versions(d.car));
+    if (pr.until) {
+      const next = addDays(pr.until, 1);
+      if (pr.personId.startsWith('u:')) Object.assign(p, { archived: true, archivedFrom: p.archivedFrom < next ? p.archivedFrom : next }); // der Platz gehörte nur diesem Konto
+      else p.plan.push(planAfter(persons.find((x) => x.id === p.id), next, d.left.at));
+    } else p.userId = pr.userId;
     if (d.address) p.address = newer(p.address, d.address);
     if (d.absences?.length) p.absences = [...(p.absences || []), ...d.absences.map((a) => ({ ...a, src: 'profile' }))];
     if (d.drives) p.drives = newer(p.drives, d.drives);
@@ -123,6 +198,13 @@ export function driverPlanAt(shared, date) {
   return best;
 }
 
+/** Reihenfolge beim wochenweisen Abwechseln, beginnend mit der Woche dieses Montags. */
+export function rotationFrom(v, monday) {
+  const n = v.ids.length;
+  const k = ((weeksBetween(v.anchor || mondayOf(v.from), monday) % n) + n) % n;
+  return [...v.ids.slice(k), ...v.ids.slice(0, k)];
+}
+
 /**
  * Wer ist an diesem Tag der normale Fahrer? Fahrer-Plan (gilt ab seinem Datum):
  *   { id } immer dieselbe Person · { mode: 'weekday', ids: [7] } je Wochentag · { mode: 'rotate', ids: [...], anchor } wochenweise abwechselnd
@@ -132,8 +214,7 @@ export function driverAt(shared, date) {
   if (!v) return shared.defaultDriver;
   if (v.mode === 'weekday') return v.ids?.[weekdayIndex(date)] || v.id || shared.defaultDriver;
   if (v.mode === 'rotate' && v.ids?.length) {
-    const k = weeksBetween(v.anchor || mondayOf(v.from), mondayOf(date));
-    return v.ids[((k % v.ids.length) + v.ids.length) % v.ids.length];
+    return rotationFrom(v, mondayOf(date))[0];
   }
   return v.id || shared.defaultDriver;
 }
@@ -149,10 +230,9 @@ export function buildModel(shared, profiles = []) {
   const days = shared.days || {};
   const profileDays = new Map(); // personId → { date → {hin, rueck, at} }
   const profileDrive = new Map(); // personId → { date → {hin, rueck, at} } – „ich fahre“ (Vertretung)
-  for (const pr of profiles) {
-    if (!pr.personId) continue;
-    if (pr.data?.days) profileDays.set(pr.personId, pr.data.days);
-    if (pr.data?.drive) profileDrive.set(pr.personId, pr.data.drive);
+  for (const pr of seated(profiles)) {
+    if (pr.data?.days) profileDays.set(pr.personId, { ...profileDays.get(pr.personId), ...pr.data.days });
+    if (pr.data?.drive) profileDrive.set(pr.personId, { ...profileDrive.get(pr.personId), ...pr.data.drive });
   }
   const dirsAll = shared.roundTrip === false ? ['hin'] : DIRECTIONS;
 
@@ -190,10 +270,10 @@ export function buildModel(shared, profiles = []) {
     || (shared.drivers || []).some((v) => v.id === p.id || v.ids?.includes(p.id)));
 
   /** Alles zu einem Tag: frei?, wer fährt hin/zurück, wer ist Fahrer, wer wäre normal Fahrer. */
-  function dayInfo(date) {
+  function dayInfo(date, dirs = dirsAll) {
     const day = days[date] || {};
     const info = { date, off: !!day.off, riders: {}, driver: {}, regular: driverAt(shared, date), free: holiday(date), substitute: {} };
-    for (const dir of dirsAll) {
+    for (const dir of dirs) {
       const riders = persons.filter((p) => rides(p.id, date, dir)).map((p) => p.id);
       let driver = day.driver?.[dir];
       if (driver && !riders.includes(driver)) driver = null;
@@ -212,7 +292,7 @@ export function buildModel(shared, profiles = []) {
 
   /** Fahrt (im Format von calc.js) oder null, wenn niemand fährt bzw. kein Fahrer da ist. */
   function trip(date, dir) {
-    const info = dayInfo(date);
+    const info = dayInfo(date, [dir]);
     const riders = info.riders[dir];
     const driver = info.driver[dir];
     if (!riders?.length || !driver) return null;
@@ -234,8 +314,12 @@ export function buildModel(shared, profiles = []) {
 
 // ---------- Woche: Werte & virtuelle Strecke ----------
 
-/** Aktuelle Werte als Wochen-Momentaufnahme (Preis, Verbrauch, Ziel, Adressen, Reihenfolge). */
-export function liveWeekSnap(shared, persons, price) {
+/**
+ * Aktuelle Werte als Wochen-Momentaufnahme (Preis, Verbrauch, Ziel, Adressen, Reihenfolge).
+ * end: Ende der Woche (ms). Adressen und Autos, die jemand erst danach geändert hat, gelten für diese Woche noch nicht.
+ */
+export function liveWeekSnap(shared, everyone, price, end = Infinity) {
+  const persons = end === Infinity ? everyone : everyone.map((p) => (p.was ? { ...p, address: valueAt(p.was.address, end), car: valueAt(p.was.car, end) } : p));
   const addresses = {};
   for (const p of persons) if (p.address?.lat != null) addresses[p.id] = { label: p.address.label, lat: p.address.lat, lng: p.address.lng };
   return {
@@ -291,6 +375,7 @@ export function carFor(week, driver) {
   const out = { consumption: c.consumption, price: Number(c.price) > 0 ? Number(c.price) : auto, extraPerKm: c.extraPerKm ?? base.extraPerKm, fuel };
   if (c.name) out.name = c.name;
   if (Number(c.price) > 0) out.fixedPrice = true;
+  else if (fuel !== base.fuel && !FUELS[fuel]?.tk) out.priceMissing = true; // Autogas, Erdgas: dafür gibt es keinen automatischen Preis
   return out;
 }
 
@@ -333,18 +418,21 @@ const short = (label, fallback) => (label ? label.split(',')[0] : fallback);
  * Mitfahrer ohne Adresse steigen beim Fahrer zu. Ohne Fahrer-Adresse oder Ziel: manuelle Kilometer.
  */
 /**
- * Schulferien an diesem Tag? → { start, end, name } oder null.
- * Nur wenn eingeschaltet und erst ab dem Tag, an dem es eingeschaltet wurde (nicht rückwirkend).
+ * Galt dieser Schalter (Schulferien, Feiertage) an diesem Tag? Ein- und Ausschalten wirken ab dem Tag, nie rückwirkend.
+ * off: Zeiten, in denen er ausgeschaltet war [{ from, until }] – until null: bis jetzt.
  */
+const inForce = (x, date) => !!(x?.enabled || x?.off?.length) && !(x.from && date < x.from) && !x.off?.some((g) => g.from <= date && (!g.until || date <= g.until));
+
+/** Schulferien an diesem Tag? → { start, end, name } oder null. */
 export function holidayOn(hol, date) {
-  if (!hol?.enabled || (hol.from && date < hol.from)) return null;
+  if (!inForce(hol, date)) return null;
   return (hol.periods || []).find((p) => p.start <= date && date <= p.end) || null;
 }
 
-/** Gesetzlicher Feiertag (wenn eingeschaltet, ab dem Einschalten) → { start, end, name } oder null. */
+/** Gesetzlicher Feiertag an diesem Tag? → { start, end, name } oder null. */
 export function publicHolidayOn(hol, date) {
   const pub = hol?.public;
-  if (!pub?.enabled || (pub.from && date < pub.from)) return null;
+  if (!inForce(pub, date)) return null;
   return (pub.periods || []).find((p) => p.start <= date && date <= p.end) || null;
 }
 
@@ -404,20 +492,24 @@ export function tripSnap(week, trip, routes = {}, names = {}, date = null) {
   return { ...base, legs: [], stops, returnOrder, detours, routes: { ...routes, ...(week.routes || {}) } };
 }
 
+/** Richtungen, die in dieser Woche gefahren wurden. */
+export const dirsOf = (week) => (week?.roundTrip === false ? ['hin'] : DIRECTIONS);
+
 /**
  * Wochen im calc/debts-Format erzeugen: { montag: { snap, days: { datum: { hin: fahrt, rueck: fahrt } } } }
  * Jede Fahrt trägt ihren eigenen Snapshot (`trip.snap`), weil Fahrer und Mitfahrer die Strecke bestimmen.
- * frozen: eingefrorene Wochenwerte { montag: snap }, live: aktuelle Werte für alle anderen Wochen.
+ * frozen: eingefrorene Wochenwerte { montag: snap }, live: Werte für alle anderen Wochen (snap oder montag → snap).
+ * Ob es eine Rückfahrt gibt, entscheidet der Wert der Woche – Umschalten ändert vergangene Wochen nicht.
  */
 export function deriveWeeks(model, fromMonday, toMonday, { frozen = {}, live, routes = {}, until = '9999-12-31' } = {}) {
   const out = {};
   const names = Object.fromEntries(model.persons.map((p) => [p.id, p.name]));
   for (let m = fromMonday; m <= toMonday; m = addDays(m, 7)) {
-    const week = frozen[m] || live;
+    const week = frozen[m] || (typeof live === 'function' ? live(m) : live);
     const days = {};
     for (const date of weekDates(m)) {
       if (date > until) continue;
-      for (const dir of model.dirs) {
+      for (const dir of dirsOf(week)) {
         const t = model.trip(date, dir);
         if (!t) continue;
         t.snap = tripSnap(week, t, routes, names, date);
@@ -432,12 +524,13 @@ export function deriveWeeks(model, fromMonday, toMonday, { frozen = {}, live, ro
 // ---------- Zahlungen ----------
 
 /**
- * Stand jeder Zahlung (Schlüssel „Woche|von|an“).
+ * Stand jeder Zahlung (Schlüssel „Woche|von|an“). Beträge sind immer die Summe für diese Woche, nicht die einzelne Zahlung.
  * - Der Zahler meldet „bezahlt“ → pending: der Empfänger muss es bestätigen
  * - Der Empfänger (oder ein Admin für jemand anderen) bestätigt oder trägt selbst ein → paid
- * - Der Empfänger sagt „nicht erhalten“ → rejected: wieder offen, der Zahler sieht einen Hinweis
- * Jeweils die jüngste Meldung zählt; eine bestätigte Zahlung kann der Zahler nicht mehr zurücknehmen.
- * → { [key]: { state, amount, at, by } }
+ * - Der Empfänger sagt „nicht erhalten“ → rejected: der gemeldete Teil ist wieder offen, der Zahler sieht einen Hinweis
+ * Jeweils die jüngste Meldung zählt. Was schon bestätigt war (confirmed), bleibt bei einer neuen Meldung und beim Ablehnen stehen,
+ * und der Zahler kann es nicht zurücknehmen.
+ * → { [key]: { state, amount, confirmed, at, by } }
  */
 export function paymentStates(adminPayments = {}, profiles = []) {
   const payer = {};
@@ -447,10 +540,10 @@ export function paymentStates(adminPayments = {}, profiles = []) {
     const [, from] = key.split('|');
     put(e?.pid && e.pid === from ? payer : receiver, key, e); // Admin meldet seine eigene Zahlung → braucht auch Bestätigung
   }
-  for (const pr of profiles) {
+  for (const pr of seated(profiles)) {
     for (const [key, e] of Object.entries(pr.data?.paid || {})) {
       const [, from, to] = key.split('|');
-      const x = { ...e, by: e.by || 'Mitfahrer' };
+      const x = { ...e, ...(e.amount != null ? { amount: Number(e.amount) || 0 } : {}), by: e.by || 'Mitfahrer' };
       if (pr.personId === from) put(payer, key, x);
       else if (pr.personId === to) put(receiver, key, x);
     }
@@ -459,20 +552,21 @@ export function paymentStates(adminPayments = {}, profiles = []) {
   for (const key of new Set([...Object.keys(payer), ...Object.keys(receiver)])) {
     const p = payer[key];
     const r = receiver[key];
-    const confirmed = r && !r.revoked && !r.rejected ? { ...r, state: 'paid' } : null;
-    if (r && (!p || (r.at || 0) >= (p.at || 0))) {
-      if (r.rejected) out[key] = { ...r, state: 'rejected', reported: p && !p.revoked ? p : null };
-      else if (confirmed) out[key] = confirmed;
-    } else if (p && !p.revoked) out[key] = { ...p, state: 'pending' };
-    else if (confirmed) out[key] = confirmed;
+    const payerLast = !!p && !(r && (r.at || 0) >= (p.at || 0));
+    let confirmed = Number(r && !r.revoked ? (r.rejected ? r.confirmed : r.amount) : 0) || 0;
+    // Zahlender Admin: Seine Meldung ersetzt den Eintrag der Bestätigung, trägt sie aber mit. (Mitfahrern wird das nicht geglaubt.)
+    if (payerLast && p === adminPayments[key] && p.confirmed != null) confirmed = Number(p.confirmed) || 0;
+    if (payerLast && !p.revoked) out[key] = { ...p, state: 'pending', amount: Number(p.amount) || 0, confirmed };
+    else if (r?.rejected && !payerLast) out[key] = { ...r, state: 'rejected', amount: confirmed, confirmed, reported: p && !p.revoked ? p : null };
+    else if (confirmed) out[key] = { ...(r && !r.rejected ? r : p || r), state: 'paid', amount: confirmed, confirmed };
   }
   return out;
 }
 
-/** Nur die bestätigten Zahlungen (für die offenen Beträge). */
+/** Nur die bestätigten Beträge (für die offenen Beträge). */
 export function effectivePayments(adminPayments = {}, profiles = []) {
   const out = {};
-  for (const [key, e] of Object.entries(paymentStates(adminPayments, profiles))) if (e.state === 'paid') out[key] = e;
+  for (const [key, e] of Object.entries(paymentStates(adminPayments, profiles))) if (e.confirmed) out[key] = { ...e, amount: e.confirmed };
   return out;
 }
 
