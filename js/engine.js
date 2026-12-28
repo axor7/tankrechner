@@ -302,6 +302,12 @@ export function startTrafficRefresh(wanted) {
   const tick = () => { if (!document.hidden && wanted()) loadTraffic(); };
   setInterval(tick, 60e3);
   document.addEventListener('visibilitychange', tick);
+  // Wieder Netz: was ohne Netz fehlgeschlagen ist, gleich noch einmal versuchen
+  window.addEventListener('online', () => {
+    for (const [key, e] of infos) if (e.error) infos.delete(key);
+    if (traffic.error) traffic = { ...traffic, key: '', error: '' };
+    tick();
+  });
 }
 
 const isoDay = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null);

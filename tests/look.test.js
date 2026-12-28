@@ -49,12 +49,15 @@ test('Losfahren: Google Maps beginnt am eigenen Standort, Halte dazwischen, Ziel
   assert.equal(new URL(navigationLink(many)).searchParams.get('waypoints').split('|').length, 9);
 });
 
-test('App: Symbole in Status- und Navigationsleiste richten sich nach der Fläche', () => {
+test('App: Farbe und Symbole der Status- und Navigationsleiste richten sich nach der Fläche', () => {
   const calls = [];
   globalThis.nativeApp = { systemBars: (x) => calls.push(x) };
   systemBars({ top: [11, 78, 162], bottom: [255, 255, 255] }); // Fahrt: oben blau, unten weiß
   systemBars({ top: [11, 78, 162], bottom: [255, 255, 255] }); // unverändert: nichts tun
   systemBars({ top: [255, 210, 63], bottom: null }); // Kasse: gelb
   delete globalThis.nativeApp;
-  assert.deepEqual(calls, [{ top: true, bottom: false }, { top: false, bottom: null }]);
+  assert.deepEqual(calls, [
+    { top: { color: '#0b4ea2', dark: true }, bottom: { color: '#ffffff', dark: false } },
+    { top: { color: '#ffd23f', dark: false }, bottom: null },
+  ]);
 });

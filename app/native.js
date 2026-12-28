@@ -6,13 +6,15 @@ import { Clipboard } from '@capacitor/clipboard';
 import { Share } from '@capacitor/share';
 
 const SaveFile = registerPlugin('SaveFile'); // android/app/src/main/java/…/SaveFilePlugin.java
+const EdgeColors = registerPlugin('EdgeColors'); // …/EdgeColorsPlugin.java
 
 window.nativeApp = {
   version: __APP_VERSION__, // aus package.json
   onBackButton: (fn) => { App.addListener('backButton', () => { if (!fn()) App.minimizeApp(); }); },
-  // true = dunkle Fläche dahinter, also helle Symbole; null = so lassen
+  // top, bottom: { color, dark } der Seite an dieser Stelle; auf dunkler Fläche helle Symbole; null = so lassen
   systemBars({ top, bottom }) {
-    for (const [bar, dark] of [[SystemBarType.StatusBar, top], [SystemBarType.NavigationBar, bottom]]) if (dark !== null) SystemBars.setStyle({ bar, style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
+    EdgeColors.set({ top: top?.color, bottom: bottom?.color });
+    for (const [bar, at] of [[SystemBarType.StatusBar, top], [SystemBarType.NavigationBar, bottom]]) if (at) SystemBars.setStyle({ bar, style: at.dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
   },
   saveFile: (name, text, type) => SaveFile.save({ name, text, type }),
 };

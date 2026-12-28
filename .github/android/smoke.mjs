@@ -64,7 +64,7 @@ const expect = async (want, fn = screen) => { let got; await until(`erwartet ${w
 
 console.log(sh('getprop ro.build.version.release'), sh('dumpsys webviewupdate').match(/Current WebView package.*/)?.[0]);
 await check('installieren', () => { adb('install', '-r', apk); });
-await check('starten', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await until('Willkommen', () => js(`!!document.querySelector('.welcome')`)); const t = await painted(); await sleep(1500); await shot('1-willkommen'); return `${await js(`document.querySelector('h1 img, h1').alt || document.querySelector('h1').textContent`)}, ${t}`; });
+await check('starten', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await until('Willkommen', () => js(`!!document.querySelector('.welcome')`)); const t = await painted(); await sleep(1500); await shot('1-willkommen'); return `${await js(`document.querySelector('.welcome h1').textContent || document.querySelector('.welcome h1 img').alt`)}, ${t}`; });
 await check('Sicherheitsabstände', () => js(`(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)'; document.body.append(d); const c = getComputedStyle(d); const r = 'oben ' + c.paddingTop + ', unten ' + c.paddingBottom + ', Fenster ' + innerWidth + 'x' + innerHeight + ', Bildschirm ' + window.screen.height; d.remove(); return r; })()`));
 await check('Zurück aus Anmelden', async () => { await click('Anmelden'); await sleep(300); await shot('2-anmelden'); await back(); await until('Willkommen', () => js(`!!document.querySelector('.welcome')`), 5000); });
 await check('Beispiel laden', async () => { await click('Beispiel ansehen'); await expect('rides'); await sleep(2500); await shot('3-fahrt'); });
@@ -79,7 +79,20 @@ await check('Strecke mit Karte', async () => { await js(`import('/js/state.js').
 await check('Zurück: Strecke, Gruppe, Fahrt', async () => { await back(); await expect('group'); await back(); await expect('rides'); });
 await check('Woche', async () => { await tab('Woche'); await expect('week'); await sleep(500); await shot('8-woche'); });
 await check('Kasse', async () => { await tab('Kasse'); await expect('money'); await sleep(500); await shot('8-kasse'); });
-await check('Statusleiste passt zur Fläche', async () => { const style = () => sh('dumpsys window').match(/LIGHT_STATUS_BARS|APPEARANCE_LIGHT_STATUS_BARS/) ? 'dunkle Symbole' : 'helle Symbole'; const a = style(); await tab('Fahrt'); await sleep(700); const f = style(); await tab('Kasse'); await sleep(500); return `Kasse: ${a}, Fahrt: ${f}`; });
+// Farbe ganz oben und unten auf dem Bildschirm mit der Seite vergleichen (auch bei alter WebView, die an den Leisten endet)
+const edges = () => { const b = execFileSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }); const w = b.readUInt32LE(0); const n = b.readUInt32LE(4); const start = b.length - w * n * 4; const at = (x, y) => [...b.subarray(start + (y * w + x) * 4, start + (y * w + x) * 4 + 3)]; return { top: at(Math.round(w * 0.38), 3), bottom: at(Math.round(w * 0.1), n - 4) }; };
+await check('Status- und Navigationsleiste in der Farbe der Seite', async () => {
+  const out = [];
+  for (const t of ['Fahrt', 'Woche', 'Kasse', 'Gruppe']) {
+    await tab(t); await sleep(1200);
+    const page = await js(`import('/js/look.js').then((m) => ({ top: m.colorAt(innerWidth / 2, 1), bottom: m.colorAt(innerWidth / 2, innerHeight - 2) }))`);
+    const seen = edges();
+    for (const at of ['top', 'bottom']) if (page[at].some((v, i) => Math.abs(v - seen[at][i]) > 6)) throw new Error(`${t} ${at}: Seite ${page[at]}, Bildschirm ${seen[at]}`);
+    out.push(`${t} ${seen.top}`);
+  }
+  await tab('Kasse'); await expect('money');
+  return out.join(' · ');
+});
 await check('Kopieren', () => js(`navigator.clipboard.writeText('12,34').then(() => true)`));
 await check('Teilen und abbrechen', async () => { await js(`window.__s = null; navigator.share({ title: 'Spritfair', text: 'Test', url: 'https://example.org' }).then(() => { window.__s = 'geteilt'; }, (e) => { window.__s = e.name; })`, false); await until('Teilen-Fenster', () => !focus().includes(`${PKG}/`), 15_000); await sleep(1200); await shot('9-teilen'); const f = focus(); await back(); await until('Ergebnis', () => js('window.__s'), 10_000); return `${f.split(' ').pop()} → ${await js('window.__s')}`; });
 await check('PayPal-Link öffnet außerhalb', async () => { await js(`void window.open('https://paypal.me/beispiel/1.00EUR', '_blank')`, false); await until('andere App', () => !focus().includes(PKG), 15_000); await sleep(2000); const f = focus(); sh(`am start -n ${PKG}/.MainActivity`); await until('App wieder vorn', () => focus().includes(PKG), 15_000); await expect('money'); return f.split(' ').pop(); });

@@ -14,12 +14,16 @@ export const appVersion = () => app()?.version || null;
 export function onBackButton(fn) { app()?.onBackButton(fn); }
 
 let bars = '';
-/** Symbole in Statusleiste und Navigationsleiste hell oder dunkel, je nach Fläche dahinter ([r, g, b] oder null = lassen). */
+/**
+ * Status- und Navigationsleiste an die Seite anpassen: gleiche Farbe dahinter, Symbole hell oder dunkel.
+ * top, bottom: Farbe der Seite dort als [r, g, b] oder null (so lassen).
+ */
 export function systemBars({ top, bottom }) {
-  const onDark = (c) => (c ? c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114 < 140 : null);
-  const next = { top: onDark(top), bottom: onDark(bottom) };
+  if (!app()?.systemBars) return;
+  const look = (c) => (c ? { color: `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`, dark: c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114 < 140 } : null);
+  const next = { top: look(top), bottom: look(bottom) };
   const key = JSON.stringify(next);
-  if (!app()?.systemBars || key === bars) return;
+  if (key === bars) return;
   bars = key;
   app().systemBars(next);
 }

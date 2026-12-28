@@ -146,7 +146,7 @@ function alerts(mine) {
   } else if (isAdmin()) {
     const t = getTraffic();
     const stamp = trafficStamp(t.at);
-    if (t.error) {
+    if (t.error && navigator.onLine !== false) { // ohne Netz lädt es von selbst neu, sobald wieder Netz da ist
       // Nicht still „keine Sperrung“ zeigen, wenn gar nicht geprüft werden konnte
       out.push(banner({ tone: 'warn', ic: 'circle-alert', title: 'Sperrungen nicht geprüft', text: `Tippen, um es noch einmal zu versuchen${stamp ? `. Stand ${stamp.text} Uhr` : ''}`, onClick: () => refreshTraffic() }));
     }
