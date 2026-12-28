@@ -9,6 +9,7 @@
 // wiederhergestellt. Daten einer Gruppe werden nie in eine andere kopiert.
 import { state, update, sharedData, applyRemote, onChange, COLORS, defaultState, setProfiles, personById, newDataGen } from './state.js';
 import * as cloud from './cloud.js';
+import { NO_NET } from './cloud.js';
 import { createSync } from './sync.js';
 import { toast, debounce } from './ui.js';
 
@@ -23,7 +24,7 @@ const changed = () => document.dispatchEvent(new CustomEvent('account-changed'))
 
 let user = null;
 let meta = load(META_KEY, {}); // { groupId, groupName, personId, role, fresh } – fresh: gerade neu erstellt, Einrichtung läuft
-let syncStatus = 'synced';
+const syncStatus = { group: 'synced', profile: 'synced' };
 let unwatch = [];
 let groups = [];
 let info = null; // { name, invite_code, created_by }
@@ -37,17 +38,47 @@ let switching = null;     // Name der Gruppe, zu der gerade gewechselt wird
 let prevRef = null;       // wohin nach Abbrechen/Verlassen zurück: Gruppen-ID oder LOCAL
 let pendingAccount = {};  // meine Angaben, die noch nicht beim Server sind
 
-const sync = createSync({
-  backend: cloud.backend,
-  getShared: () => sharedData(state),
-  applyRemote,
-  onStatus: (s) => { syncStatus = s; document.dispatchEvent(new CustomEvent('sync-status')); },
+const onStatus = (kind) => (s, error) => {
+  syncStatus[kind] = s;
+  if (error?.denied || (error && error.message !== NO_NET && hasUnsent())) toast(`Konnte nicht gespeichert werden: ${error.message}`, 'error');
+  document.dispatchEvent(new CustomEvent('sync-status'));
+};
+
+/** Entwürfe (Änderungen, die der Server noch nicht hat) je Konto und Gruppe – überstehen das Schließen der App. */
+const drafts = (kind) => {
+  const key = (gid) => `tankrechner:draft:${kind}:${user?.id}:${gid}`;
+  const small = ({ routeCache, ...rest } = {}) => rest; // berechnete Strecken sind groß und lassen sich neu berechnen
+  return {
+    load: (gid) => load(key(gid), null),
+    save: (gid, { base, data }) => store(key(gid), { base: small(base), ...(data ? { data: small(data) } : {}) }),
+    clear: (gid) => store(key(gid), null),
+  };
+};
+const groupDrafts = drafts('group');
+const profileDrafts = drafts('profile');
+
+const sync = createSync({ backend: cloud.backend, getShared: () => sharedData(state), applyRemote, onStatus: onStatus('group'), drafts: groupDrafts });
+const profileSync = createSync({
+  backend: cloud.profileBackend,
+  getShared: () => myProfile(),
+  applyRemote(data, replay) {
+    const next = structuredClone(data);
+    for (const fn of replay) { try { fn(next); } catch { /* passt nicht mehr – überspringen */ } }
+    setMyProfile(next);
+  },
+  onStatus: onStatus('profile'),
+  drafts: profileDrafts,
+  isNewer: (a, b) => a !== b, // Zeitpunkte verschiedener Geräte sagen nichts über die Reihenfolge
+  delay: 100,
 });
 
 // ---------- Abfragen ----------
 
 export const inGroup = () => !!(user && meta.groupId);
-export const syncState = () => syncStatus;
+/** 'offline' (Server nicht erreichbar) | 'saving' | 'synced' */
+export const syncState = () => ['offline', 'saving'].find((s) => Object.values(syncStatus).includes(s)) || 'synced';
+/** Liegen auf diesem Gerät Änderungen, die der Server noch nicht hat? */
+export const hasUnsent = () => sync.pendingCount + profileSync.pendingCount > 0;
 export const isAdmin = () => !inGroup() || meta.role === 'admin';
 export const myPersonId = () => (inGroup() ? meta.personId || null : null);
 export const myName = () => cloud.userName(user);
@@ -196,39 +227,33 @@ export function myProfile() {
   return state.profiles?.find((p) => p.userId === user?.id)?.data || {};
 }
 
-let profileDirty = false;
-async function flushProfile() {
-  if (!inGroup() || !profileDirty) return;
-  profileDirty = false;
-  try { await cloud.saveProfile(meta.groupId, myProfile()); } catch (e) { profileDirty = true; toast(`Konnte nicht gespeichert werden: ${e.message}`, 'error'); }
+function setMyProfile(data) {
+  const others = (state.profiles || []).filter((p) => p.userId !== user.id);
+  setProfiles([...others, { userId: user.id, personId: meta.personId, data }]);
 }
-const saveMyProfile = debounce(flushProfile, 600);
 
 /** Eigenes Profil ändern (Adresse, Rhythmus, Tage, Abwesenheiten, „bezahlt“ …). */
 export function updateProfile(fn) {
-  const list = (state.profiles || []).map((p) => ({ ...p }));
-  let mine = list.find((p) => p.userId === user.id);
-  if (!mine) { mine = { userId: user.id, personId: meta.personId, data: {} }; list.push(mine); }
-  mine.data = structuredClone(mine.data || {});
-  fn(mine.data);
-  setProfiles(list);
-  profileDirty = true;
-  saveMyProfile();
+  const data = structuredClone(myProfile());
+  fn(data);
+  setMyProfile(data);
+  profileSync.noteLocalChange(fn);
 }
 
 async function reloadProfiles() {
   if (!inGroup()) return;
   const gid = meta.groupId;
+  const known = profileSync.version;
   try {
     const [rows, mem] = await Promise.all([cloud.loadProfiles(gid), cloud.members(gid)]);
     if (meta.groupId !== gid) return; // inzwischen gewechselt
     memberList = mem;
+    const own = rows.find((r) => r.userId === user.id);
+    profileSync.remoteLoaded({ data: own?.data || {}, version: own?.version ?? null }, known);
     const personOf = new Map(mem.map((m) => [m.user_id, m.person_id]));
-    const mine = myProfile();
-    const list = rows.map((r) => ({ userId: r.userId, personId: personOf.get(r.userId) || null, data: r.data }));
-    // Eigene, noch nicht gespeicherte Änderungen behalten
-    const own = list.find((p) => p.userId === user.id);
-    if (own && JSON.stringify(own.data) !== JSON.stringify(mine) && Object.keys(mine).length) own.data = mine;
+    // Eigenes Profil: der Stand auf diesem Gerät, solange der Server ihn noch nicht (oder schon einen neueren) hat
+    const mine = own && !profileSync.pendingCount && own.version === profileSync.version ? own.data : myProfile();
+    const list = rows.map((r) => ({ userId: r.userId, personId: personOf.get(r.userId) || null, data: r.userId === user.id ? mine : r.data }));
     for (const m of mem) if (m.person_id && !list.some((p) => p.userId === m.user_id)) list.push({ userId: m.user_id, personId: m.person_id, data: {} });
     const me = mem.find((m) => m.user_id === user.id);
     if (me) { meta.personId = me.person_id; meta.role = me.role; store(META_KEY, meta); }
@@ -261,10 +286,14 @@ export async function setRole(userId, role) {
 
 export async function removeMember(userId) {
   const m = memberList.find((x) => x.user_id === userId);
-  await cloud.removeMember(meta.groupId, userId);
+  const gid = meta.groupId;
+  const code = (await cloud.groupInfo(gid)).invite_code;
+  await cloud.removeMember(gid, userId);
   log(`${m?.display_name || 'Mitglied'} aus der Fahrgemeinschaft entfernt`);
-  await reloadProfiles();
-  changed();
+  // Mit dem alten Code käme die Person wieder herein. Der Server erneuert ihn selbst – ältere Datenbanken (setup.sql) noch nicht.
+  if ((await cloud.groupInfo(gid)).invite_code === code) await cloud.renewInvite(gid);
+  toast('Entfernt. Der alte Einladungscode gilt nicht mehr.', 'ok');
+  await Promise.all([reloadProfiles(), refreshGroupDetails()]);
 }
 
 export async function renewInvite() {
@@ -296,7 +325,8 @@ export async function claimNew(name) {
   const pid = `u:${user.id}`;
   const used = new Set(state.persons.map((p) => p.color));
   updateProfile((d) => { d.name = name; d.color = COLORS.find((c) => !used.has(c)) || COLORS[5]; });
-  await cloud.saveProfile(meta.groupId, myProfile());
+  await profileSync.flush();
+  if (profileSync.pendingCount) throw new Error(NO_NET);
   await cloud.setMyPerson(meta.groupId, pid);
   meta.personId = pid;
   store(META_KEY, meta);
@@ -310,6 +340,8 @@ export async function claimNew(name) {
 /** Aktive Gruppe trennen: keine Synchronisation, keine Live-Updates, Hintergrundarbeiten verfallen. */
 function disconnect() {
   sync.stop();
+  profileSync.stop();
+  Object.assign(syncStatus, { group: 'synced', profile: 'synced' });
   unwatch.forEach((u) => u());
   unwatch = [];
   info = null;
@@ -323,20 +355,29 @@ function disconnect() {
 async function connect({ resume = false } = {}) {
   const gid = meta.groupId;
   try {
-    if (await sync.start(gid, { resume }) === false) return false;
+    const loaded = await Promise.all([sync.start(gid, { resume }), profileSync.start(gid, { resume })]);
+    if (loaded.includes(false)) return false;
   } catch (e) {
     if (!resume) throw e;
   }
   if (meta.groupId !== gid) return false;
   await reloadProfiles();
+  await watch();
+  refreshGroupDetails();
+  return true;
+}
+
+/** Live-Updates der aktiven Gruppe abonnieren (klappt das nicht, wird regelmäßig nachgeschaut). */
+async function watch() {
+  const gid = meta.groupId;
   try {
-    unwatch = [
+    const subs = [
       await cloud.watchGroup(gid, (v) => sync.remoteChanged(v), (ok) => { live = ok; }),
       await cloud.watchProfiles(gid, () => reloadProfiles()),
     ];
-  } catch { /* ohne Live-Updates – es wird regelmäßig nachgeschaut */ }
-  refreshGroupDetails();
-  return true;
+    if (meta.groupId === gid && !unwatch.length) unwatch = subs;
+    else subs.forEach((u) => u());
+  } catch { /* ohne Netz: nächster Versuch, sobald es wieder da ist */ }
 }
 
 async function refreshGroupDetails() {
@@ -362,7 +403,7 @@ async function refreshGroupDetails() {
 async function settleCurrent() {
   if (!inGroup()) return;
   const wait = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
-  await Promise.all([isAdmin() ? wait(sync.flush()) : null, wait(flushProfile())]);
+  await Promise.all([wait(sync.flush()), wait(profileSync.flush())]);
 }
 
 /** Zurück zur Gruppe „Auf diesem Gerät“ (ohne Speichern – z. B. abgemeldet oder Gruppe weg). */
@@ -388,6 +429,7 @@ export async function switchGroup(target, { keepLocal = false, discard = false, 
   switching = target.id === LOCAL ? 'Auf diesem Gerät' : target.name || 'Gruppe';
   changed();
   const before = inGroup() ? { ...meta } : null;
+  const profilesBefore = state.profiles;
   try {
     if (!discard) await settleCurrent();
     if (target.id === LOCAL) { resetToLocal(); return; }
@@ -404,6 +446,7 @@ export async function switchGroup(target, { keepLocal = false, discard = false, 
       if (before && !discard) {
         meta = before;
         store(META_KEY, meta);
+        setProfiles(profilesBefore);
         await connect({ resume: true });
       } else if (before) {
         meta = {};
@@ -427,6 +470,9 @@ export async function openGroup(g) { await switchGroup(g); }
 
 /** Eine Gruppe ist weg (verlassen, gelöscht, entfernt worden): Liste neu laden und ggf. woandershin wechseln. */
 async function groupGone(gid) {
+  if (meta.groupId === gid) { sync.stop(); profileSync.stop(); }
+  groupDrafts.clear(gid);
+  profileDrafts.clear(gid);
   groups = await cloud.myGroups().catch(() => groups.filter((g) => g.id !== gid));
   if (meta.groupId !== gid) { changed(); return; }
   const backToLocal = prevRef === LOCAL && hasData(load(BACKUP_KEY, null));
@@ -462,7 +508,7 @@ export async function leaveGroup(gid = meta.groupId) {
 /** Gruppe für alle löschen (Admins). */
 export async function deleteGroup(gid = meta.groupId) {
   if (!gid || gid === LOCAL) return;
-  if (!(await cloud.deleteGroup(gid))) throw new Error('Diese Gruppe kann nur löschen, wer sie erstellt hat. (Tipp für den Ersteller: supabase/setup.sql erneut ausführen, dann dürfen das alle Admins.)');
+  if (!(await cloud.deleteGroup(gid))) throw new Error('Löschen dürfen nur Admins.');
   await groupGone(gid);
 }
 
@@ -556,6 +602,7 @@ export async function joinWith(text) {
 // ---------- Anmelden ----------
 
 async function afterLogin() {
+  listenAuth();
   pendingAccount = {};
   // Angaben, die ohne Konto auf diesem Gerät standen, ins Konto übernehmen (was dort noch fehlt)
   const localAcc = load(ACCOUNT_KEY, {});
@@ -625,16 +672,19 @@ export async function initAccount() {
   onChange((fn) => { if (isAdmin()) sync.noteLocalChange(fn); });
 
   if (cloud.hasStoredSession() || pendingJoin || meta.groupId || recovery === 'recovery') {
+    // Zuletzt geöffnete Gruppe: den Stand auf diesem Gerät sofort zeigen, geladen wird im Hintergrund (auch ohne Netz)
+    user = cloud.storedUser();
+    const resuming = user && meta.groupId ? connect({ resume: true }) : null;
+    if (resuming && !pendingJoin && recovery !== 'recovery') { ready = true; changed(); }
     try {
       user = await cloud.getUser();
-      cloud.onAuthChange((u) => { user = u; if (!u && meta.groupId) resetToLocal(); changed(); });
-      if (user && meta.groupId) await connect({ resume: true });
-      else if (!user && meta.groupId) resetToLocal();
+      listenAuth();
+      await resuming;
+      if (!user && meta.groupId) resetToLocal();
       if (user && pendingJoin) await doJoin(pendingJoin).catch((e) => { pendingJoin = null; toast(e.message, 'error'); });
       if (user) cloud.myGroups().then((g) => { groups = g; seedAccount(); changed(); }).catch(() => {});
     } catch (e) {
-      syncStatus = 'offline';
-      toast(`Fahrgemeinschaft nicht erreichbar: ${e.message}`, 'error');
+      if (!inGroup()) toast(`Fahrgemeinschaft nicht erreichbar: ${e.message}`, 'error'); // sonst steht oben ein Hinweis
     }
   }
   if (!user) seedAccount();
@@ -652,8 +702,33 @@ export async function initAccount() {
     sync.remoteChanged(Infinity);
     reloadProfiles();
   };
-  document.addEventListener('visibilitychange', () => poll(true));
+  // App weggelegt oder geschlossen: Offenes sofort senden. Was nicht mehr durchkommt, holt der nächste Start nach.
+  const flush = () => { sync.flush(); profileSync.flush(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else poll(true); });
+  window.addEventListener('pagehide', flush);
   window.addEventListener('focus', () => poll(true));
+  window.addEventListener('online', () => {
+    listenAuth();
+    pushAccount();
+    if (!inGroup()) return;
+    flush();
+    poll(true);
+    if (!unwatch.length) watch();
+    if (!info) refreshGroupDetails();
+  });
   setInterval(poll, 5_000);
-  window.addEventListener('pagehide', () => { if (inGroup() && isAdmin()) sync.flush(); });
+}
+
+let listening = false;
+/** Abgemeldet oder Anmeldung abgelaufen (auch in einem anderen Tab)? Dann zurück auf „Auf diesem Gerät“. */
+async function listenAuth() {
+  if (listening) return;
+  listening = true;
+  try {
+    await cloud.onAuthChange((u) => {
+      if (!u && meta.groupId) { resetToLocal(); toast('Du wurdest abgemeldet. Bitte melde dich neu an.', 'error'); }
+      user = u;
+      changed();
+    });
+  } catch { listening = false; }
 }

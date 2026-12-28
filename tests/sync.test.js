@@ -156,3 +156,90 @@ test('Fortsetzen (offline): dieselbe Gruppe bleibt aktiv, Änderungen werden sp�
   await settle(); await settle();
   assert.equal(server.row.data.n, 5);
 });
+
+/** Speicher für Entwürfe (wie localStorage). */
+function draftStore() {
+  const map = new Map();
+  return { map, load: (id) => structuredClone(map.get(id) ?? null), save: (id, d) => map.set(id, structuredClone(d)), clear: (id) => map.delete(id) };
+}
+
+/** Gerät mit gespeicherten Entwürfen; state überlebt wie im echten Leben das Beenden der App. */
+function phone(backend, drafts, state = {}) {
+  const dev = { state };
+  dev.sync = createSync({ backend, drafts, delay: 1, retryMs: 1, getShared: () => dev.state, applyRemote: (d, fns) => { dev.state = structuredClone(d); fns.forEach((f) => f(dev.state)); } });
+  dev.update = (fn) => { fn(dev.state); dev.sync.noteLocalChange(fn); };
+  return dev;
+}
+const offline = () => Promise.reject(new Error('offline'));
+const persons = (server) => server.row.data.persons.map((p) => p.id);
+
+test('App beendet, bevor gespeichert wurde: der nächste Start holt es nach, fremde Änderungen bleiben', async () => {
+  const server = fakeServer({ days: {}, times: { arrive: '07:45' } });
+  const drafts = draftStore();
+  const before = phone({ load: () => server.load(), save: offline }, drafts);
+  await before.sync.start('g');
+  before.update((s) => { s.days.di = { hin: false, at: 1 }; });
+  const left = structuredClone(before.state); // die App wird beendet, ohne dass noch Code läuft
+  server.row.data.times = { arrive: '08:00' }; // inzwischen ändert jemand anderes etwas
+  server.row.version += 1;
+  const after = phone(server, drafts, left);
+  await after.sync.start('g', { resume: true });
+  await settle();
+  assert.deepEqual(server.row.data, { days: { di: { hin: false, at: 1 } }, times: { arrive: '08:00' } });
+  assert.deepEqual(after.state, server.row.data);
+  assert.equal(drafts.map.has('g'), false);
+  before.sync.stop();
+});
+
+test('Gruppe ohne Netz verlassen: offene Änderungen werden beim nächsten Öffnen nachgetragen', async () => {
+  const server = fakeServer({ persons: [{ id: 'a' }] });
+  const drafts = draftStore();
+  let down = true;
+  const dev = phone({ load: () => server.load(), save: (...x) => (down ? offline() : server.save(...x)) }, drafts);
+  await dev.sync.start('g');
+  dev.update((s) => { s.persons.push({ id: 'b' }); });
+  dev.sync.stop();
+  dev.state = { persons: [{ id: 'andere Gruppe' }] };
+  down = false;
+  await dev.sync.start('g');
+  await settle();
+  assert.deepEqual(persons(server), ['a', 'b']);
+});
+
+test('Gespeichert, aber die Antwort ging verloren: nichts wird doppelt eingetragen', async () => {
+  const server = fakeServer({ persons: [{ id: 'a' }] });
+  let lose = true;
+  const dev = phone({ load: () => server.load(), save: async (...x) => { const v = await server.save(...x); if (lose) { lose = false; throw new Error('Verbindung weg'); } return v; } }, null);
+  await dev.sync.start('g');
+  dev.update((s) => { s.persons.push({ id: 'b' }); });
+  dev.update((s) => { s.persons.push({ id: 'c' }); });
+  await settle();
+  assert.deepEqual(persons(server), ['a', 'b', 'c']);
+  assert.equal(dev.sync.status, 'synced');
+});
+
+test('Nicht erlaubt: Änderung wird verworfen, kein Endlosversuch', async () => {
+  const server = fakeServer({ n: 1 });
+  let tries = 0;
+  const dev = phone({ load: () => server.load(), save: () => { tries++; return Promise.reject(Object.assign(new Error('Nur Admins können das ändern'), { denied: true })); } }, null);
+  await dev.sync.start('g');
+  dev.update((s) => { s.n = 2; });
+  await settle();
+  assert.equal(tries, 1);
+  assert.equal(dev.state.n, 1);
+  assert.equal(dev.sync.pendingCount, 0);
+});
+
+test('Nachschauen holt nur die Versionsnummer, solange sich nichts geändert hat', async () => {
+  const server = fakeServer({ n: 1 });
+  let loads = 0;
+  const dev = phone({ load: () => { loads++; return server.load(); }, save: (...x) => server.save(...x), version: async () => server.row.version }, null);
+  await dev.sync.start('g');
+  await dev.sync.remoteChanged(Infinity);
+  assert.equal(loads, 1);
+  server.row.data.n = 2;
+  server.row.version += 1;
+  await dev.sync.remoteChanged(Infinity);
+  assert.equal(loads, 2);
+  assert.equal(dev.state.n, 2);
+});

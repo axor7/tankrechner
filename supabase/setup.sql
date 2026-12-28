@@ -11,10 +11,14 @@ create table if not exists public.groups (
   data jsonb not null default '{}'::jsonb,           -- gemeinsame Daten (nur Admins ändern)
   version integer not null default 0,                -- für gleichzeitige Änderungen
   invite_code text not null unique,
-  created_by uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  created_by uuid default auth.uid() references auth.users(id) on delete set null, -- die Gruppe überlebt das Konto des Erstellers
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.groups alter column created_by drop not null;
+alter table public.groups drop constraint if exists groups_created_by_fkey;
+alter table public.groups add constraint groups_created_by_fkey foreign key (created_by) references auth.users(id) on delete set null;
 
 create table if not exists public.group_members (
   group_id uuid not null references public.groups(id) on delete cascade,
@@ -30,9 +34,21 @@ do $fn$ begin
   alter table public.group_members add constraint group_members_role_check check (role in ('admin', 'member'));
 exception when duplicate_object then null;
 end $fn$;
--- Wer eine Fahrgemeinschaft erstellt hat, ist Admin
+-- Gruppen aus der Zeit vor den Rollen haben noch keinen Admin: Das wird, wer sie erstellt hat
 update public.group_members m set role = 'admin'
-  from public.groups g where g.id = m.group_id and g.created_by = m.user_id and m.role <> 'admin';
+  from public.groups g where g.id = m.group_id and g.created_by = m.user_id
+    and not exists (select 1 from public.group_members a where a.group_id = m.group_id and a.role = 'admin');
+
+-- Jeder Platz gehört höchstens einem Konto (prüft der Server, nicht nur die App). Doppelte: wer zuerst da war, behält ihn.
+update public.group_members m set person_id = null
+  where exists (select 1 from public.group_members o where o.group_id = m.group_id and o.person_id = m.person_id
+    and (o.joined_at, o.user_id) < (m.joined_at, m.user_id));
+create unique index if not exists group_members_person_once on public.group_members (group_id, person_id);
+-- Selbst angelegte Plätze („Ich bin neu“) heißen u:<Konto> und gehören nur diesem Konto
+do $fn$ begin
+  alter table public.group_members add constraint group_members_own_person check (person_id is null or person_id not like 'u:%' or person_id = 'u:' || user_id) not valid;
+exception when duplicate_object then null;
+end $fn$;
 
 -- Eigenes Profil je Mitglied: Adresse, Regelplan, einzelne Tage, „bezahlt“-Meldungen
 create table if not exists public.member_profiles (
@@ -42,6 +58,10 @@ create table if not exists public.member_profiles (
   updated_at timestamptz not null default now(),
   primary key (group_id, user_id)
 );
+do $fn$ begin
+  alter table public.member_profiles add constraint member_profiles_object check (jsonb_typeof(data) = 'object') not valid;
+exception when duplicate_object then null;
+end $fn$;
 
 -- Änderungsprotokoll (sehen nur Admins)
 create table if not exists public.group_log (
@@ -100,6 +120,46 @@ language sql stable security definer set search_path = public as $fn$
   select exists (select 1 from public.group_members where group_id = gid and user_id = auth.uid() and role = 'admin');
 $fn$;
 
+-- ---------- Wenn jemand geht ----------
+
+-- Verlassen, entfernt worden oder Konto gelöscht:
+--   • Das Profil bleibt für die Abrechnung vergangener Wochen, aber ohne den Text der Adresse. `left` merkt sich Platz und Zeitpunkt.
+--   • Es bleibt immer ein Admin; ohne Mitglieder wird die Gruppe gelöscht.
+--   • Hat ein Admin jemanden entfernt, gilt der alte Einladungscode nicht mehr – sonst käme die Person damit wieder hinein.
+create or replace function public.member_left() returns trigger
+language plpgsql security definer set search_path = public as $fn$
+begin
+  if not exists (select 1 from public.groups where id = old.group_id) then return null; end if; -- ganze Gruppe gelöscht
+  update public.member_profiles
+    set data = (case when jsonb_typeof(data -> 'address') = 'object' then data #- '{address,label}' else data end) || jsonb_build_object('left', jsonb_build_object('person', old.person_id, 'at', floor(extract(epoch from now()) * 1000)))
+    where group_id = old.group_id and user_id = old.user_id;
+  if not exists (select 1 from public.group_members where group_id = old.group_id) then
+    delete from public.groups where id = old.group_id;
+    return null;
+  end if;
+  if not exists (select 1 from public.group_members where group_id = old.group_id and role = 'admin') then
+    update public.group_members set role = 'admin' where group_id = old.group_id
+      and user_id = (select user_id from public.group_members where group_id = old.group_id order by joined_at, user_id limit 1);
+  end if;
+  if auth.uid() <> old.user_id then
+    update public.groups set invite_code = public.new_invite_code() where id = old.group_id;
+  end if;
+  return null;
+end $fn$;
+drop trigger if exists member_left on public.group_members;
+create trigger member_left after delete on public.group_members for each row execute function public.member_left();
+
+-- Verlauf: Wer etwas getan hat, trägt der Server ein
+create or replace function public.log_actor() returns trigger
+language plpgsql security definer set search_path = public as $fn$
+begin
+  new.user_id := auth.uid();
+  new.actor := coalesce((select display_name from public.group_members where group_id = new.group_id and user_id = auth.uid()), new.actor);
+  return new;
+end $fn$;
+drop trigger if exists log_actor on public.group_log;
+create trigger log_actor before insert on public.group_log for each row execute function public.log_actor();
+
 -- ---------- Wer darf was? ----------
 
 drop policy if exists "Mitglieder lesen Gruppe" on public.groups;
@@ -109,7 +169,7 @@ create policy "Mitglieder lesen Gruppe" on public.groups
 drop policy if exists "Ersteller löscht Gruppe" on public.groups;
 drop policy if exists "Admins löschen Gruppe" on public.groups;
 create policy "Admins löschen Gruppe" on public.groups
-  for delete to authenticated using (created_by = auth.uid() or public.is_group_admin(id));
+  for delete to authenticated using (public.is_group_admin(id));
 
 drop policy if exists "Mitglieder sehen Mitglieder" on public.group_members;
 create policy "Mitglieder sehen Mitglieder" on public.group_members
@@ -214,6 +274,12 @@ begin
 end $fn$;
 
 revoke execute on function public.new_invite_code() from public, anon, authenticated;
+revoke execute on function public.member_left() from public, anon, authenticated;
+revoke execute on function public.log_actor() from public, anon, authenticated;
+revoke execute on function public.is_group_member(uuid) from public, anon;
+revoke execute on function public.is_group_admin(uuid) from public, anon;
+grant execute on function public.is_group_member(uuid) to authenticated;
+grant execute on function public.is_group_admin(uuid) to authenticated;
 revoke execute on function public.create_group(text, jsonb, text, text) from public, anon;
 revoke execute on function public.join_group(text, text) from public, anon;
 revoke execute on function public.save_group(uuid, jsonb, integer) from public, anon;
