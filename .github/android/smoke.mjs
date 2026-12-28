@@ -93,12 +93,11 @@ await check('Status- und Navigationsleiste in der Farbe der Seite', async () => 
       return `${t} ${seen.top}`;
     }, 15_000));
   }
-  await tab('Kasse'); await expect('money');
   return out.join(' · ');
 });
 await check('Kopieren', () => js(`navigator.clipboard.writeText('12,34').then(() => true)`));
 await check('Teilen und abbrechen', async () => { await js(`window.__s = null; navigator.share({ title: 'Spritfair', text: 'Test', url: 'https://example.org' }).then(() => { window.__s = 'geteilt'; }, (e) => { window.__s = e.name; })`, false); await until('Teilen-Fenster', () => !focus().includes(`${PKG}/`), 15_000); await sleep(1200); await shot('9-teilen'); const f = focus(); await back(); await until('Ergebnis', () => js('window.__s'), 10_000); return `${f.split(' ').pop()} → ${await js('window.__s')}`; });
-await check('PayPal-Link öffnet außerhalb', async () => { await js(`void window.open('https://paypal.me/beispiel/1.00EUR', '_blank')`, false); await until('andere App', () => !focus().includes(PKG), 15_000); await sleep(2000); const f = focus(); sh(`am start -n ${PKG}/.MainActivity`); await until('App wieder vorn', () => focus().includes(PKG), 15_000); await expect('money'); return f.split(' ').pop(); });
+await check('PayPal-Link öffnet außerhalb', async () => { await tab('Kasse'); await js(`void window.open('https://paypal.me/beispiel/1.00EUR', '_blank')`, false); await until('andere App', () => !focus().includes(PKG), 15_000); await sleep(2000); const f = focus(); sh(`am start -n ${PKG}/.MainActivity`); await until('App wieder vorn', () => focus().includes(PKG), 15_000); await expect('money'); return f.split(' ').pop(); });
 await check('Standort fragt nach Erlaubnis', async () => { await js(`navigator.geolocation.getCurrentPosition(() => {}, () => {})`, false); await until('Abfrage', () => /permission/i.test(focus()), 15_000); await sleep(500); await shot('10-standort'); await back(); });
 await check('Einladungslink zeigt auf die Website', () => js(`import('/js/platform.js').then((m) => m.publicUrl())`));
 await check('Kontoserver erreichbar', () => js(`import('/js/cloud.js').then(async (c) => { try { await c.signIn('nobody@example.org', 'falsch-123'); return 'angemeldet?'; } catch (e) { return e.message; } })`));
