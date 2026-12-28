@@ -40,7 +40,7 @@ Handy: drei Reiter unten · Tablet/Computer: Seitenleiste links. Alles Weitere �
 Drei Bausteine – gleich für Schüler, Azubis und Arbeitnehmer, für Mitfahrer und Fahrer:
 - **Rhythmus:** *Immer* (feste Wochentage, hin/zurück), *Bestimmte Wochen* (jede 2. Woche, z. B. Wechselschicht – oder Wochen antippen, z. B. Blockunterricht), *Nach Absprache* (kein fester Plan, jede Fahrt einzeln).
 - **Abwesend:** Urlaub, krank, Praktikum von–bis. Wer abwesend ist, zahlt nichts. Ist der Fahrer abwesend, fallen seine Fahrten aus – wer fahren kann, wird unter „Fahrten“ gefragt: **„Übernimmst du?“**. Mit eigenem Auto rechnet die App an diesen Tagen mit dessen Verbrauch und Kraftstoff.
-- **Fahrfreie Zeiten der Gruppe:** Schulferien und gesetzliche Feiertage (Bundesland, OpenHolidays) als Schalter, dazu eigene Zeiträume (z. B. Betriebsferien). Startwerte je Gruppenart: Schule/Ausbildung = Ferien + Feiertage, Arbeit = nur Feiertage.
+- **Fahrfreie Zeiten der Gruppe:** Schulferien und gesetzliche Feiertage (OpenHolidays) als Schalter, dazu eigene Zeiträume (z. B. Betriebsferien). Startwerte je Gruppenart: Schule/Ausbildung = Ferien + Feiertage, Arbeit = nur Feiertage. Das Bundesland erkennt die App aus dem Ziel; es lässt sich unter „Fahrfrei“ ändern. Ein neues Bundesland gilt ab heute, vergangene Wochen bleiben gleich.
 
 Reihenfolge (die jüngere Angabe gewinnt): einzeln eingetragener Tag · Abwesenheit · fahrfreie Zeit · Rhythmus. Trägt sich jemand in den Ferien für einen Tag ein, fährt er.
 
@@ -147,6 +147,7 @@ js/dayroute.js        Strecke eines Tages (Halte, Zeiten, km je Stück, Auto), �
 js/minimap.js         Kleine Karte im Tag-Fenster
 js/calc.js            Kosten & Aufteilung, Abholzeiten (getestet)
 js/debts.js           Offene Beträge je Woche (getestet)
+js/holidays.js        Bundesland aus dem Ziel, Ferien- und Feiertagslisten übernehmen (getestet)
 js/sync.js            Synchronisation mit Konfliktbehandlung und sicherem Gruppenwechsel (getestet)
 js/account.js         Konto (meine Angaben), Gruppen anlegen/wechseln/verlassen/löschen, Rollen, Einladungen, Platz übernehmen
 js/cloud.js           Supabase-Anbindung

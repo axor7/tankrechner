@@ -28,7 +28,8 @@ export function defaultState() {
     kind: 'school',                // Gruppenart: 'school' (Schule/Ausbildung) | 'work' (Arbeit) | 'other' – Startwerte für Ferien/Feiertage
     times: { arrive: '', leave: '' }, // Ankunft am Ziel / Abfahrt zurück (für die Abholzeiten), „07:30“
     // Fahrfreie Zeiten: Schulferien (enabled …) und gesetzliche Feiertage (public) – jeweils erst ab dem Einschalten
-    holidays: { enabled: true, region: 'DE-TH', from: todayIso(), periods: [], fetchedAt: 0, public: { enabled: true, from: todayIso(), periods: [], fetchedAt: 0 } },
+    // region '' = noch offen, wird aus dem Ziel bestimmt (engine.js)
+    holidays: { enabled: true, region: '', from: todayIso(), periods: [], fetchedAt: 0, public: { enabled: true, from: todayIso(), periods: [], fetchedAt: 0 } },
     offPeriods: [],                // eigene fahrfreie Zeiträume der Gruppe [{ id, from, until, name }]
     detours: [],                   // Umleitungen [{ id, dir, lat, lng, place, label, note, from, until, at, by }]
     routeCache: {},                // berechnete Teilstrecken je Stoppfolge
