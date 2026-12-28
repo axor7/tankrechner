@@ -174,6 +174,12 @@ export async function updateAccount(name, data) {
   return (await run(sb.auth.updateUser({ data: name ? { name, tr: { ...data, name } } : { tr: data } }))).user;
 }
 
+/** Eigene Angaben (Name, Adresse, PayPal, Auto) aus der Anmeldung entfernen. */
+export async function clearAccount() {
+  const sb = await client();
+  await run(sb.auth.updateUser({ data: { name: null, tr: null } })); // null löscht das Feld auf dem Server
+}
+
 export async function signOut() {
   const sb = await client({ offlineOk: true });
   await sb.auth.signOut();

@@ -18,7 +18,7 @@ function submit() {
   const done = isGuest() ? 'Deine Daten sind gelöscht.' : 'Dein Konto ist gelöscht.';
   form.busy = true; rerender();
   attempt(async () => {
-    await deleteAccount({ email: myEmail(), password: form.password, leave: signOut });
+    await deleteAccount({ email: myEmail(), password: form.password, leave: () => signOut({ deleted: true }) });
     closeSheet();
     update((s) => { s.localRoutes = {}; Object.assign(s.ui, { flow: null, screen: 'rides', welcomeDone: localHasData() }); });
     toast(done, 'ok');
