@@ -2,21 +2,22 @@
 // Was genau verschwindet und was unter „Gelöschtes Konto“ stehen bleibt, regelt der Server: supabase/setup.sql, „Konto löschen“.
 import { signIn, signOut, storedUser, deleteOwnAccount } from './cloud.js';
 
-export const DELETE_TEXTS = [
-  ['Das wird gelöscht', 'Dein Konto mit E-Mail und Passwort, dein Name, deine Adresse, dein PayPal-Name und der Name deines Autos. Gruppen, in denen du allein bist, verschwinden ganz.'],
+export const deleteTexts = (user = storedUser()) => [
+  ['Das wird gelöscht', `${user?.is_anonymous ? 'Deine Anmeldung auf diesem Gerät' : 'Dein Konto mit deiner E-Mail'}, dein Name, deine Adresse, dein PayPal-Name und der Name deines Autos. Gruppen, in denen du allein bist, verschwinden ganz.`],
   ['Das bleibt in deinen Gruppen', 'Deine Fahrten und Zahlungen, damit die Abrechnung der anderen weiter stimmt. Dort steht dann „Gelöschtes Konto“, und statt deiner Adresse nur noch die ungefähre Gegend. Bist du der einzige Admin, übernimmt jemand anderes.'],
 ];
 export const DELETE_WARNING = 'Das geht sofort und lässt sich nicht rückgängig machen. Kläre offene Beträge am besten vorher.';
 
-/**
- * Konto endgültig löschen und dieses Gerät abmelden. Das Passwort ist nötig, weil der Server eine frische Anmeldung verlangt
- * (ohne: gerade über den Link aus der „Passwort vergessen“-Mail gekommen). leave: so meldet sich die App ab.
- */
-export async function deleteAccount({ email, password, leave = signOut }) {
+/** Mit Google oder ohne Konto gibt es kein Passwort, dann wird nur nachgefragt. (Dieselbe Regel hat der Server: delete_account) */
+export const needsPassword = (user = storedUser()) => !user?.is_anonymous && (user?.app_metadata?.providers || ['email']).includes('email');
+export const reallyDelete = () => confirm('Wirklich alles endgültig löschen?');
+
+/** Konto endgültig löschen und dieses Gerät abmelden. leave: so meldet sich die App ab. */
+export async function deleteAccount({ email, password, leave = signOut } = {}) {
   if (password) await signIn(email, password);
   const uid = storedUser()?.id;
   await deleteOwnAccount();
-  await leave();
+  await leave().catch(signOut); // das Konto ist schon weg, also auf jeden Fall abmelden
   forgetDevice(uid);
 }
 

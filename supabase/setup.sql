@@ -271,7 +271,7 @@ begin
   -- Namen dieser Person, die in der Gruppe sonst niemand trägt
   select coalesce(array_agg(distinct x), '{}') into names from unnest(p_names || array[prof ->> 'name', case when mine then person ->> 'name' end]
       || array(select distinct actor from public.group_log where group_id = p_group and user_id = p_user)) x
-    where trim(x) <> '' and not exists (select 1 from public.json_items(g -> 'persons') p where p.value ->> 'name' = x and (p.value ->> 'id' is distinct from pid or not mine))
+    where lower(trim(x)) not in ('', 'ich', 'mitfahrer') and not exists (select 1 from public.json_items(g -> 'persons') p where p.value ->> 'name' = x and (p.value ->> 'id' is distinct from pid or not mine))
       and not exists (select 1 from public.group_members m where m.group_id = p_group and m.display_name = x);
 
   if jsonb_typeof(g -> 'payments') = 'object' then
@@ -320,7 +320,7 @@ begin
       where p.user_id = old.id and not exists (select 1 from public.group_members m where m.group_id = p.group_id and m.user_id = old.id)
   loop
     delete from public.group_members where group_id = r.group_id and user_id = old.id; -- member_left: neuer Admin, leere Gruppe löschen
-    perform public.forget_member(r.group_id, old.id, r.person_id, array[r.display_name, old.raw_user_meta_data ->> 'name']);
+    perform public.forget_member(r.group_id, old.id, r.person_id, array[r.display_name, old.raw_user_meta_data ->> 'name', old.raw_user_meta_data #>> '{tr,name}']);
   end loop;
   begin
     delete from auth.audit_log_entries where payload ->> 'actor_id' = old.id::text; -- Anmelde-Protokoll von Supabase, enthält die E-Mail-Adresse
@@ -331,12 +331,14 @@ end $fn$;
 drop trigger if exists account_deleted on auth.users;
 create trigger account_deleted before delete on auth.users for each row execute function public.account_deleted();
 
--- Eigenes Konto löschen. Nur kurz nach einer Anmeldung: Ein offen liegendes Gerät reicht nicht.
+-- Eigenes Konto löschen. Wer ein Passwort hat, muss es gerade eingegeben haben: Ein offen liegendes Gerät reicht nicht.
+-- Mit Google oder ohne Konto gibt es kein Passwort, dort fragt die App nur nach. (Dieselbe Regel: needsPassword in js/deleteaccount.js)
 create or replace function public.delete_account() returns void
 language plpgsql security definer set search_path = public as $fn$
 begin
   if auth.uid() is null then raise exception 'Nicht angemeldet'; end if;
-  if not exists (select 1 from public.json_items(auth.jwt() -> 'amr') where (value ->> 'timestamp')::bigint > extract(epoch from now()) - 600) then
+  if exists (select 1 from auth.users where id = auth.uid() and not coalesce(is_anonymous, false) and coalesce(raw_app_meta_data -> 'providers' ? 'email', true))
+    and not exists (select 1 from public.json_items(auth.jwt() -> 'amr') where (value ->> 'timestamp')::bigint > extract(epoch from now()) - 600) then
     raise exception 'Bitte gib dein Passwort noch einmal ein.';
   end if;
   delete from auth.users where id = auth.uid();

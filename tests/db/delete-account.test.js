@@ -201,6 +201,26 @@ test('Nur das eigene Konto, nur kurz nach der Anmeldung, und nichts davon von au
   assert.equal(rows(`select 1 from auth.users where id = '${max}'`).length, 1);
 });
 
+test('Ohne Passwort (Google oder ohne Konto) reicht die gültige Anmeldung', () => {
+  const old = (uid) => as(uid, 'select delete_account()', 30 * 86400);
+  const { gid, max } = carpool();
+  psql(`update auth.users set raw_app_meta_data = '{"providers": ["email", "google"]}' where id = '${max}'`);
+  assert.throws(() => old(max), /Passwort noch einmal/);
+  // Google nennt den ganzen Namen, der selbst gewählte steht unter tr
+  psql(`update auth.users set raw_app_meta_data = '{"provider": "google", "providers": ["google"]}', raw_user_meta_data = '{"name": "Maximilian Muster", "tr": {"name": "Maxl"}}' where id = '${max}';
+    insert into group_log (group_id, actor, action) values ('${gid}', 'Daniel', 'Notiz über Maxl')`);
+  old(max);
+  assertGone(traces(gid, max), SECRETS);
+
+  const other = carpool();
+  psql(`update auth.users set is_anonymous = true, email = null, raw_app_meta_data = '{}', raw_user_meta_data = '{}' where id = '${other.max}';
+    update group_members set display_name = 'Mitfahrer' where user_id = '${other.max}';
+    insert into group_log (group_id, actor, action) values ('${other.gid}', 'Daniel', 'Mitfahrer eingeladen')`);
+  old(other.max);
+  assertGone(traces(other.gid, other.max), SECRETS);
+  assert.equal(rows(`select 1 from group_log where group_id = '${other.gid}' and action = 'Mitfahrer eingeladen'`).length, 1); // ein Wort, kein Name
+});
+
 test('Kaputte Angaben anderer Mitglieder verhindern das Löschen nicht', () => {
   const { gid, max, nele } = carpool();
   psql(`update member_profiles set data = '{"address": {"lat": "x", "lng": [1]}, "paid": 3}' where user_id = '${nele}'`);
