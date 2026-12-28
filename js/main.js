@@ -10,7 +10,7 @@ import { setupVersion } from './version.js';
 import { startAutoRefresh } from './fuel.js';
 import { setHooks, background, ensureHolidays, fullStops, displayRoute, routeDir, routeInfo, getTraffic, getSuggestions, loadTraffic, mapIncidents, resetGroupCaches, startTrafficRefresh } from './engine.js';
 import { statusText, cleanTitle } from './traffic.js';
-import { h, icon, toast, banner, initSheets, renderSheet, sheetIsOpen, openSheet, closeSheet } from './kit.js';
+import { h, icon, appMark, toast, banner, initSheets, renderSheet, sheetIsOpen, openSheet, closeSheet } from './kit.js';
 import { renderRides } from './screens/rides.js';
 import { renderMoney } from './screens/money.js';
 import { renderGroup } from './screens/group.js';
@@ -122,7 +122,7 @@ function renderNav(screen) {
   $('tabs').replaceChildren(...TABS.map((t) => item(t, 'tab')));
   const mine = personById(me());
   $('rail').replaceChildren(
-    h('div', { class: 'rail-brand' }, h('span', { class: 'app-mark' }, '⛽'), h('strong', {}, 'Spritfair')),
+    h('div', { class: 'rail-brand' }, appMark(), h('strong', {}, 'Spritfair')),
     ...TABS.map((t) => item(t, 'rail-item')),
     h('button', { type: 'button', class: 'rail-foot', title: 'Gruppe wechseln', onclick: () => { refreshGroups(); openSheet('groups'); } },
       inGroup() ? h('span', { class: `sync ${syncState()}`, title: { synced: 'Gespeichert', saving: 'Wird gespeichert …', offline: 'Offline' }[syncState()] }) : null,

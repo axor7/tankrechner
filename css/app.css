@@ -119,8 +119,9 @@ body[data-screen="route"] .map-host { display: block; }
 .sync { width: 9px; height: 9px; border-radius: 50%; background: var(--good); flex: none; }
 .sync.saving { background: var(--warn); }
 .sync.offline { background: var(--bad); }
-.app-mark { width: 36px; height: 36px; border-radius: 10px; display: inline-grid; place-items: center; font-size: 20px; background: linear-gradient(160deg, #3b9bff, #0a6be0); flex: none; }
-.app-mark.big { width: 84px; height: 84px; border-radius: 22px; font-size: 44px; box-shadow: 0 8px 24px rgb(10 124 255 / .3); }
+.app-mark { width: 36px; height: 36px; border-radius: 10px; background: #0b4ea2; flex: none; }
+.app-mark svg { display: block; }
+.app-mark.big { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 8px 24px rgb(11 78 162 / .3); }
 
 /* ---------- Kopf, Abschnitte ---------- */
 .scr-head { display: flex; flex-direction: column; gap: 4px; padding: 6px 2px 2px; }

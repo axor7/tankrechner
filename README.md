@@ -190,6 +190,7 @@ js/qr.js, address.js, map.js, api.js, state.js, icons.js, ui.js, version.js, exa
 app/native.js         Nur in der App: Teilen, Kopieren, Zurück-Taste, Datei speichern (über Capacitor)
 scripts/build-app.js  Baut www/ für die App (Website + Bibliotheken als Dateien)
 android/              Android-Projekt (App-Symbol, Berechtigungen, Speichern-Dialog)
+icons/                App-Zeichen für den Startbildschirm des iPhones
 supabase/setup.sql    Datenbank: Tabellen, Rollen, Zugriffsregeln, Funktionen
 tests/                Tests (node --test)
 ```
