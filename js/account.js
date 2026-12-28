@@ -286,9 +286,13 @@ export async function setRole(userId, role) {
 
 export async function removeMember(userId) {
   const m = memberList.find((x) => x.user_id === userId);
-  await cloud.removeMember(meta.groupId, userId);
+  const gid = meta.groupId;
+  const code = (await cloud.groupInfo(gid)).invite_code;
+  await cloud.removeMember(gid, userId);
   log(`${m?.display_name || 'Mitglied'} aus der Fahrgemeinschaft entfernt`);
-  toast('Entfernt. Der alte Einladungscode gilt nicht mehr.', 'ok'); // der Server hat ihn erneuert
+  // Mit dem alten Code käme die Person wieder herein. Der Server erneuert ihn selbst – ältere Datenbanken (setup.sql) noch nicht.
+  if ((await cloud.groupInfo(gid)).invite_code === code) await cloud.renewInvite(gid);
+  toast('Entfernt. Der alte Einladungscode gilt nicht mehr.', 'ok');
   await Promise.all([reloadProfiles(), refreshGroupDetails()]);
 }
 
