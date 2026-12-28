@@ -814,7 +814,8 @@ export async function initAccount() {
       await resuming;
       if (!user && meta.groupId) resetToLocal();
       if (user && pendingJoin) await doJoin(pendingJoin).catch((e) => { pendingJoin = null; toast(e.message, 'error'); });
-      if (user) cloud.myGroups().then((g) => { groups = g; seedAccount(); changed(); }).catch(() => {});
+      if (user && inGroup()) seedAccount(); // die Liste der Gruppen kommt schon mit den Angaben zur offenen Gruppe
+      else if (user) cloud.myGroups().then((g) => { groups = g; seedAccount(); changed(); }).catch(() => {});
     } catch (e) {
       if (!inGroup()) toast(`Fahrgemeinschaft nicht erreichbar: ${e.message}`, 'error'); // sonst steht oben ein Hinweis
     }
