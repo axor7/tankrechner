@@ -92,7 +92,7 @@ gemeinsame Daten ändern nur Admins (in der Regel die Fahrer); Mitfahrer schreib
 Einrichtung einmalig: `supabase/setup.sql` im SQL Editor ausführen (bei Nachfrage „Run without RLS“ – das Skript schaltet RLS selbst ein)
 und unter Authentication → Email „Confirm email“ ausschalten (der eingebaute Mailversand erreicht nur Mitglieder des Supabase-Teams).
 Nach einem Update das Skript einfach erneut ausführen (es ist gefahrlos wiederholbar) – seit Etappe 1 nötig für die **kurzen Einladungscodes**
-(6 Zeichen ohne Verwechsler); vorher funktionieren die alten, langen Codes weiter. Neue Codes gibt es danach über Gruppe → Einladen → „Neuen Code erstellen“.
+(6 Zeichen ohne Verwechsler); vorher funktionieren die alten, langen Codes weiter. Neue Codes gibt es danach über Gruppe → Hinzufügen → „Neuen Code erstellen“.
 Seit der Kontoverwaltung dürfen nach dem erneuten Ausführen **alle Admins** eine Gruppe löschen (vorher nur, wer sie erstellt hat).
 Seit dem 28.12.2026 sorgt der Server außerdem dafür, dass
 - jeder Platz nur einem Konto gehört (niemand kann den Platz eines anderen übernehmen),
@@ -103,6 +103,8 @@ Seit dem 28.12.2026 sorgt der Server außerdem dafür, dass
 Auch dafür das Skript einmal erneut ausführen. App und Skript vertragen sich in beliebiger Reihenfolge.
 
 **Ohne Netz:** Die App zeigt den letzten Stand vom Gerät. Änderungen bleiben als Entwurf auf dem Gerät, bis der Server sie hat – auch wenn die App vorher geschlossen wird – und werden von selbst gesendet. Haben zwei Geräte gleichzeitig etwas geändert, führt `js/merge.js` beides zusammen.
+
+**Wenig Datenverkehr** (die kostenlose Stufe von Supabase endet zuerst dort, bei 5 GB im Monat): Beim Öffnen fragt die App nur nach der Versionsnummer der Gruppe und lädt die Daten nur, wenn sie sich geändert haben; dasselbe gilt für jedes Profil. Live-Updates schicken nur Versionsnummer oder Zeitstempel, nie ganze Daten, und werden 20 Sekunden nach dem Weglegen der App beendet. Steht die Live-Verbindung, schaut die App zusätzlich alle 3 Minuten nach, sonst alle 30 Sekunden. Routen werden ohne überflüssige Kartenpunkte gespeichert (Abweichung höchstens 5 m, Kilometer und Zeiten bleiben unverändert). Wer Daten in `state.js` ergänzt, die in der Gruppe geteilt werden, trägt sie in `SHARED_KEYS` ein: Dann laden alle Geräte einmal neu.
 
 Die Angaben des Kontos (Name, Adresse, Auto, PayPal) liegen in den Nutzerdaten von Supabase Auth – dafür ist keine Tabelle nötig.
 
@@ -119,7 +121,7 @@ Offen: Solange „Confirm email“ aus ist, kann jemand ein Konto mit einer frem
 1. Authentication → URL Configuration: „Site URL“ auf die Adresse der Seite setzen (z. B. `https://axor7.github.io/tankrechner/`) und dieselbe Adresse unter „Redirect URLs“ eintragen.
 2. Authentication → Emails → SMTP Settings: einen eigenen Mailversand eintragen (z. B. kostenlos über Brevo oder Resend). Ohne eigenen Versand kommen die Mails nur bei Mitgliedern des Supabase-Teams an, höchstens ein paar pro Stunde.
 
-Angemeldet kann man das Passwort jederzeit unter Gruppe → Konto → „Passwort ändern“ neu setzen.
+Angemeldet kann man das Passwort jederzeit unter Gruppe → Du → Konto → „Passwort ändern“ neu setzen.
 
 ## Starten
 
@@ -134,13 +136,14 @@ python3 -m http.server 8080
 
 Veröffentlichen z. B. über GitHub Pages: Repository → Settings → Pages → „Deploy from a branch“ → `main` / `root`.
 
-Welche Version geladen ist, steht unter Gruppe → Daten & Infos („Version vom …“ = Zeitpunkt der Veröffentlichung).
+Welche Version geladen ist, steht unter Gruppe → Einstellungen → Daten und Infos („Version vom …“ = Zeitpunkt der Veröffentlichung).
 Ist inzwischen eine neuere Version online, erscheint oben „Neue Version verfügbar“ mit einem Knopf zum Neuladen.
 
 ### Live-Spritpreise
 
-Für Live-Preise brauchst du einen kostenlosen API-Key von [Tankerkönig](https://onboarding.tankerkoenig.de/) und trägst ihn unter Gruppe → Spritpreise → „Automatisch“ ein.
+Für Live-Preise brauchst du einen kostenlosen API-Key von [Tankerkönig](https://onboarding.tankerkoenig.de/) und trägst ihn unter Gruppe → Spritpreis → „Automatisch“ ein.
 Der Key wird nur in deinem Browser gespeichert. Ohne Key funktioniert alles mit einem manuell eingegebenen Preis.
+Neue Preise holt die App beim Öffnen und beim Zurückkommen, höchstens einmal pro Stunde. Tankerkönig bittet darum, nicht nach Zeitplan abzufragen.
 
 ## Android-App
 
@@ -156,7 +159,7 @@ npm run android      # baut die App, installiert und startet sie im Emulator ode
 
 Nur neu bauen, ohne zu starten: `npm run android:sync`, danach den Ordner `android/` in Android Studio öffnen → Build → Generate App Bundles or APKs → Generate APKs. Nach jeder Änderung an der Website ist `npm run android:sync` (oder `npm run android`) nötig, damit sie in der App ankommt.
 
-- **Version:** `version` in `package.json`. Sie steht in der App unter Gruppe → Daten & Infos und muss mit jeder Veröffentlichung steigen.
+- **Version:** `version` in `package.json`. Sie steht in der App unter Gruppe → Einstellungen → Daten und Infos und muss mit jeder Veröffentlichung steigen.
 - **App-Kennung:** `io.github.axor7.spritfair`. Nach der ersten Veröffentlichung im Play Store lässt sie sich nicht mehr ändern.
 - **Test-Schlüssel:** `android/app/debug.keystore` ist nur für Test-APKs (Standard-Passwörter, nicht geheim). Der Schlüssel für den Store gehört nicht ins Repository.
 - **Alte Handys:** Ist „Android System WebView“ älter als Version 98, zeigt die App `app/veraltet.html` mit dem Hinweis zum Aktualisieren (`minWebViewVersion` in `capacitor.config.json`).
@@ -165,8 +168,10 @@ Nur neu bauen, ohne zu starten: `npm run android:sync`, danach den Ordner `andro
 ## Daten & Datenschutz
 
 Ohne Anmeldung liegen alle Daten (Personen, Fahrten, Einstellungen) nur im `localStorage` deines Browsers. In einer Fahrgemeinschaft liegen die gemeinsamen Daten in der Supabase-Datenbank; lesen und ändern können sie nur deren Mitglieder. Tankerkönig-Key und Messwerte bleiben immer auf dem Gerät.
-Unter Gruppe → Daten & Infos kannst du sie als Datei sichern (ohne Tankerkönig-Key) und wieder laden, z. B. um sie auf ein anderes Gerät zu übertragen. Vor dem Laden wird die Datei geprüft und nachgefragt.
+Unter Gruppe → Einstellungen → Daten und Infos kannst du sie als Datei sichern (ohne Tankerkönig-Key) und wieder laden, z. B. um sie auf ein anderes Gerät zu übertragen. Vor dem Laden wird die Datei geprüft und nachgefragt.
 Externe Dienste: OpenFreeMap (Kartendaten aus OpenStreetMap, gezeichnet auf dem Gerät mit protomaps-leaflet in eigenen Farben, siehe `js/basemap.js`), OSRM (Routing), Valhalla/FOSSGIS (Umleitungen um Sperrungen, Strecken mit eigenen Wegpunkten), Photon (Adresssuche), Tankerkönig (Preise), OpenHolidays (Schulferien, Feiertage), jsDelivr (QR-Code-Bibliothek), Autobahn GmbH des Bundes (Sperrungen & Baustellen, [verkehr.autobahn.de](https://verkehr.autobahn.de/o/autobahn/)).
+
+Berechnete Strecken merkt sich das Gerät 30 Tage (höchstens 80, Zwischenspeicher `spritfair-strecken`), damit dieselbe Strecke nicht immer wieder abgefragt wird. Beim Abmelden und bei „Alles löschen“ wird der Speicher geleert.
 
 Sperrungen auf Bundes-, Landes- und Kreisstraßen gibt es nicht als offene Echtzeitdaten. Der Routenplaner (OSRM) kennt nur Sperrungen, die in OpenStreetMap eingetragen sind (meist längere Baustellen) – für alles andere eine Umleitung eintragen.
 
@@ -183,7 +188,7 @@ Testet die Rechenlogik (Kosten, Einzelfahrt, Teilstrecken-Aufteilung, Umleitunge
 Oberfläche und Logik sind getrennt: Die Bildschirme zeichnen nur und rufen Aktionen auf; gerechnet und gespeichert wird in den Logik-Modulen (diese sind getestet und unverändert datenkompatibel).
 
 ```
-index.html            Gerüst: Seitenleiste, Bildschirm, Karte (nur „Strecke“), Reiter, ein Fenster
+index.html            Gerüst: Seitenleiste, Bildschirm, Karte (nur „Strecke“), Leiste mit den Bereichen, ein Fenster
 css/app.css           Gestaltung (Farben hell/dunkel, Bausteine, Fenster, Abläufe)
 js/main.js            Start, Navigation, Zeichnen, Karte auf „Strecke“
 js/look.js            Farben aus css/app.css für Karte, Linien und Statusleiste
@@ -225,6 +230,7 @@ js/backup.js          Sicherungsdatei prüfen, Rückfrage vor dem Laden (geteste
 js/account.js         Konto (meine Angaben), Gruppen anlegen/wechseln/verlassen/löschen, Rollen, Einladungen, Platz übernehmen
 js/cloud.js           Supabase-Anbindung
 js/pay.js             PayPal.me-Links und Nachrichten (getestet)
+js/slim.js            Routen klein speichern: überflüssige Kartenpunkte weglassen (getestet)
 js/detours.js         Ausweichrouten: Sperrung meiden (Valhalla), nachrechnen (OSRM), aussortieren (getestet)
 js/traffic.js         Sperrungen & Baustellen (Autobahn GmbH): Zeiten, Strecke und Fahrtrichtung zuordnen (getestet)
 js/platform.js        Unterschiede zwischen Website und App (Links, Zurück-Taste, Datei speichern, Version)
