@@ -2,17 +2,19 @@
 /* global L */
 import { icon } from './icons.js';
 import { h } from './ui.js';
+import { tone } from './colors.js';
 
-const ROUTE_COLOR = '#2563eb';
+const ROUTE_COLOR = '#0b4ea2';
 
 /** Text für Leaflet: Zeichenketten würde es als HTML einsetzen – Namen und Orte kommen aber von anderen Leuten. */
 const plain = (text) => h('span', {}, text);
 
-function stopIcon(i, n, color) {
-  const kind = i === 0 ? 'start' : i === n - 1 ? 'end' : 'via';
-  const text = i === 0 ? 'A' : i === n - 1 ? 'B' : String(i);
-  const html = h('div', { class: `pin pin-${kind}`, style: color ? { background: color } : null }, h('span', {}, text));
-  return L.divIcon({ className: '', html, iconSize: [30, 38], iconAnchor: [15, 36] });
+/** Halt: Kreis in der Farbe der Person mit Anfangsbuchstaben, das Ziel als gelber Ring. */
+function stopIcon(s) {
+  const goal = s.id === 'dest';
+  const size = goal ? 38 : 34;
+  const html = h('div', { class: goal ? 'pin pin-goal' : 'pin', style: { width: `${size}px`, height: `${size}px`, ...(goal ? {} : { '--pc': tone(s.color) }) } }, goal ? null : h('span', {}, (s.label?.[0] || '').toUpperCase()));
+  return L.divIcon({ className: '', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
 }
 
 /** Runder Marker mit Symbol (Umleitung, Sperrung, Baustelle). */
@@ -39,9 +41,10 @@ export class MapView {
   constructor(el, handlers) {
     this.h = handlers;
     this.map = L.map(el, { zoomControl: true }).setView([51.1, 10.4], 6);
+    this.map.attributionControl.setPrefix(false);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Routing: OSRM · Preise: Tankerkönig (CC BY 4.0)',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(this.map);
     this.stopLayer = L.layerGroup().addTo(this.map);
     this.routeLayer = L.layerGroup().addTo(this.map);
@@ -83,7 +86,7 @@ export class MapView {
     const count = valid.filter((s) => !s.via).length;
     let k = 0;
     for (const s of valid) {
-      const ic = s.via ? badgeIcon(s.wp ? 'map-pin' : 'signpost', s.wp ? 'detour wp' : 'detour') : stopIcon(k++, count, s.color);
+      const ic = s.via ? badgeIcon(s.wp ? 'map-pin' : 'signpost', s.wp ? 'detour wp' : 'detour') : stopIcon(s);
       const m = L.marker([s.lat, s.lng], { icon: ic, draggable: s.draggable !== false, autoPan: true, zIndexOffset: s.via ? 900 : 1000 });
       m.bindTooltip(plain(s.label || 'Punkt'), { direction: 'top', offset: s.via ? [0, -16] : [0, -34] });
       if (s.popup) m.bindPopup(() => s.popup(), POPUP);

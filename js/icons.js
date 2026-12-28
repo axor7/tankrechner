@@ -1,5 +1,5 @@
 // Symbole: Lucide (https://lucide.dev), ISC-Lizenz – Copyright (c) Lucide Icons and Contributors.
-// Nur die benutzten Symbole, als SVG-Pfade eingebettet.
+// Nur die benutzten Symbole, als SVG-Pfade eingebettet. Das Lenkrad ist selbst gezeichnet.
 
 const PATHS = {
  "smartphone": "<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\" /> <path d=\"M12 18h.01\" />",
@@ -77,7 +77,12 @@ const PATHS = {
  "database": "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\"/> <path d=\"M3 5V19A9 3 0 0 0 21 19V5\"/> <path d=\"M3 12A9 3 0 0 0 21 12\"/>",
  "power": "<path d=\"M12 2v10\"/> <path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/>",
  "circle-user": "<circle cx=\"12\" cy=\"12\" r=\"10\"/> <circle cx=\"12\" cy=\"10\" r=\"3\"/> <path d=\"M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662\"/>",
- "ellipsis": "<circle cx=\"12\" cy=\"12\" r=\"1\"/> <circle cx=\"19\" cy=\"12\" r=\"1\"/> <circle cx=\"5\" cy=\"12\" r=\"1\"/>"
+ "ellipsis": "<circle cx=\"12\" cy=\"12\" r=\"1\"/> <circle cx=\"19\" cy=\"12\" r=\"1\"/> <circle cx=\"5\" cy=\"12\" r=\"1\"/>",
+ "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>",
+ "calculator": "<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><path d=\"M8 6h8\"/><path d=\"M8 11h.01\"/><path d=\"M12 11h.01\"/><path d=\"M16 11h.01\"/><path d=\"M8 16h.01\"/><path d=\"M12 16h4\"/>",
+ "arrow-left": "<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>",
+ "calendar-x": "<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/><path d=\"m14.5 13.5-5 5\"/><path d=\"m9.5 13.5 5 5\"/>",
+ "steering-wheel": "<circle cx=\"12\" cy=\"12\" r=\"9.5\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\"/><path d=\"M2.8 10.5 9.6 11.4\"/><path d=\"M21.2 10.5 14.4 11.4\"/><path d=\"M12 14.5v7\"/>"
 };
 
 /** SVG-Symbol als DOM-Element. */
@@ -85,6 +90,23 @@ export function icon(name, { size = 20, cls = '', label } = {}) {
   const span = document.createElement('span');
   span.className = `ic ${cls}`.trim();
   if (label) { span.setAttribute('role', 'img'); span.setAttribute('aria-label', label); } else span.setAttribute('aria-hidden', 'true');
-  span.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PATHS[name] || ''}</svg>`;
+  span.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${PATHS[name] || ''}</svg>`;
+  return span;
+}
+
+// Zeichen der App: ein S als Strecke mit Start, Halten und Ziel. Klein ohne Halte, damit es klar bleibt.
+// Dieselben Formen stecken in index.html (Favicon) und android/app/src/main/res/drawable/ic_launcher_foreground.xml.
+const MARK = {
+  big: ['M696 166A64 64 0 0 1 696 294H436A67 67 0 0 0 436 428H600A195 195 0 0 1 600 818H449.15A130 130 0 0 0 449.15 690H600A67 67 0 0 0 600 556H436A195 195 0 0 1 436 166ZM662 230A34 34 0 1 0 730 230A34 34 0 1 0 662 230ZM271 361A34 34 0 1 0 339 361A34 34 0 1 0 271 361ZM697 623A34 34 0 1 0 765 623A34 34 0 1 0 697 623Z', 'M228 754A108 108 0 1 0 444 754A108 108 0 1 0 228 754ZM294 754A42 42 0 1 0 378 754A42 42 0 1 0 294 754Z'],
+  small: ['M696 154A76 76 0 0 1 696 306H436A55 55 0 0 0 436 416H600A207 207 0 0 1 600 830H463A148 148 0 0 0 463 678H600A55 55 0 0 0 600 568H436A207 207 0 0 1 436 154Z', 'M212 754A124 124 0 1 0 460 754A124 124 0 1 0 212 754ZM290 754A46 46 0 1 0 382 754A46 46 0 1 0 290 754Z'],
+};
+
+/** Zeichen der App als DOM-Element (36 px, groß 84 px). */
+export function appMark({ big = false } = {}) {
+  const [line, goal] = big ? MARK.big : MARK.small;
+  const span = document.createElement('span');
+  span.className = big ? 'app-mark big' : 'app-mark';
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill-rule="evenodd"><path fill="#fff" d="${line}"/><path fill="#ffd23f" d="${goal}"/></svg>`;
   return span;
 }

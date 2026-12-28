@@ -1,34 +1,47 @@
-// Start der App: drei Bereiche (Fahrten, Geld, Gruppe) + Strecke als Unterseite, Abläufe im Vollbild,
-// Karte nur auf der Strecke. Bei jeder Änderung wird der sichtbare Bildschirm neu gezeichnet.
+// Start der App: vier Bereiche (Fahrt, Woche, Kasse, Gruppe) mit dem Plus-Knopf in der Mitte, die Strecke als
+// Unterseite, Abläufe im Vollbild. Auf Tablet und Computer stehen Fahrt, Woche und Kasse zusammen auf der „Übersicht“.
+// Bei jeder Änderung wird der sichtbare Bildschirm neu gezeichnet.
 import { state, update, subscribe, personById } from './state.js';
 import { reverseGeocode } from './api.js';
 import { MapView } from './map.js';
-import { initAccount, inGroup, isAdmin, isLoggedIn, claims, newClaims, groupName, syncState, hasUnsent, refreshGroups } from './account.js';
+import { initAccount, inGroup, isAdmin, isLoggedIn, claims, newClaims, groupName, syncState, hasUnsent } from './account.js';
 import { me, adminSet, setAddress } from './actions.js';
 import { myBalance, toConfirm } from './derived.js';
 import { setupVersion } from './version.js';
 import { startAutoRefresh } from './fuel.js';
 import { setHooks, background, ensureHolidays, fullStops, displayRoute, routeDir, routeInfo, getTraffic, getSuggestions, loadTraffic, mapIncidents, resetGroupCaches, startTrafficRefresh } from './engine.js';
 import { statusText, cleanTitle } from './traffic.js';
-import { h, icon, toast, banner, initSheets, renderSheet, sheetIsOpen, openSheet, closeSheet } from './kit.js';
-import { renderRides } from './screens/rides.js';
+import { h, icon, appMark, toast, btn, avatar, initSheets, renderSheet, sheetIsOpen, openSheet, closeSheet } from './kit.js';
+import { renderRide } from './screens/ride.js';
+import { renderWeek } from './screens/week.js';
 import { renderMoney } from './screens/money.js';
 import { renderGroup } from './screens/group.js';
-import { renderRoute, setRouteHooks, pickingVia, addGroupWaypoint, moveGroupWaypoint } from './screens/route.js';
+import { renderRoute, routeTop, setRouteHooks, pickingVia, addGroupWaypoint, moveGroupWaypoint } from './screens/route.js';
 import { currentFlow, renderFlow } from './screens/start.js';
+import './screens/enter.js';
+import './screens/day.js';
+import './screens/costs.js';
+import './screens/people.js';
+import { openTripCalc } from './screens/tripcalc.js';
 
 const $ = (id) => document.getElementById(id);
 const TABS = [
-  { id: 'rides', label: 'Fahrten', icon: 'calendar-days' },
-  { id: 'money', label: 'Geld', icon: 'wallet' },
+  { id: 'rides', label: 'Fahrt', icon: 'route' },
+  { id: 'week', label: 'Woche', icon: 'calendar-days' },
+  { id: 'money', label: 'Kasse', icon: 'wallet' },
   { id: 'group', label: 'Gruppe', icon: 'users' },
 ];
+const dark = window.matchMedia('(prefers-color-scheme: dark)');
+const OVERVIEW = { id: 'home', label: 'Übersicht', icon: 'route' };
+
+/** Handy: ein Bereich nach dem anderen. Tablet hoch: Übersicht und Leiste unten. Quer und Computer: Leiste links. */
+const layout = () => (window.innerWidth >= 1000 ? 'side' : window.innerWidth >= 760 ? 'tablet' : 'phone');
 
 // ---------- Karte (nur auf „Strecke“) ----------
 
 let map = null;
 let mapKeys = {};
-const ROUTE_COLORS = { hin: '#0a7cff', rueck: '#f06a00' };
+const ROUTE_COLOR = '#0b4ea2';
 
 function ensureMap() {
   if (map || !window.L) return map;
@@ -51,7 +64,7 @@ function ensureMap() {
 }
 
 function incidentPopup(it) {
-  return h('div', { class: 'map-pop' }, h('strong', {}, cleanTitle(it)), h('div', {}, `${it.road} · ${statusText(it)}`));
+  return h('div', { class: 'map-pop' }, h('strong', {}, cleanTitle(it)), h('div', {}, `${it.road}, ${statusText(it)}`));
 }
 
 function syncMap() {
@@ -63,7 +76,7 @@ function syncMap() {
   if (sk !== mapKeys.stops) { map.setStops(stops); mapKeys.stops = sk; }
   const rk = [dir, route?.key, route?.distance].join('|');
   if (rk !== mapKeys.route) {
-    map.setRoute(route?.coords ? route : null, { color: ROUTE_COLORS[dir] });
+    map.setRoute(route?.coords ? route : null, { color: ROUTE_COLOR });
     if (route || stops.length) setTimeout(() => map.fit(stops, route), 60);
     mapKeys.route = rk;
   }
@@ -102,29 +115,44 @@ function badges() {
   return { money, group: newClaims().length };
 }
 
-function renderNav(screen) {
-  const active = screen === 'route' ? 'group' : screen;
+function renderNav(screen, mode) {
   const b = badges();
-  const item = (t, cls) => h('button', {
-    type: 'button', class: `${cls} ${t.id === active ? 'on' : ''}`, 'aria-current': t.id === active ? 'page' : null, onclick: () => go(t.id),
-  }, icon(t.icon, { size: cls === 'tab' ? 24 : 20 }), h('span', {}, t.label), b[t.id] ? h('span', { class: 'badge' }, String(b[t.id])) : null);
-  $('tabs').replaceChildren(...TABS.map((t) => item(t, 'tab')));
-  const mine = personById(me());
+  const home = mode !== 'phone';
+  const active = screen === 'route' ? 'group' : home && screen !== 'group' ? 'home' : screen;
+  const item = (t) => {
+    const n = t.id === 'home' ? b.money : b[t.id];
+    return h('button', {
+      type: 'button', class: `nav-item ${t.id === active ? 'on' : ''}`, 'aria-current': t.id === active ? 'page' : null, onclick: () => go(t.id === 'home' ? 'rides' : t.id),
+    }, h('span', { class: 'nav-ic' }, icon(t.icon, { size: 26 }), n ? h('span', { class: 'badge', 'aria-label': `${n} offen` }, String(n)) : null), h('span', { class: 'nav-label' }, t.label));
+  };
+  const add = h('button', { type: 'button', class: 'add-btn', 'aria-label': 'Eintragen', onclick: () => openSheet('add') }, icon('plus', { size: 30 }));
+  const items = home ? [item(OVERVIEW), add, item(TABS[3])] : [item(TABS[0]), item(TABS[1]), add, item(TABS[2]), item(TABS[3])];
+  $('tabs').replaceChildren(...(mode === 'side' ? [] : items));
+  if (mode !== 'side') { $('rail').replaceChildren(); return; }
+  const mine = me();
   $('rail').replaceChildren(
-    h('div', { class: 'rail-brand' }, h('span', { class: 'app-mark' }, '⛽'), h('strong', {}, 'Spritfair')),
-    ...TABS.map((t) => item(t, 'rail-item')),
-    h('button', { type: 'button', class: 'rail-foot', title: 'Gruppe wechseln', onclick: () => { refreshGroups(); openSheet('groups'); } },
-      inGroup() ? h('span', { class: `sync ${syncState()}`, title: { synced: 'Gespeichert', saving: 'Wird gespeichert …', offline: 'Offline' }[syncState()] }) : null,
-      h('span', {}, mine?.name || '', h('small', {}, groupName() || (isLoggedIn() ? 'Auf diesem Gerät' : 'Nur auf diesem Gerät'))),
-      icon('chevron-down', { size: 16 })));
+    h('div', { class: 'rail-brand' }, appMark(), h('img', { src: `./icons/spritfair${dark.matches ? '-weiss' : ''}.svg`, alt: 'Spritfair' })),
+    item(OVERVIEW), item(TABS[3]),
+    h('button', { type: 'button', class: 'nav-item rail-calc', onclick: openTripCalc }, h('span', { class: 'nav-ic' }, icon('calculator', { size: 26 })), h('span', { class: 'nav-label' }, 'Fahrt ausrechnen')),
+    h('div', { class: 'rail-add' }, add, btn('Eintragen', { kind: 'primary', full: true, ic: 'plus', onClick: () => openSheet('add') })),
+    mine ? h('button', { type: 'button', class: 'rail-me', 'aria-label': 'Dein Profil', onclick: () => openSheet('me') },
+      avatar(mine, 48, { cls: 'white-ring' }), h('span', { class: 'rail-name' }, personById(mine)?.name || '', h('small', {}, groupName() || (isLoggedIn() ? 'Auf diesem Gerät' : 'Meine Fahrten'))),
+      inGroup() ? h('span', { class: `sync ${syncState()}`, title: { synced: 'Gespeichert', saving: 'Wird gespeichert …', offline: 'Offline' }[syncState()] }) : null) : null);
+}
+
+/** Farbe der Statusleiste: wie die Fläche, die oben anliegt. */
+const TOP_COLOR = { rides: ['#0b4ea2', '#0b2550'], week: ['#e3eefc', '#0b2550'], money: ['#ffd23f', '#0b2550'], group: ['#c9dbf2', '#122039'], route: ['#c9dbf2', '#122039'], blue: ['#0b4ea2', '#0b2550'], plain: ['#ffffff', '#122039'], side: ['#ffffff', '#122039'] };
+function paintTop(flow, screen, mode) {
+  let key = flow ? (document.querySelector('.flow.blue') ? 'blue' : 'plain') : mode === 'side' ? 'side' : mode === 'tablet' && screen !== 'group' && screen !== 'route' ? 'rides' : screen;
+  if (key === 'rides' && document.querySelector('.ride.is-rueck')) key = 'night';
+  const color = key === 'night' ? '#0b2550' : TOP_COLOR[key][dark.matches ? 1 : 0];
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
 }
 
 // ---------- Zeichnen ----------
 
 let offlineShown = false;
-const offlineBanner = () => banner(hasUnsent()
-  ? { tone: 'warn', ic: 'refresh-cw', title: 'Noch nicht gesendet', text: 'Keine Verbindung. Deine Änderung wird von selbst gesendet, sobald es wieder geht.' }
-  : { tone: 'info', ic: 'refresh-cw', title: 'Keine Verbindung', text: 'Du siehst den letzten Stand von diesem Gerät.' });
+const offlineNote = () => h('div', { class: 'offline', role: 'status' }, icon('refresh-cw', { size: 20 }), hasUnsent() ? 'Keine Verbindung. Deine Änderung wird später gesendet.' : 'Keine Verbindung. Du siehst den letzten Stand.');
 
 let pointerDown = false;
 let pending = false;
@@ -143,22 +171,41 @@ function releasePointer() {
   if (pending) setTimeout(requestRender, 0);
 }
 
+/** Übersicht auf Tablet und Computer: Fahrt, Woche und Kasse zugleich. */
+function renderOverview(out, mode) {
+  const box = (cls) => { const node = h('div', { class: `ov ${cls}` }); return { node, append: (...xs) => node.append(...xs.flat(Infinity).filter(Boolean)) }; };
+  const ride = box('ov-ride');
+  const week = box('ov-week');
+  const money = box('ov-money');
+  out.append(h('div', { class: `overview ${mode}` }, ride.node, week.node, money.node));
+  renderRide(ride, { wide: true, upright: mode === 'tablet' });
+  renderWeek(week);
+  const inner = money.node.clientWidth;
+  renderMoney(money, { width: Math.max(280, mode === 'side' ? (inner - 80) / 2 : inner - 40) });
+}
+
 function render() {
   const flow = currentFlow();
-  const screen = ['rides', 'money', 'group', 'route'].includes(state.ui.screen) ? state.ui.screen : 'rides';
-  document.body.dataset.mode = flow ? 'flow' : 'app';
-  document.body.dataset.screen = flow ? 'flow' : screen;
+  const screen = ['rides', 'week', 'money', 'group', 'route'].includes(state.ui.screen) ? state.ui.screen : 'rides';
+  const mode = layout();
+  const home = !flow && mode !== 'phone' && !['group', 'route'].includes(screen);
+  Object.assign(document.body.dataset, { mode: flow ? 'flow' : 'app', screen: flow ? 'flow' : home ? 'home' : screen, layout: mode });
   const el = $('screen');
   const focusKey = document.activeElement?.dataset?.focusKey;
   el.replaceChildren();
   const out = { append: (...xs) => el.append(...xs.flat(Infinity).filter(Boolean)) };
   if (flow) renderFlow(out, flow);
   else {
-    renderNav(screen);
+    renderNav(screen, mode);
+    $('map-top').replaceChildren(...(screen === 'route' ? routeTop() : []));
     offlineShown = inGroup() && syncState() === 'offline';
-    if (offlineShown) out.append(offlineBanner());
-    ({ rides: renderRides, money: renderMoney, group: renderGroup, route: renderRoute })[screen](out);
+    document.body.toggleAttribute('data-offline', offlineShown);
+    if (home) renderOverview(out, mode);
+    else if (screen === 'money') renderMoney(out, { width: el.clientWidth - 40 });
+    else ({ rides: renderRide, week: renderWeek, group: renderGroup, route: renderRoute })[screen](out);
+    if (offlineShown) out.append(offlineNote());
   }
+  paintTop(flow, screen, mode);
   if (focusKey) {
     const f = el.querySelector(`[data-focus-key="${focusKey}"]`);
     f?.focus();
@@ -168,7 +215,7 @@ function render() {
   if (!flow && screen === 'route') { syncMap(); map?.invalidate(); }
   if (!flow) {
     background();
-    // Admins: Sperrungen im Blick behalten (für den Hinweis auf „Fahrten“)
+    // Admins: Sperrungen im Blick behalten (für den Hinweis auf „Fahrt“)
     if (isAdmin() && state.destination?.lat) { routeInfo('hin'); if (state.roundTrip !== false) routeInfo('rueck'); loadTraffic(); }
   } else if (flow === 'setup') ensureHolidays(); // Bundesland schon beim Einrichten zeigen
 }
@@ -192,11 +239,21 @@ function init() {
   document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
   document.addEventListener('pointerup', releasePointer, true);
   document.addEventListener('pointercancel', releasePointer, true);
-  window.addEventListener('resize', () => map?.invalidate());
+  // Drehen oder andere Fenstergröße: neu zeichnen (die Straße füllt die Höhe). Die Tastatur ändert nur die Höhe,
+  // dann bleibt alles stehen, damit das Eingabefeld nicht springt.
+  let size = [window.innerWidth, window.innerHeight];
+  window.addEventListener('resize', () => {
+    map?.invalidate();
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
+    if (window.innerWidth === size[0] && (typing || Math.abs(window.innerHeight - size[1]) < 90)) return;
+    size = [window.innerWidth, window.innerHeight];
+    requestRender();
+  });
+  dark.addEventListener('change', requestRender);
   initAccount();
   requestRender();
   startAutoRefresh();
-  // Sperrungen: Admins (Hinweis auf „Fahrten“) und alle auf „Strecke“
+  // Sperrungen: Admins (Hinweis auf „Fahrt“) und alle auf „Strecke“
   startTrafficRefresh(() => !!state.destination?.lat && (isAdmin() || state.ui.screen === 'route'));
 }
 
