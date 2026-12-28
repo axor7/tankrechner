@@ -29,7 +29,7 @@ export function signInWays() {
 
 /** Abmelden – ohne Konto erst nach einer Warnung, weil der Platz danach frei ist. */
 export function askSignOut() {
-  if (isGuest() && inGroup() && !confirm('Du hast kein Konto. Nach dem Abmelden ist dein Platz frei, und du brauchst eine neue Einladung. Trotzdem abmelden?')) return;
+  if (isGuest() && inGroup() && !confirm('Du hast kein Konto. Nach dem Abmelden ist dein Platz frei, und du brauchst eine neue Einladung. Dein Name und deine Adresse bleiben in der Gruppe stehen. Sollen sie weg, tippe stattdessen auf „Meine Daten löschen“. Trotzdem abmelden?')) return;
   closeSheet();
   attempt(signOut);
 }
