@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ['android-34;google_apis', 'android-36;google_apis', 'android-37.0;google_apis']
+        image: ['android-30;google_apis', 'android-33;google_apis', 'android-34;google_apis', 'android-36;google_apis', 'android-37.0;google_apis']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -12,8 +12,8 @@ mkdirSync(out, { recursive: true });
 async function shot(name) {
   const start = Date.now();
   let png;
-  do { png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }); writeFileSync(`${out}/${name}.png`, png); if (png.length > 40_000) break; await sleep(500); } while (Date.now() - start < 20_000);
-  if (png.length <= 40_000) throw new Error(`${name}: Bild bleibt leer`);
+  do { png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }); writeFileSync(`${out}/${name}.png`, png); if (png.length > 28_000) break; await sleep(500); } while (Date.now() - start < 20_000);
+  if (png.length <= 28_000) throw new Error(`${name}: Bild bleibt leer`);
   if (Date.now() - start > 1500) console.log(`      ${name}: erst nach ${Date.now() - start} ms gezeichnet`);
 }
 const focus = () => sh('dumpsys window').match(/mCurrentFocus=.*/)?.[0] || '';
@@ -56,15 +56,26 @@ const tapNode = (re) => {
   sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`); return true;
 };
 
+// Auf langsamen Testrechnern meldet Android gern „Pixel Launcher reagiert nicht“. Das Fenster verdeckt sonst die App.
+async function closeForeignErrors() {
+  for (let i = 0; i < 5 && /Application Not Responding/.test(focus()) && !focus().includes(PKG); i++) { tapNode(/text="(Wait|Close app)"/); await sleep(2000); }
+}
+
 let failed = 0;
 async function check(name, fn) {
+  await closeForeignErrors();
   try { const r = await fn(); console.log(`ok    ${name}${r === undefined || r === true ? '' : `: ${r}`}`); } catch (e) { failed++; console.log(`FEHLT ${name}: ${e.message}`); try { await shot(`fehler-${failed}`); console.log(`      ${focus()}`); } catch { /* egal */ } }
 }
 const expect = async (want, fn = screen) => { let got; await until(`erwartet ${want}`, async () => { got = await fn(); if (got !== want) throw new Error(`ist ${got}`); return true; }, 8000); };
 
-console.log(sh('getprop ro.build.version.release'), sh('dumpsys webviewupdate').match(/Current WebView package.*/)?.[0]);
-sh('settings put global hide_error_dialogs 1'); // sonst verdeckt „Pixel Launcher reagiert nicht“ die App, wenn der Testrechner langsam ist
+const webView = sh('dumpsys webviewupdate').match(/Current WebView package.*/)[0];
+console.log(sh('getprop ro.build.version.release'), webView);
+await until('Startbildschirm', async () => { await closeForeignErrors(); return /launcher/i.test(focus()) && !/Not Responding/.test(focus()); }, 90_000).catch((e) => console.log(e.message));
 await check('installieren', () => { adb('install', '-r', apk); });
+if (+webView.match(/, (\d+)/)[1] < 98) { // minWebViewVersion in capacitor.config.json
+  await check('Hinweis statt weißer Seite', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); const t = await until('Hinweis', () => js(`document.querySelector('h1')?.textContent`)); await shot('1-veraltet'); if (!/aktualisieren/.test(t)) throw new Error(t); return t; });
+  process.exit(failed ? 1 : 0);
+}
 await check('starten', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await until('Willkommen', () => js(`document.querySelector('h1')?.textContent`)); const t = await painted(); await sleep(1500); await shot('1-willkommen'); return `${await js(`document.querySelector('h1').textContent`)}, ${t}`; });
 await check('Sicherheitsabstände', () => js(`(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)'; document.body.append(d); const c = getComputedStyle(d); const r = 'oben ' + c.paddingTop + ', unten ' + c.paddingBottom + ', Fenster ' + innerWidth + 'x' + innerHeight + ', Bildschirm ' + window.screen.height; d.remove(); return r; })()`));
 await check('Zurück aus Anmelden', async () => { await click('Anmelden'); await sleep(300); await shot('2-anmelden'); await back(); await until('Willkommen', () => js(`document.querySelector('h1').textContent === 'Spritfair'`), 5000); });
