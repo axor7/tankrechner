@@ -4,6 +4,7 @@
 import { h } from './ui.js';
 import { escapeHtml } from './map.js';
 import { addBaseMap } from './basemap.js';
+import { color } from './look.js';
 
 const maps = new Map(); // id → { el, map, layer, … }
 
@@ -27,7 +28,7 @@ function tapMenu(mm, latlng) {
  * onTap(latlng): Antippen der Karte (Bearbeiten-Modus), tapLabel: Text des Knopfs
  * id: welche Karte · still: nur ansehen, nicht verschieben · pad: Rand beim Einpassen [oben, rechts, unten, links]
  */
-export function miniMap({ id = 'day', still = false, pad = [30, 30, 30, 30], key, viewKey = key, stops, coords, usual, color = '#0b4ea2', onTap = null, tapLabel = '' }) {
+export function miniMap({ id = 'day', still = false, pad = [30, 30, 30, 30], key, viewKey = key, stops, coords, usual, onTap = null, tapLabel = '' }) {
   let mm = maps.get(id);
   if (!window.L) return h('div', { class: 'day-map is-empty' }, 'Karte wird geladen …');
   if (!mm) {
@@ -49,9 +50,9 @@ export function miniMap({ id = 'day', still = false, pad = [30, 30, 30, 30], key
     mm.key = key;
     mm.layer.clearLayers();
     const line = coords?.length ? coords : stops.map((s) => [s.lat, s.lng]);
-    if (usual?.length) L.polyline(usual, { color: '#c75b00', weight: 4, opacity: 0.85, dashArray: '6 8', interactive: false }).addTo(mm.layer);
+    if (usual?.length) L.polyline(usual, { color: color('brick'), weight: 4, opacity: 0.85, dashArray: '6 8', interactive: false }).addTo(mm.layer);
     L.polyline(line, { color: '#fff', weight: 10, opacity: 1, interactive: false }).addTo(mm.layer);
-    L.polyline(line, { color, weight: 6, opacity: 1, dashArray: coords?.length ? null : '2 9', interactive: false }).addTo(mm.layer);
+    L.polyline(line, { color: color('blue'), weight: 6, opacity: 1, dashArray: coords?.length ? null : '2 9', interactive: false }).addTo(mm.layer);
     for (const s of stops) {
       const m = L.marker([s.lat, s.lng], {
         interactive: !!s.onMove, draggable: !!s.onMove, keyboard: false, zIndexOffset: s.cls === 'dest' ? 500 : s.onMove ? 1200 : 1000,

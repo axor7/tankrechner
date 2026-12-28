@@ -4,8 +4,7 @@ import { icon } from './icons.js';
 import { h } from './ui.js';
 import { tone } from './colors.js';
 import { addBaseMap } from './basemap.js';
-
-const ROUTE_COLOR = '#0b4ea2';
+import { color } from './look.js';
 
 /** Text für Leaflet: Zeichenketten würde es als HTML einsetzen – Namen und Orte kommen aber von anderen Leuten. */
 const plain = (text) => h('span', {}, text);
@@ -24,7 +23,7 @@ function badgeIcon(name, cls, size = 30) {
 }
 
 const INCIDENT = {
-  closure: { color: '#b3261e', icon: 'octagon-x', size: 30, z: 950 },
+  closure: { icon: 'octagon-x', size: 30, z: 950 },
   // Baustellen und kurze Störungen: nur ein kleiner Punkt, damit die Strecke zu sehen bleibt (Einzelheiten stehen in der Liste)
   works: { size: 18, z: 850 },
   short: { size: 18, z: 800 },
@@ -94,12 +93,12 @@ export class MapView {
     }
   }
 
-  setRoute(route, { color = ROUTE_COLOR } = {}) {
+  setRoute(route) {
     this.routeLayer.clearLayers();
     this.route = route;
     if (!route?.coords) return;
     L.polyline(route.coords, { color: '#fff', weight: 9, opacity: 0.9, interactive: false }).addTo(this.routeLayer);
-    L.polyline(route.coords, { color, weight: 6, opacity: 0.95, interactive: false }).addTo(this.routeLayer);
+    L.polyline(route.coords, { color: color('blue'), weight: 6, opacity: 0.95, interactive: false }).addTo(this.routeLayer);
   }
 
   /** Sperrungen & Baustellen: Abschnitt als Linie + Marker; Klick zeigt popup(item). */
@@ -110,7 +109,7 @@ export class MapView {
       const c = INCIDENT[incidentClass(it)];
       const pts = it.shown || it.coords; // nur der Teil auf unserer Strecke
       if (c.icon && pts.length > 1) {
-        const line = L.polyline(pts, { color: c.color, weight: 7, opacity: 0.9, lineCap: 'butt' });
+        const line = L.polyline(pts, { color: color('red'), weight: 7, opacity: 0.9, lineCap: 'butt' });
         if (popup) line.bindPopup(() => popup(it), POPUP);
         line.addTo(this.incidentLayer);
       }

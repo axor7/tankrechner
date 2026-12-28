@@ -24,6 +24,8 @@ import './screens/day.js';
 import './screens/costs.js';
 import './screens/people.js';
 import { openTripCalc } from './screens/tripcalc.js';
+import { onBackButton, appVersion, systemBars } from './platform.js';
+import { isDark, colorAt, onLookChange } from './look.js';
 
 const $ = (id) => document.getElementById(id);
 const TABS = [
@@ -32,7 +34,6 @@ const TABS = [
   { id: 'money', label: 'Kasse', icon: 'wallet' },
   { id: 'group', label: 'Gruppe', icon: 'users' },
 ];
-const dark = window.matchMedia('(prefers-color-scheme: dark)');
 const OVERVIEW = { id: 'home', label: 'Übersicht', icon: 'route' };
 
 /** Handy: ein Bereich nach dem anderen. Tablet hoch: Übersicht und Leiste unten. Quer und Computer: Leiste links. */
@@ -42,7 +43,6 @@ const layout = () => (window.innerWidth >= 1000 ? 'side' : window.innerWidth >= 
 
 let map = null;
 let mapKeys = {};
-const ROUTE_COLOR = '#0b4ea2';
 
 function ensureMap() {
   if (map || !window.L) return map;
@@ -77,7 +77,7 @@ function syncMap() {
   if (sk !== mapKeys.stops) { map.setStops(stops); mapKeys.stops = sk; }
   const rk = [dir, route?.key, route?.distance].join('|');
   if (rk !== mapKeys.route) {
-    map.setRoute(route?.coords ? route : null, { color: ROUTE_COLOR });
+    map.setRoute(route?.coords ? route : null);
     if (route || stops.length) setTimeout(() => map.fit(stops, route), 60);
     mapKeys.route = rk;
   }
@@ -142,7 +142,7 @@ function renderNav(screen, mode) {
   if (mode !== 'side') { $('rail').replaceChildren(); return; }
   const mine = me();
   $('rail').replaceChildren(
-    h('div', { class: 'rail-brand' }, appMark(), h('img', { src: `./icons/spritfair${dark.matches ? '-weiss' : ''}.svg`, alt: 'Spritfair' })),
+    h('div', { class: 'rail-brand' }, appMark(), h('img', { src: `./icons/spritfair${isDark() ? '-weiss' : ''}.svg`, alt: 'Spritfair' })),
     item(OVERVIEW), item(TABS[3]),
     h('button', { type: 'button', class: 'nav-item rail-calc', onclick: openTripCalc }, h('span', { class: 'nav-ic' }, icon('calculator', { size: 26 })), h('span', { class: 'nav-label' }, 'Fahrt ausrechnen')),
     h('div', { class: 'rail-add' }, add, btn('Eintragen', { kind: 'primary', full: true, ic: 'plus', onClick: () => openSheet('add') })),
@@ -151,13 +151,12 @@ function renderNav(screen, mode) {
       inGroup() ? h('span', { class: `sync ${syncState()}`, title: { synced: 'Gespeichert', saving: 'Wird gespeichert …', offline: 'Offline' }[syncState()] }) : null) : null);
 }
 
-/** Farbe der Statusleiste: wie die Fläche, die oben anliegt. */
-const TOP_COLOR = { rides: ['#0b4ea2', '#0b2550'], week: ['#e3eefc', '#0b2550'], money: ['#ffd23f', '#0b2550'], group: ['#c9dbf2', '#122039'], route: ['#c9dbf2', '#122039'], blue: ['#0b4ea2', '#0b2550'], plain: ['#ffffff', '#122039'], side: ['#ffffff', '#122039'] };
-function paintTop(flow, screen, mode) {
-  let key = flow ? (document.querySelector('.flow.blue') ? 'blue' : 'plain') : mode === 'side' ? 'side' : mode === 'tablet' && screen !== 'group' && screen !== 'route' ? 'rides' : screen;
-  if (key === 'rides' && document.querySelector('.ride.is-rueck')) key = 'night';
-  const color = key === 'night' ? '#0b2550' : TOP_COLOR[key][dark.matches ? 1 : 0];
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+/** Statusleiste (und in der App die Leiste unten) an die Fläche anpassen, die dort zu sehen ist – auch bei offener Seite. */
+function paintBars() {
+  const top = colorAt(window.innerWidth / 2, 1);
+  const bottom = colorAt(window.innerWidth / 2, window.innerHeight - 2);
+  if (top) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', `rgb(${top.join(' ')})`);
+  systemBars({ top, bottom });
 }
 
 // ---------- Zeichnen ----------
@@ -216,7 +215,7 @@ function render() {
     else ({ rides: renderRide, week: renderWeek, group: renderGroup, route: renderRoute })[screen](out);
     if (offlineShown) out.append(offlineNote());
   }
-  paintTop(flow, screen, mode);
+  requestAnimationFrame(paintBars);
   if (focusKey) {
     const f = el.querySelector(`[data-focus-key="${focusKey}"]`);
     f?.focus();
@@ -238,7 +237,8 @@ function init() {
     routeReady: () => { if (state.ui.screen === 'route' && map) { const dir = routeDir(); map.fit(fullStops(dir), displayRoute(dir)); } },
   });
   initSheets(requestRender);
-  initBack({ canGoBack, goBack });
+  if (appVersion()) onBackButton(() => { if (!canGoBack()) return false; goBack(); return true; }); // App: Zurück-Taste des Handys
+  else initBack({ canGoBack, goBack });
   onSaveFailed(() => toast('Der Speicher auf diesem Gerät ist voll. Bitte schaffe etwas Platz, sonst gehen Eingaben verloren.', 'error'));
   subscribe(requestRender);
   document.addEventListener('account-changed', requestRender);
@@ -262,7 +262,8 @@ function init() {
     size = [window.innerWidth, window.innerHeight];
     requestRender();
   });
-  dark.addEventListener('change', requestRender);
+  onLookChange(requestRender);
+  new MutationObserver(() => requestAnimationFrame(paintBars)).observe($('sheet'), { attributes: true, childList: true });
   initAccount();
   requestRender();
   startAutoRefresh();

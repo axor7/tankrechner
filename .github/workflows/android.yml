@@ -1,0 +1,66 @@
+# Baut die Test-APK und tippt sie auf virtuellen Handys durch. Ergebnis (APK, Bildschirmfotos) hängt am Lauf.
+name: Android
+on:
+  workflow_dispatch:
+  push:
+    paths: ['index.html', 'android/**', 'app/**', 'scripts/build-app.js', 'capacitor.config.json', 'package-lock.json', '.github/android/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run android:sync
+      - run: ./gradlew assembleDebug --console=plain -q
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['android-34;google_apis', 'android-36;google_apis', 'android-37.0;google_apis']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      - name: Emulator starten
+        env:
+          IMAGE: system-images;${{ matrix.image }};x86_64
+        run: |
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd" && mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          yes | sdkmanager --install "$IMAGE" emulator platform-tools > sdk.log 2>&1 || { tail -20 sdk.log; exit 1; }
+          echo no | avdmanager create avd -n test -k "$IMAGE" -d pixel_7
+          nohup emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done; sleep 8; input keyevent 82' || { tail -30 emulator.log; exit 1; }
+      - run: node .github/android/smoke.mjs app-debug.apk bilder
+      - id: name
+        if: always()
+        run: echo "name=$(echo '${{ matrix.image }}' | cut -d';' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-${{ steps.name.outputs.name }}
+          path: bilder

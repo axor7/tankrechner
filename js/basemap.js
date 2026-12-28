@@ -1,14 +1,12 @@
 // Kartengrund: bewusst schlicht. Nur Land, Wasser, Wald und die Straßen, dazu wenige Ortsnamen – die Hauptsache ist eure Strecke.
 // Daten: OpenFreeMap (OpenStreetMap, ohne Konto und Schlüssel). Gezeichnet wird auf dem Gerät mit protomaps-leaflet in unseren Farben.
 /* global protomapsL */
+import { color, onLookChange } from './look.js';
 
 const TILES = 'https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf';
 const CREDIT = '<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>';
 
-const COLORS = {
-  light: { land: '#e6eefa', wood: '#dbe7f3', water: '#bcd5f5', road: '#ffffff', edge: '#c6d6ec', text: '#4c5b72', halo: '#e6eefa' },
-  dark: { land: '#182a49', wood: '#1b3050', water: '#0e1c36', road: '#33496f', edge: '#182a49', text: '#b4c3da', halo: '#182a49' },
-};
+const colors = () => ({ land: color('map'), wood: color('map-wood'), water: color('map-water'), road: color('map-road'), edge: color('map-edge'), text: color('map-text') });
 
 /** Ab welcher Zoomstufe eine Straße erscheint und wie breit sie dann wird. */
 const ROADS = [
@@ -39,7 +37,7 @@ function paintRules(c) {
 
 function labelRules(c) {
   const P = protomapsL;
-  const font = { fontFamily: 'Barlow, sans-serif', fill: c.text, stroke: c.halo, width: 4 };
+  const font = { fontFamily: 'Barlow, sans-serif', fill: c.text, stroke: c.land, width: 4 };
   // Namen etwas über den Ort setzen: Auf der Ortsmitte sitzt oft ein Halt und würde ihn verdecken
   const place = (classes, minzoom, size, weight = 600, only = () => true) => ({
     dataLayer: 'place', minzoom, maxzoom: weight === 600 ? 13 : 17,
@@ -57,8 +55,6 @@ function labelRules(c) {
   ];
 }
 
-const dark = window.matchMedia('(prefers-color-scheme: dark)');
-
 /** Legt den Kartengrund auf eine Leaflet-Karte und färbt ihn um, wenn das Gerät auf dunkel oder hell wechselt. */
 export function addBaseMap(map) {
   map.attributionControl.setPrefix(false);
@@ -67,7 +63,7 @@ export function addBaseMap(map) {
     layer?.remove();
     // Ohne Bibliothek (offline, gesperrt) bleibt die Fläche einfarbig: Strecke und Halte sind trotzdem zu sehen
     if (!window.protomapsL) return;
-    const c = COLORS[dark.matches ? 'dark' : 'light'];
+    const c = colors();
     layer = protomapsL.leafletLayer({
       url: TILES, maxDataZoom: 14, maxZoom: 19, attribution: CREDIT, backgroundColor: c.land,
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2), // schärfer sieht man nicht, kostet aber viel Speicher
@@ -75,5 +71,5 @@ export function addBaseMap(map) {
     }).addTo(map);
   };
   draw();
-  dark.addEventListener('change', draw);
+  onLookChange(draw);
 }
