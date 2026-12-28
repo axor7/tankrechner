@@ -88,6 +88,7 @@ body[data-mode="flow"] .tabs, body[data-mode="flow"] .rail { display: none; }
 
 .map-host { display: none; }
 body[data-screen="route"] .map-host { display: block; }
+.map-host .leaflet-top { top: env(safe-area-inset-top); }
 #map { position: absolute; inset: 0; background: var(--fill); }
 
 @media (max-width: 899px) {
@@ -119,8 +120,9 @@ body[data-screen="route"] .map-host { display: block; }
 .sync { width: 9px; height: 9px; border-radius: 50%; background: var(--good); flex: none; }
 .sync.saving { background: var(--warn); }
 .sync.offline { background: var(--bad); }
-.app-mark { width: 36px; height: 36px; border-radius: 10px; display: inline-grid; place-items: center; font-size: 20px; background: linear-gradient(160deg, #3b9bff, #0a6be0); flex: none; }
-.app-mark.big { width: 84px; height: 84px; border-radius: 22px; font-size: 44px; box-shadow: 0 8px 24px rgb(10 124 255 / .3); }
+.app-mark { width: 36px; height: 36px; border-radius: 10px; background: #0b4ea2; flex: none; }
+.app-mark svg { display: block; }
+.app-mark.big { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 8px 24px rgb(11 78 162 / .3); }
 
 /* ---------- Kopf, Abschnitte ---------- */
 .scr-head { display: flex; flex-direction: column; gap: 4px; padding: 6px 2px 2px; }
@@ -519,7 +521,7 @@ button.banner { cursor: pointer; }
 .sh-foot { padding: 12px 18px calc(16px + env(safe-area-inset-bottom)); border-top: .5px solid var(--line); background: var(--bg); display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------- Abläufe (Vollbild) ---------- */
-.flow { min-height: calc(100dvh - 60px); display: flex; flex-direction: column; gap: 18px; max-width: 520px; width: 100%; margin: 0 auto; }
+.flow { min-height: calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; max-width: 520px; width: 100%; margin: 0 auto; }
 .flow.center { align-items: center; justify-content: center; }
 .flow-top { display: flex; align-items: center; justify-content: space-between; min-height: 36px; }
 .dots { display: flex; gap: 6px; }
@@ -528,7 +530,7 @@ button.banner { cursor: pointer; }
 .flow-body { display: flex; flex-direction: column; gap: 14px; flex: 1; }
 .flow-body h1 { font-size: 32px; font-weight: 800; letter-spacing: -.025em; }
 .flow-text { font-size: 17px; color: var(--text-2); }
-.flow-foot { display: flex; flex-direction: column; gap: 8px; position: sticky; bottom: 0; padding: 12px 0 0; background: linear-gradient(to bottom, transparent, var(--bg) 30%); }
+.flow-foot { display: flex; flex-direction: column; gap: 8px; position: sticky; bottom: 0; padding: 12px 0 env(safe-area-inset-bottom); margin-bottom: calc(-1 * env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--bg) 30%); }
 .welcome { justify-content: space-between; padding-top: 8vh; }
 .welcome-top { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
 .welcome-top h1 { font-size: 36px; font-weight: 800; letter-spacing: -.03em; }
@@ -555,7 +557,7 @@ button.banner { cursor: pointer; }
 .map-badge.incident.short { background: #d4a106; border-width: 2px; }
 .sugg-pin { width: 24px; height: 24px; border-radius: 50%; color: #fff; font: 700 12px var(--font); display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .35); }
 .station-pin { background: var(--c); color: #fff; font: 700 12px var(--font); border-radius: 8px; padding: 3px 0; text-align: center; border: 2px solid #fff; }
-body.loading-route .map-host::after { content: 'Route wird berechnet …'; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 500; background: var(--glass); padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+body.loading-route .map-host::after { content: 'Route wird berechnet …'; position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 50%; transform: translateX(-50%); z-index: 500; background: var(--glass); padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; }
 
 /* ---------- Meldungen ---------- */
 #toast {

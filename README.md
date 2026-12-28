@@ -97,6 +97,8 @@ Auch dafür das Skript einmal erneut ausführen. App und Skript vertragen sich i
 
 **Ohne Netz:** Die App zeigt den letzten Stand vom Gerät. Änderungen bleiben als Entwurf auf dem Gerät, bis der Server sie hat – auch wenn die App vorher geschlossen wird – und werden von selbst gesendet. Haben zwei Geräte gleichzeitig etwas geändert, führt `js/merge.js` beides zusammen.
 
+**Wenig Datenverkehr** (die kostenlose Stufe von Supabase endet zuerst dort, bei 5 GB im Monat): Beim Öffnen fragt die App nur nach der Versionsnummer der Gruppe und lädt die Daten nur, wenn sie sich geändert haben; dasselbe gilt für jedes Profil. Live-Updates schicken nur Versionsnummer oder Zeitstempel, nie ganze Daten, und werden 20 Sekunden nach dem Weglegen der App beendet. Steht die Live-Verbindung, schaut die App zusätzlich alle 3 Minuten nach, sonst alle 30 Sekunden. Routen werden ohne überflüssige Kartenpunkte gespeichert (Abweichung höchstens 5 m, Kilometer und Zeiten bleiben unverändert). Wer Daten in `state.js` ergänzt, die in der Gruppe geteilt werden, trägt sie in `SHARED_KEYS` ein: Dann laden alle Geräte einmal neu.
+
 Die Angaben des Kontos (Name, Adresse, Auto, PayPal) liegen in den Nutzerdaten von Supabase Auth – dafür ist keine Tabelle nötig.
 
 **Wege zur Anmeldung** (Logik in `js/signin.js`, `js/account.js`, `js/cloud.js`, Anzeige in `js/screens/signin.js`). Neben E-Mail und Passwort gibt es zwei weitere. Jeder Knopf erscheint von selbst, sobald er in Supabase unter [Authentication → Sign In / Providers](https://supabase.com/dashboard/project/_/auth/providers) eingeschaltet ist, vorher nirgends:
@@ -118,7 +120,7 @@ Angemeldet kann man das Passwort jederzeit unter Gruppe → Konto → „Passwor
 - Gelöscht werden Konto, E-Mail, Name, Adresse, PayPal-Name, Autoname, Gründe von Abwesenheiten und die eigenen Einträge im Verlauf; Gruppen ohne weitere Mitglieder ganz.
 - Fahrten und Zahlungen bleiben für die Abrechnung der anderen, unter „Gelöschtes Konto“. Aus der Adresse wird ein zufälliger Punkt in der Nähe (Raster von etwa 1 km); die schon berechneten Kilometer und damit alle Beträge bleiben gleich.
 - Das übernimmt ein Trigger auf `auth.users`. Es gilt deshalb auch, wenn du ein Konto im Supabase-Dashboard löschst.
-- Für „Passwort vergessen“ auf der Seite ihre Adresse zusätzlich unter „Redirect URLs“ eintragen, für „Weiter mit Google“ bei Google als weitere autorisierte Weiterleitungs-URI.
+- Für „Passwort vergessen“ auf der Seite ihre Adresse zusätzlich unter „Redirect URLs“ eintragen.
 - Wer ohne Konto mitfährt, kann nur in der App löschen (Konto → „Meine Daten löschen“), denn die Anmeldung liegt nur auf dem Gerät. Abmelden entfernt die Angaben nur aus der Anmeldung: Der Platz wird frei, Name und Adresse stehen dort weiter.
 
 ## Starten
@@ -141,12 +143,35 @@ Ist inzwischen eine neuere Version online, erscheint oben „Neue Version verfü
 
 Für Live-Preise brauchst du einen kostenlosen API-Key von [Tankerkönig](https://onboarding.tankerkoenig.de/) und trägst ihn unter Gruppe → Spritpreise → „Automatisch“ ein.
 Der Key wird nur in deinem Browser gespeichert. Ohne Key funktioniert alles mit einem manuell eingegebenen Preis.
+Neue Preise holt die App beim Öffnen und beim Zurückkommen, höchstens einmal pro Stunde. Tankerkönig bittet darum, nicht nach Zeitplan abzufragen.
+
+## Android-App
+
+Die App ist dieselbe Oberfläche wie die Website, verpackt mit [Capacitor](https://capacitorjs.com). Aus demselben Projekt lässt sich später mit `npx cap add ios` auch die iOS-App bauen (dafür braucht es einen Mac).
+Leaflet, Supabase und der QR-Code liegen in der App als Dateien bei; Karten, Routen, Preise und das Konto brauchen weiterhin Internet.
+
+Voraussetzungen: [Node.js](https://nodejs.org) ab Version 24 und [Android Studio](https://developer.android.com/studio) ab 2026.1.4. Die App läuft ab Android 8.
+
+```bash
+npm install          # einmalig
+npm run android      # baut die App, installiert und startet sie im Emulator oder auf dem angeschlossenen Handy
+```
+
+Nur neu bauen, ohne zu starten: `npm run android:sync`, danach den Ordner `android/` in Android Studio öffnen → Build → Generate App Bundles or APKs → Generate APKs. Nach jeder Änderung an der Website ist `npm run android:sync` (oder `npm run android`) nötig, damit sie in der App ankommt.
+
+- **Version:** `version` in `package.json`. Sie steht in der App unter Gruppe → Daten & Infos und muss mit jeder Veröffentlichung steigen.
+- **App-Kennung:** `io.github.axor7.spritfair`. Nach der ersten Veröffentlichung im Play Store lässt sie sich nicht mehr ändern.
+- **Test-Schlüssel:** `android/app/debug.keystore` ist nur für Test-APKs (Standard-Passwörter, nicht geheim). Der Schlüssel für den Store gehört nicht ins Repository.
+- **Alte Handys:** Ist „Android System WebView“ älter als Version 98, zeigt die App `app/veraltet.html` mit dem Hinweis zum Aktualisieren (`minWebViewVersion` in `capacitor.config.json`).
+- **Einladungslinks** aus der App zeigen auf die Website und öffnen sich dort; in der App tritt man mit dem Code bei.
 
 ## Daten & Datenschutz
 
 Ohne Anmeldung liegen alle Daten (Personen, Fahrten, Einstellungen) nur im `localStorage` deines Browsers. In einer Fahrgemeinschaft liegen die gemeinsamen Daten in der Supabase-Datenbank; lesen und ändern können sie nur deren Mitglieder. Tankerkönig-Key und Messwerte bleiben immer auf dem Gerät.
 Unter Gruppe → Daten & Infos kannst du sie als Datei sichern (ohne Tankerkönig-Key) und wieder laden, z. B. um sie auf ein anderes Gerät zu übertragen. Vor dem Laden wird die Datei geprüft und nachgefragt.
 Externe Dienste: OpenStreetMap (Karte), OSRM (Routing), Valhalla/FOSSGIS (Umleitungen um Sperrungen, Strecken mit eigenen Wegpunkten), Photon (Adresssuche), Tankerkönig (Preise), OpenHolidays (Schulferien, Feiertage), jsDelivr (QR-Code-Bibliothek), Autobahn GmbH des Bundes (Sperrungen & Baustellen, [verkehr.autobahn.de](https://verkehr.autobahn.de/o/autobahn/)).
+
+Berechnete Strecken merkt sich das Gerät 30 Tage (höchstens 80, Zwischenspeicher `spritfair-strecken`), damit dieselbe Strecke nicht immer wieder abgefragt wird. Beim Abmelden und bei „Alles löschen“ wird der Speicher geleert.
 
 Sperrungen auf Bundes-, Landes- und Kreisstraßen gibt es nicht als offene Echtzeitdaten. Der Routenplaner (OSRM) kennt nur Sperrungen, die in OpenStreetMap eingetragen sind (meist längere Baustellen) – für alles andere eine Umleitung eintragen.
 
@@ -202,9 +227,15 @@ js/deleteaccount.js   Konto löschen: Texte und Ablauf für App und Webseite
 js/konto-loeschen.js  Webseite `konto-loeschen.html` (Konto löschen ohne App)
 js/cloud.js           Supabase-Anbindung
 js/pay.js             PayPal.me-Links und Nachrichten (getestet)
+js/slim.js            Routen klein speichern: überflüssige Kartenpunkte weglassen (getestet)
 js/detours.js         Ausweichrouten: Sperrung meiden (Valhalla), nachrechnen (OSRM), aussortieren (getestet)
 js/traffic.js         Sperrungen & Baustellen (Autobahn GmbH): Zeiten, Strecke und Fahrtrichtung zuordnen (getestet)
+js/platform.js        Unterschiede zwischen Website und App (Links, Zurück-Taste, Datei speichern, Version)
 js/qr.js, address.js, map.js, api.js, state.js, icons.js, ui.js, version.js, example.js, fueltimes.js
+app/native.js         Nur in der App: Teilen, Kopieren, Zurück-Taste, Datei speichern (über Capacitor)
+scripts/build-app.js  Baut www/ für die App (Website + Bibliotheken als Dateien)
+android/              Android-Projekt (App-Symbol, Berechtigungen, Speichern-Dialog)
+icons/                App-Zeichen für den Startbildschirm des iPhones
 supabase/setup.sql    Datenbank: Tabellen, Rollen, Zugriffsregeln, Funktionen
 tests/                Tests (node --test); tests/db/ auf einer lokalen Supabase-Datenbank
 ```

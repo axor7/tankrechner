@@ -24,6 +24,21 @@ function fromDraft(base, mine) {
 }
 
 /**
+ * Welche Profile müssen geladen werden? Der Rest liegt in derselben Version schon auf dem Gerät.
+ * versions: [{ userId, version }] vom Server · here: [{ userId, version, data }] · members: Set der Konten in der Gruppe
+ * own: { userId, version } – das eigene Profil verwaltet die Synchronisation.
+ */
+export function profilesToLoad(versions, here, members, own) {
+  const known = new Map(here.map((p) => [p.userId, p]));
+  return versions.filter((v) => {
+    if (v.userId === own.userId) return v.version !== own.version;
+    const p = known.get(v.userId);
+    // Beim Verlassen ergänzt der Server `left`, ohne die Version zu ändern
+    return !v.version || p?.version !== v.version || (!members.has(v.userId) && !p.data?.left);
+  }).map((v) => v.userId);
+}
+
+/**
  * @param backend  { save(id, data, version) → neue Version | -1, load(id) → { data, version }, version?(id) → Version }
  *                 Fehler mit denied: true heißen „nicht erlaubt“ – dann wird nicht erneut versucht.
  * @param getShared  () → aktuelle Daten (Objekt)
@@ -31,8 +46,10 @@ function fromDraft(base, mine) {
  * @param onStatus  (status, fehler) → 'saving' | 'synced' | 'offline'
  * @param drafts   { load(id), save(id, { base, data? }), clear(id) } – Entwürfe auf dem Gerät
  * @param isNewer  (a, b) → ist Version a neuer als b?
+ * @param copy     { version(id), set(id, version | null) } – welcher Serverstand liegt schon vollständig auf dem Gerät?
+ *                 Ist er noch aktuell, wird beim Start nichts geladen.
  */
-export function createSync({ backend, getShared, applyRemote, onStatus = () => {}, drafts = null, isNewer = (a, b) => a > b, delay = 800, retryMs = 5000 }) {
+export function createSync({ backend, getShared, applyRemote, onStatus = () => {}, drafts = null, copy: stored = null, isNewer = (a, b) => a > b, delay = 800, retryMs = 5000 }) {
   let groupId = null;
   let version; // undefined: noch nie geladen
   let server = {}; // Stand, den der Server zuletzt hatte
@@ -62,6 +79,7 @@ export function createSync({ backend, getShared, applyRemote, onStatus = () => {
   function done() {
     pending = [];
     if (draftBase) { drafts.clear(groupId); draftBase = null; }
+    if (stored && stored.version(groupId) !== version && same(getShared(), server)) stored.set(groupId, version);
     setStatus('synced');
   }
 
@@ -154,9 +172,10 @@ export function createSync({ backend, getShared, applyRemote, onStatus = () => {
       pending = resume ? open : [];
       groupId = resume ? id : null;
       server = draft?.base || copy(getShared());
-      let remote;
+      const known = resume && !draft ? stored?.version(id) ?? null : null;
+      let remote = null;
       try {
-        remote = await backend.load(id);
+        if (known === null || await backend.version(id) !== known) remote = await backend.load(id);
       } catch (e) {
         if (resume && token === startToken) setStatus('offline', e);
         throw e;
@@ -164,7 +183,7 @@ export function createSync({ backend, getShared, applyRemote, onStatus = () => {
       if (token !== startToken) return false;
       if (!resume) pending = open;
       groupId = id;
-      take(remote);
+      if (remote) take(remote); else version = known; // unverändert: Der Stand auf dem Gerät gilt
       if (pending.length) { setStatus('saving'); schedule(0); } else { drafts?.clear(id); done(); }
       return true;
     },
@@ -187,9 +206,15 @@ export function createSync({ backend, getShared, applyRemote, onStatus = () => {
     noteLocalChange(fn) {
       if (!groupId) return;
       if (!pending.length && same(getShared(), server)) return; // nur etwas auf diesem Gerät (Anzeige) geändert
+      stored?.set(groupId, null);
       pending.push(fn);
       keepDraft();
       schedule(status === 'offline' ? 0 : delay);
+    },
+
+    /** Auf diesem Gerät geändert, ohne dass es gespeichert wird: Dann beim nächsten Start wieder alles laden. */
+    noteForeignChange() {
+      if (!groupId || !same(getShared(), server)) stored?.set(groupId, null);
     },
 
     /** Server meldet eine neue Version (Live-Update oder Nachschauen). */

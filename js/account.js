@@ -7,13 +7,16 @@
 // Daten auf dem Gerät: Der Arbeitsstand (state) gehört immer zur aktiven Gruppe. Die Gruppe „Auf diesem Gerät“
 // (ohne Konto) wird beim Wechsel in eine Online-Gruppe unter BACKUP_KEY beiseitegelegt und beim Zurückwechseln
 // wiederhergestellt. Daten einer Gruppe werden nie in eine andere kopiert.
-import { state, update, sharedData, applyRemote, onChange, COLORS, defaultState, setProfiles, personById, newDataGen, todayIso } from './state.js';
+import { state, update, sharedData, applyRemote, onChange, COLORS, defaultState, setProfiles, setServerCopy, serverCopyOf, personById, newDataGen, todayIso } from './state.js';
 import * as cloud from './cloud.js';
 import { NO_NET } from './cloud.js';
 import { GOOGLE_CLIENT_ID, googleStart, googleReturn } from './signin.js';
 import { rejoined } from './model.js';
-import { createSync } from './sync.js';
+import { createSync, profilesToLoad } from './sync.js';
+import { same } from './merge.js';
 import { toast, debounce } from './ui.js';
+import { forgetRoutes } from './api.js';
+import { publicUrl } from './platform.js';
 
 const META_KEY = 'tankrechner:cloud';
 const BACKUP_KEY = 'tankrechner:local-backup';
@@ -59,7 +62,7 @@ const drafts = (kind) => {
 const groupDrafts = drafts('group');
 const profileDrafts = drafts('profile');
 
-const sync = createSync({ backend: cloud.backend, getShared: () => sharedData(state), applyRemote, onStatus: onStatus('group'), drafts: groupDrafts });
+const sync = createSync({ backend: cloud.backend, getShared: () => sharedData(state), applyRemote, onStatus: onStatus('group'), drafts: groupDrafts, copy: { version: serverCopyOf, set: setServerCopy } });
 const profileSync = createSync({
   backend: cloud.profileBackend,
   getShared: () => myProfile(),
@@ -119,7 +122,7 @@ export function allGroups() {
 export const clearClaimOffer = () => { claimOffer = null; try { sessionStorage.removeItem('tankrechner:claim'); } catch { /* egal */ } changed(); };
 
 /** Einladungslink für die Gruppe – mit pid ein persönlicher Link für genau diesen Platz. */
-export const inviteLink = (pid) => (info?.invite_code ? `${location.origin}${location.pathname}#join=${info.invite_code}${pid ? `&p=${encodeURIComponent(pid)}` : ''}` : '');
+export const inviteLink = (pid) => (info?.invite_code ? `${publicUrl()}#join=${info.invite_code}${pid ? `&p=${encodeURIComponent(pid)}` : ''}` : '');
 /** Code zum Abtippen: „K7M-4Q2“ (alte, lange Codes in Vierergruppen). */
 export function inviteCode() {
   const c = String(info?.invite_code || '').toUpperCase();
@@ -251,8 +254,13 @@ async function reloadProfiles() {
   const gid = meta.groupId;
   const known = profileSync.version;
   try {
-    const [rows, mem] = await Promise.all([cloud.loadProfiles(gid), cloud.members(gid)]);
+    const [versions, mem] = await Promise.all([cloud.profileVersions(gid), cloud.members(gid)]);
+    const here = new Map((state.profiles || []).map((p) => [p.userId, p]));
+    const wanted = profilesToLoad(versions, [...here.values()], new Set(mem.map((m) => m.user_id)), { userId: user.id, version: profileSync.version });
+    const loaded = new Map((wanted.length ? await cloud.loadProfiles(gid, wanted) : []).map((r) => [r.userId, r]));
     if (meta.groupId !== gid) return; // inzwischen gewechselt
+    const rows = versions.map((v) => loaded.get(v.userId) || { ...v, data: here.get(v.userId)?.data || {} });
+    const membersChanged = !same(mem, memberList);
     memberList = mem;
     const own = rows.find((r) => r.userId === user.id);
     profileSync.remoteLoaded({ data: own?.data || {}, version: own?.version ?? null }, known);
@@ -260,14 +268,14 @@ async function reloadProfiles() {
     // Eigenes Profil: der Stand auf diesem Gerät, solange der Server ihn noch nicht (oder schon einen neueren) hat.
     // Wer gerade erst dabei ist, hat dort noch gar keine Zeile – auch dann gilt das Gerät.
     const mine = !profileSync.pendingCount && (own?.version ?? null) === profileSync.version ? own?.data || {} : myProfile();
-    const list = rows.map((r) => ({ userId: r.userId, personId: personOf.get(r.userId) || null, data: r.userId === user.id ? mine : r.data }));
+    const list = rows.map((r) => ({ userId: r.userId, personId: personOf.get(r.userId) || null, ...(r.userId === user.id ? { data: mine } : { data: r.data, version: r.version }) }));
     for (const m of mem) {
       const data = m.user_id === user.id ? mine : {};
       if ((m.person_id || Object.keys(data).length) && !list.some((p) => p.userId === m.user_id)) list.push({ userId: m.user_id, personId: m.person_id, data });
     }
     const me = mem.find((m) => m.user_id === user.id);
     if (me) { meta.personId = me.person_id; meta.role = me.role; store(META_KEY, meta); }
-    setProfiles(list);
+    if (membersChanged || !same(list, state.profiles)) setProfiles(list);
   } catch { /* offline */ }
 }
 
@@ -372,8 +380,7 @@ function disconnect() {
   sync.stop();
   profileSync.stop();
   Object.assign(syncStatus, { group: 'synced', profile: 'synced' });
-  unwatch.forEach((u) => u());
-  unwatch = [];
+  stopWatching();
   info = null;
   memberList = [];
   newDataGen();
@@ -397,17 +404,34 @@ async function connect({ resume = false } = {}) {
   return true;
 }
 
-/** Live-Updates der aktiven Gruppe abonnieren (klappt das nicht, wird regelmäßig nachgeschaut). */
+let watching = false;
+let watchedAt = 0;
+let watchNo = 0; // Meldungen einer schon beendeten Verbindung zählen nicht mehr
+/** Live-Updates der aktiven Gruppe abonnieren, solange die App zu sehen ist (klappt das nicht, wird regelmäßig nachgeschaut). */
 async function watch() {
   const gid = meta.groupId;
+  if (!gid || watching || unwatch.length || document.hidden) return;
+  watching = true;
+  const no = ++watchNo;
+  const subs = [];
+  watchedAt = Date.now();
   try {
-    const subs = [
-      await cloud.watchGroup(gid, (v) => sync.remoteChanged(v), (ok) => { live = ok; }),
-      await cloud.watchProfiles(gid, () => reloadProfiles()),
-    ];
-    if (meta.groupId === gid && !unwatch.length) unwatch = subs;
-    else subs.forEach((u) => u());
-  } catch { /* ohne Netz: nächster Versuch, sobald es wieder da ist */ }
+    subs.push(await cloud.watchGroup(gid, (v) => sync.remoteChanged(v), (ok) => { if (no === watchNo) live = ok; }));
+    subs.push(await cloud.watchProfiles(gid, () => reloadProfiles()));
+    if (no === watchNo) unwatch = subs.splice(0);
+  } catch { /* nächster Versuch beim nächsten Nachschauen */ } finally {
+    watching = false;
+    subs.forEach((u) => u());
+  }
+  if (no !== watchNo) watch(); // inzwischen gewechselt
+}
+
+/** Live-Updates beenden – die Zahl gleichzeitiger Verbindungen ist begrenzt. Beim Zurückkommen wird nachgeschaut. */
+function stopWatching() {
+  unwatch.forEach((u) => u());
+  unwatch = [];
+  watchNo++;
+  live = false;
 }
 
 async function refreshGroupDetails() {
@@ -701,6 +725,7 @@ export async function signOut({ deleted = false } = {}) {
   if (guest) { pendingAccount = {}; await cloud.clearAccount(); } // sonst lägen Name, Adresse und PayPal für immer auf dem Server
   else if (!deleted) await pushAccountNow();
   await cloud.signOut();
+  forgetRoutes();
   user = null;
   groups = [];
   pendingAccount = {};
@@ -774,7 +799,7 @@ export async function initAccount() {
   }
 
   // Gemeinsame Daten ändern (und speichern) nur Admins
-  onChange((fn) => { if (isAdmin()) sync.noteLocalChange(fn); });
+  onChange((fn) => { if (isAdmin() && sync.groupId) sync.noteLocalChange(fn); else if (inGroup()) sync.noteForeignChange(); });
 
   if (google?.token) await finishGoogle(google);
   else if (google?.error) toast(google.error, 'error');
@@ -791,7 +816,8 @@ export async function initAccount() {
       await resuming;
       if (!user && meta.groupId) resetToLocal();
       if (user && pendingJoin) await doJoin(pendingJoin).catch((e) => { pendingJoin = null; toast(e.message, 'error'); });
-      if (user) cloud.myGroups().then((g) => { groups = g; seedAccount(); changed(); }).catch(() => {});
+      if (user && inGroup()) seedAccount(); // die Liste der Gruppen kommt schon mit den Angaben zur offenen Gruppe
+      else if (user) cloud.myGroups().then((g) => { groups = g; seedAccount(); changed(); }).catch(() => {});
     } catch (e) {
       if (!inGroup()) toast(`Fahrgemeinschaft nicht erreichbar: ${e.message}`, 'error'); // sonst steht oben ein Hinweis
     }
@@ -806,14 +832,22 @@ export async function initAccount() {
   let lastPoll = 0;
   const poll = (force) => {
     if (!inGroup() || document.hidden) return;
-    if (force !== true && Date.now() - lastPoll < (live ? 60_000 : 15_000)) return;
+    // Zurück in der App melden sich „sichtbar“ und „im Vordergrund“ kurz nacheinander – einmal reicht
+    if (Date.now() - lastPoll < (force === true ? 2_000 : live ? 180_000 : 30_000)) return;
     lastPoll = Date.now();
+    if (!live && unwatch.length && Date.now() - watchedAt > 60_000) stopWatching(); // kam nicht zustande: neu versuchen
+    watch();
     sync.remoteChanged(Infinity);
     reloadProfiles();
   };
   // App weggelegt oder geschlossen: Offenes sofort senden. Was nicht mehr durchkommt, holt der nächste Start nach.
   const flush = () => { sync.flush(); profileSync.flush(); pushAccountNow(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else poll(true); });
+  let away = null;
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(away);
+    if (document.hidden) { flush(); away = setTimeout(stopWatching, 20_000); return; }
+    poll(true);
+  });
   window.addEventListener('pagehide', flush);
   window.addEventListener('focus', () => poll(true));
   window.addEventListener('online', () => {
@@ -821,8 +855,8 @@ export async function initAccount() {
     pushAccount();
     if (!inGroup()) return;
     flush();
+    lastPoll = 0;
     poll(true);
-    if (!unwatch.length) watch();
     if (!info) refreshGroupDetails();
   });
   setInterval(poll, 5_000);

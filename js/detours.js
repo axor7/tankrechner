@@ -136,7 +136,7 @@ function viaCandidates(route, base) {
 export async function searchAlternatives(stops, { dir = 'hin', closure = null, fetchRoute, valhallaRoute, onProgress, max = 5 } = {}) {
   let done = 0;
   const tick = (total) => onProgress?.(++done, total);
-  const [base] = await fetchRoute(stops, { alternatives: false, steps: true });
+  const [base] = await fetchRoute(stops, { steps: true });
   const avoid = avoidFor(closure);
   const blocked = (coords) => (closure ? usesClosure(coords, closure) : false);
   // Kandidaten von Valhalla: ganze Fahrt ohne Sperrung + Alternativen je Teilstück (bei Sperrung nur das betroffene)
@@ -164,7 +164,7 @@ export async function searchAlternatives(stops, { dir = 'hin', closure = null, f
     for (const v of viaCandidates(c.coords, base.coords)) {
       const full = insertDetours(stops, [{ id: 'test', dir, ...v }], dir);
       let r;
-      try { [r] = await fetchRoute(full, { alternatives: false, steps: true }); } catch { continue; } finally { tick(total); }
+      try { [r] = await fetchRoute(full, { steps: true }); } catch { continue; } finally { tick(total); }
       if (blocked(r.coords) || (r.slow || 0) - (base.slow || 0) > 150) continue;
       if (divergence(r.coords, base.coords).len < 500) continue; // landet doch auf der normalen Strecke
       if (out.some((o) => overlap(r.coords, o.coords) > 0.9 && overlap(o.coords, r.coords) > 0.9)) break; // schon dabei

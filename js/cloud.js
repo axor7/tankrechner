@@ -1,6 +1,8 @@
 // Supabase: Anmeldung, Fahrgemeinschaften, Speichern und Live-Updates.
 // Die Bibliothek wird erst geladen, wenn sie gebraucht wird – ohne Anmeldung bleibt alles lokal.
 
+import { publicUrl } from './platform.js';
+
 // Öffentliche Projektdaten (der "publishable" Key ist dafür gedacht, im Browser zu stehen;
 // geschützt wird über die Zugriffsregeln in supabase/setup.sql).
 export const SUPABASE_URL = 'https://xuiexfvmirbnvfffbunn.supabase.co';
@@ -24,6 +26,7 @@ export async function client({ offlineOk = false } = {}) {
       // implicit: der Link aus der „Passwort vergessen“-Mail funktioniert so auch auf einem anderen Gerät
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit', storageKey: AUTH_KEY },
       global: { fetch: appFetch },
+      realtime: { disconnectOnEmptyChannelsAfterMs: 1_000 }, // ohne Live-Updates auch keine Verbindung offen halten
     }));
     clientPromise.catch(() => { clientPromise = null; });
   }
@@ -141,10 +144,10 @@ export async function linkGoogle({ token, nonce }) {
   return (await run(sb.auth.linkIdentity({ provider: 'google', token, nonce }))).user;
 }
 
-/** Mail mit Link zum Zurücksetzen schicken. Der Link führt zurück auf diese Seite. */
+/** Mail mit Link zum Zurücksetzen schicken. Der Link führt auf die Website (auch aus der App). */
 export async function requestPasswordReset(email) {
   const sb = await client();
-  await run(sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}${location.pathname}` }));
+  await run(sb.auth.resetPasswordForEmail(email, { redirectTo: publicUrl() }));
 }
 
 /**
@@ -262,11 +265,16 @@ export const backend = {
   },
 };
 
-/** Live-Updates: ruft fn(neueVersion) auf, wenn jemand anderes speichert; onLive(true/false) meldet, ob die Verbindung steht. Gibt eine Abmelde-Funktion zurück. */
+let channelNo = 0; // eigener Name je Kanal: Einer, der gerade noch geschlossen wird, würde sonst wiederverwendet und bliebe stumm
+
+/**
+ * Live-Updates: ruft fn(neueVersion) auf, wenn jemand anderes speichert; onLive(true/false) meldet, ob die Verbindung steht. Gibt eine Abmelde-Funktion zurück.
+ * select: nur die Versionsnummer schicken lassen, nicht jedes Mal alle Daten der Gruppe.
+ */
 export async function watchGroup(groupId, fn, onLive = () => {}) {
   const sb = await client();
-  const channel = sb.channel(`group-${groupId}`)
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'groups', filter: `id=eq.${groupId}` }, (p) => fn(p.new?.version ?? Infinity))
+  const channel = sb.channel(`group-${groupId}-${++channelNo}`)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'groups', filter: `id=eq.${groupId}`, select: ['id', 'version'] }, (p) => fn(p.new?.version ?? Infinity))
     .subscribe((status) => onLive(status === 'SUBSCRIBED'));
   return () => sb.removeChannel(channel);
 }
@@ -288,10 +296,17 @@ export async function renewInvite(groupId) {
   return run(sb.rpc('renew_invite', { p_group: groupId }));
 }
 
-/** Alle Profile der Fahrgemeinschaft: [{ userId, data, version }] */
-export async function loadProfiles(groupId) {
+/** Welche Profile gibt es, und wann wurden sie zuletzt gespeichert? → [{ userId, version }] */
+export async function profileVersions(groupId) {
   const sb = await client();
-  const rows = await run(sb.from('member_profiles').select('user_id, data, updated_at').eq('group_id', groupId));
+  const rows = await run(sb.from('member_profiles').select('user_id, updated_at').eq('group_id', groupId));
+  return rows.map((r) => ({ userId: r.user_id, version: r.updated_at }));
+}
+
+/** Profile dieser Mitglieder: [{ userId, data, version }] */
+export async function loadProfiles(groupId, userIds) {
+  const sb = await client();
+  const rows = await run(sb.from('member_profiles').select('user_id, data, updated_at').eq('group_id', groupId).in('user_id', userIds));
   return rows.map((r) => ({ userId: r.user_id, data: r.data || {}, version: r.updated_at }));
 }
 
@@ -339,8 +354,8 @@ export async function loadLog(groupId, limit = 150) {
 /** Live-Updates der Profile. */
 export async function watchProfiles(groupId, fn) {
   const sb = await client();
-  const channel = sb.channel(`profiles-${groupId}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'member_profiles', filter: `group_id=eq.${groupId}` }, () => fn())
+  const channel = sb.channel(`profiles-${groupId}-${++channelNo}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'member_profiles', filter: `group_id=eq.${groupId}`, select: ['group_id', 'user_id', 'updated_at'] }, () => fn())
     .subscribe();
   return () => sb.removeChannel(channel);
 }

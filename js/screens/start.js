@@ -9,7 +9,7 @@ import { me, setAddress, setMyName, addPerson, adminSet, setGroupCar, applyAccou
 import { openPairs } from '../derived.js';
 import { data } from '../engine.js';
 import { addressInput } from '../address.js';
-import { h, icon, list, row, btn, field, avatar, openSheet, attempt, toast } from '../kit.js';
+import { h, icon, appMark, list, row, btn, field, avatar, openSheet, attempt, toast } from '../kit.js';
 import { rhythmEditor } from './rides.js';
 import { signInWays, askSignOut } from './signin.js';
 import { deleteLabel } from './deleteaccount.js';
@@ -62,7 +62,7 @@ export function renderFlow(el, flow) {
 }
 
 const loading = (flow) => h('div', { class: 'flow center' },
-  h('span', { class: 'app-mark' }, '⛽'),
+  appMark(),
   flow === 'switching' ? h('p', { class: 'flow-text' }, `Öffne „${switchingTo()}“ …`) : null);
 
 // ---------- Angemeldet, aber in keiner Gruppe ----------
@@ -139,7 +139,7 @@ let joinCode = '';
 function welcome() {
   return h('div', { class: 'flow welcome' },
     h('div', { class: 'welcome-top' },
-      h('span', { class: 'app-mark big' }, '⛽'),
+      appMark({ big: true }),
       h('h1', {}, 'Spritfair'),
       h('p', { class: 'flow-text' }, 'Fahrgemeinschaft planen und Spritkosten fair teilen.')),
     h('div', { class: 'welcome-actions' },

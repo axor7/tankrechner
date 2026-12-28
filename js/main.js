@@ -11,12 +11,13 @@ import { setupVersion } from './version.js';
 import { startAutoRefresh } from './fuel.js';
 import { setHooks, background, ensureHolidays, fullStops, displayRoute, routeDir, routeInfo, getTraffic, getSuggestions, loadTraffic, mapIncidents, resetGroupCaches, startTrafficRefresh } from './engine.js';
 import { statusText, cleanTitle } from './traffic.js';
-import { h, icon, toast, banner, initSheets, renderSheet, sheetIsOpen, openSheet, closeSheet } from './kit.js';
+import { h, icon, appMark, toast, banner, initSheets, renderSheet, sheetIsOpen, openSheet, closeSheet } from './kit.js';
 import { renderRides } from './screens/rides.js';
 import { renderMoney } from './screens/money.js';
 import { renderGroup } from './screens/group.js';
 import { renderRoute, setRouteHooks, pickingVia, addGroupWaypoint, moveGroupWaypoint } from './screens/route.js';
 import { currentFlow, renderFlow } from './screens/start.js';
+import { onBackButton } from './platform.js';
 
 const $ = (id) => document.getElementById(id);
 const TABS = [
@@ -121,7 +122,7 @@ function renderNav(screen) {
   $('tabs').replaceChildren(...TABS.map((t) => item(t, 'tab')));
   const mine = personById(me());
   $('rail').replaceChildren(
-    h('div', { class: 'rail-brand' }, h('span', { class: 'app-mark' }, '⛽'), h('strong', {}, 'Spritfair')),
+    h('div', { class: 'rail-brand' }, appMark(), h('strong', {}, 'Spritfair')),
     ...TABS.map((t) => item(t, 'rail-item')),
     h('button', { type: 'button', class: 'rail-foot', title: 'Gruppe wechseln', onclick: () => { refreshGroups(); openSheet('groups'); } },
       inGroup() ? h('span', { class: `sync ${syncState()}`, title: { synced: 'Gespeichert', saving: 'Wird gespeichert …', offline: 'Offline' }[syncState()] }) : null,
@@ -190,7 +191,8 @@ function init() {
     routeReady: () => { if (state.ui.screen === 'route' && map) { const dir = routeDir(); map.fit(fullStops(dir), displayRoute(dir)); } },
   });
   initSheets(requestRender);
-  initBack({ canGoBack, goBack });
+  // App: Zurück-Taste von Android, Website: Browserverlauf
+  if (!onBackButton(() => { const open = canGoBack(); if (open) goBack(); return open; })) initBack({ canGoBack, goBack });
   onSaveFailed(() => toast('Der Speicher auf diesem Gerät ist voll. Bitte schaffe etwas Platz, sonst gehen Eingaben verloren.', 'error'));
   subscribe(requestRender);
   document.addEventListener('account-changed', requestRender);

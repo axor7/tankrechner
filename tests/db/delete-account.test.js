@@ -8,6 +8,7 @@ import { state, defaultState, sharedData, applyRemote, setProfiles, liveSnap, al
 import { debtItems, entries } from '../../js/derived.js';
 import { resolveLegs, addDays, mondayOf } from '../../js/calc.js';
 
+process.env.TZ = 'Europe/Berlin'; // „heute“ wie auf dem Server und den Handys, auch wenn der Rechner anders eingestellt ist
 const URL = process.env.DATABASE_URL || '';
 const psql = (sql) => execFileSync('psql', [URL, '-AtqX', '-v', 'ON_ERROR_STOP=1'], { input: sql, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim();
 const rows = (sql) => JSON.parse(psql(`select coalesce(json_agg(t), '[]') from (${sql}) t`));

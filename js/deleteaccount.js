@@ -1,6 +1,7 @@
 // Konto löschen: Texte und Ablauf für das Fenster in der App (screens/deleteaccount.js) und die Webseite (konto-loeschen.html).
 // Was genau verschwindet und was unter „Gelöschtes Konto“ stehen bleibt, regelt der Server: supabase/setup.sql, „Konto löschen“.
 import { signIn, signOut, storedUser, deleteOwnAccount } from './cloud.js';
+import { forgetRoutes } from './api.js';
 
 export const deleteTexts = (user = storedUser()) => [
   ['Das wird gelöscht', `${user?.is_anonymous ? 'Deine Anmeldung auf diesem Gerät' : 'Dein Konto mit deiner E-Mail'}, dein Name, deine Adresse, dein PayPal-Name und der Name deines Autos. Gruppen, in denen du allein bist, verschwinden ganz.`],
@@ -23,6 +24,7 @@ export async function deleteAccount({ email, password, leave = signOut } = {}) {
 
 /** Was auf diesem Gerät zu dem Konto gehört. Die Gruppe „Auf diesem Gerät“ bleibt, sie braucht kein Konto. */
 function forgetDevice(uid) {
+  forgetRoutes();
   try {
     for (const key of Object.keys(localStorage)) {
       if (key === 'tankrechner:account' || key.startsWith('tankrechner:seen-claims:') || (uid && key.startsWith('tankrechner:draft:') && key.includes(uid))) localStorage.removeItem(key);
