@@ -66,8 +66,7 @@ public abstract class Widgets extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        for (int id : ids) manager.updateAppWidget(id, views(context, kind(), manager.getAppWidgetOptions(id)));
-        Timetable.planWidgets(context);
+        Timetable.planWidgets(context); // zeichnet alle
     }
 
     @Override

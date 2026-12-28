@@ -39,6 +39,15 @@ test('Rückfahrt: beginnt am Ziel, dort steht der Buchstabe des Orts', () => {
   assert.equal(r.stops[0].goal, false);
 });
 
+test('Ohne Fahrer: die Fahrt steht trotzdem da, aber ohne Uhrzeit', () => {
+  as('Anna');
+  const max = state.persons.find((p) => p.name === 'Max').id;
+  const date = outlook().rides[0].date;
+  update((s) => { s.days[date] = { people: { [max]: { hin: false, rueck: false, at: 1 } } }; });
+  const r = outlook().rides[0];
+  assert.deepEqual([r.date, r.start, r.short, r.stops], [date, null, 'Noch kein Fahrer', []]);
+});
+
 test('Drei Wochen, jeder mit festem Platz, ich zuerst; Beträge als Text', () => {
   const o = as('Ben');
   assert.equal(o.weeks.length, 3);

@@ -72,7 +72,7 @@ final class WidgetArt {
 
     private void rideSmall(JSONObject ride) {
         String asOf = outlook.asOf(today);
-        text(Outlook.dayName(Outlook.date(ride), today, false), 16, 14, 18, 15, semibold, R.color.widget_ride_soft, w - 32 - (asOf.isEmpty() ? 0 : 54));
+        text(label(ride, false), 16, 14, 18, 15, semibold, R.color.widget_ride_soft, w - 32 - (asOf.isEmpty() ? 0 : 54));
         right(asOf, w - 16, 14, 18, 13, semibold, R.color.widget_ride_soft);
         text(time(ride), 16, 32, 46, 44, bold, R.color.widget_ride_text, w - 32);
         text(ride.optString("short"), 16, 78, 18, 15, semibold, R.color.widget_ride_text, w - 32);
@@ -82,7 +82,7 @@ final class WidgetArt {
 
     private void rideWide(JSONObject ride) {
         JSONArray lines = Outlook.list(ride, "lines");
-        text(Outlook.dayName(Outlook.date(ride), today, true), 20, 14, 18, 15, semibold, R.color.widget_ride_soft, w - 100);
+        text(label(ride, true), 20, 14, 18, 15, semibold, R.color.widget_ride_soft, w - 100);
         right(outlook.asOf(today), w - 20, 14, 18, 13, semibold, R.color.widget_ride_soft);
         text(time(ride), 20, 32, 48, 46, bold, R.color.widget_ride_text, w * .5f);
         right(lines.optString(0), w - 20, 37, 19, 15, semibold, R.color.widget_ride_text);
@@ -91,10 +91,14 @@ final class WidgetArt {
         road(fewStops(ride, (int) ((w - 64) / 46) + 1), 8, h - (times ? 48 : 36), w - 16, 24, 18, 18, 38, times);
     }
 
+    /** Groß steht die Uhrzeit, ohne Uhrzeit der Tag. */
     private String time(JSONObject ride) {
-        if (!ride.isNull("start")) return Outlook.clock(ride.optLong("start"));
+        return ride.isNull("start") ? Outlook.dayName(Outlook.date(ride), today, true).split(", ")[0] : Outlook.clock(ride.optLong("start"));
+    }
+
+    private String label(JSONObject ride, boolean full) {
         LocalDate day = Outlook.date(ride);
-        return day.equals(today) ? "Heute" : day.equals(today.plusDays(1)) ? "Morgen" : Outlook.dayName(day, today, false).split(",")[0];
+        return ride.isNull("start") ? Outlook.dayName(day, today, true).split(", ")[1] : Outlook.dayName(day, today, full);
     }
 
     /** Wenn der Platz nicht reicht: Start, eigener Halt und Ziel bleiben, dazwischen fallen die hinteren weg. */
@@ -180,7 +184,7 @@ final class WidgetArt {
             float r = Math.min(22, width / 2);
             canvas.drawRoundRect(x, top, x + width, top + height, r, r, lane);
             int text = isNow ? R.color.widget_lane_now_text : past ? R.color.widget_week_soft : R.color.widget_week_text;
-            text(Outlook.dayName(date, LocalDate.MIN, false).split(",")[0], x + width / 2, top + 9, 16, 14, semibold, text, width, Paint.Align.CENTER);
+            text(Outlook.weekday(date, false), x + width / 2, top + 9, 16, 14, semibold, text, width, Paint.Align.CENTER);
             text(String.valueOf(date.getDayOfMonth()), x + width / 2, top + 25, 21, 18, bold, text, width, Paint.Align.CENTER);
             JSONArray on = Outlook.list(day, "on");
             for (int k = 0; k < shown; k++) {

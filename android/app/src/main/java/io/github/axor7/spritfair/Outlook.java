@@ -124,17 +124,27 @@ final class Outlook {
         return CLOCK.format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()));
     }
 
-    /** „Stand Mo“, wenn die Daten nicht von heute sind, sonst leer. */
+    /** „Stand Mo“, wenn die Daten nicht von heute sind (nach einer Woche „Stand 28.12.“), sonst leer. */
     String asOf(LocalDate today) {
         LocalDate day = dayOf(savedAt);
-        return day.equals(today) ? "" : "Stand " + DateTimeFormatter.ofPattern(day.isAfter(today.minusDays(7)) ? "EE" : "d.M.", Locale.GERMAN).format(day).replace(".", day.isAfter(today.minusDays(7)) ? "" : ".");
+        if (day.equals(today)) return "";
+        return "Stand " + (day.isAfter(today.minusDays(7)) ? weekday(day, false) : format("d.M.", day));
     }
 
     /** „Heute, Di“ · „Morgen, Di“ · „Mi, 13.1.“ – ausgeschrieben „Morgen, Dienstag“ · „Mittwoch, 13. Januar“ */
     static String dayName(LocalDate day, LocalDate today, boolean full) {
-        String week = DateTimeFormatter.ofPattern(full ? "EEEE" : "EE", Locale.GERMAN).format(day).replace(".", "");
+        String week = weekday(day, full);
         if (day.equals(today)) return "Heute, " + week;
         if (day.equals(today.plusDays(1))) return "Morgen, " + week;
-        return week + ", " + DateTimeFormatter.ofPattern(full ? "d. MMMM" : "d.M.", Locale.GERMAN).format(day);
+        return week + ", " + format(full ? "d. MMMM" : "d.M.", day);
+    }
+
+    /** „Di“ oder „Dienstag“. Manche Android-Versionen schreiben „Di.“, der Punkt fällt weg. */
+    static String weekday(LocalDate day, boolean full) {
+        return format(full ? "EEEE" : "EE", day).replace(".", "");
+    }
+
+    private static String format(String pattern, LocalDate day) {
+        return DateTimeFormatter.ofPattern(pattern, Locale.GERMAN).format(day);
     }
 }

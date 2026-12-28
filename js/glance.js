@@ -2,7 +2,7 @@
 // (android/…/Outlook.java). Danach rechnet das Gerät allein weiter, auch wenn die App zu ist, ohne den Server zu fragen.
 // Was andere danach ändern, kommt deshalb erst beim nächsten Öffnen der App an.
 import { state, model, personById, todayIso } from './state.js';
-import { addDays, mondayOf } from './calc.js';
+import { addDays, mondayOf, parseTime } from './calc.js';
 import { me } from './actions.js';
 import { dirsNow, openPairs, tripResult } from './derived.js';
 import { tripStops, weekSummary } from './dayroute.js';
@@ -33,12 +33,16 @@ export function moment(date, minutes) {
   return new Date(y, m - 1, d, 0, Math.round(minutes)).getTime();
 }
 
-/** Eine Fahrt, bei der ich dabei bin – oder null. */
+/** Eine Fahrt, bei der ich dabei bin, sonst null. */
 function ride(date, dir, mine) {
   const info = model().dayInfo(date);
   const driver = info.driver[dir];
   const riders = info.riders[dir] || [];
-  if (!driver || !riders.includes(mine)) return null;
+  if (!riders.includes(mine)) return null;
+  if (!driver) { // jemand muss noch einspringen: ohne Uhrzeit und ohne Erinnerung, aber sichtbar
+    const over = parseTime(dir === 'hin' ? state.times?.arrive : state.times?.leave);
+    return { id: `${date}|${dir}`, date, dir, role: 'rider', start: null, end: moment(date, over), stops: [], lines: ['Noch niemand', 'am Steuer'], short: 'Noch kein Fahrer' };
+  }
   const raw = tripStops(date, dir);
   const stops = raw.filter((s) => s.kind !== 'via').map((s, i, all) => {
     const goal = i === all.length - 1;
