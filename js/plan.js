@@ -10,7 +10,8 @@ const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const WD_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 
-export const REASONS = { vacation: 'Urlaub', sick: 'Krank', other: 'Abwesend' };
+// Kein „Krank“: Das wäre eine Gesundheitsangabe. Alte Einträge damit erscheinen als „Abwesend“.
+export const REASONS = { vacation: 'Urlaub', other: 'Abwesend' };
 export const nameOf = (pid) => personById(pid)?.name || '?';
 export const shortLabel = (label) => (label ? String(label).split(',')[0] : '');
 

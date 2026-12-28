@@ -27,7 +27,10 @@ const at = (label, lat, lng, time = 1) => ({ label, lat, lng, at: time });
 // Ein Wert mit sechs Nachkommastellen und einer 5 am Ende: Den rundet JavaScript anders als die Datenbank
 const MAX_HOME = at('Rosenweg 7, 98693 Ilmenau', 50.684125, 10.911335, 2);
 const MAX_OLD = at('Altgasse 3, 98693 Ilmenau', 50.691234, 10.922345);
-const SECRETS = ['Max', 'Rosenweg', 'Altgasse', 'maxpay', 'Flitzer', 'krank', 'sick', '50.6841', '10.9113', '50.6912', '10.9223'];
+const SECRETS = ['Max', 'Rosenweg', 'Altgasse', 'maxpay', 'Flitzer', 'krank', 'sick',
+  // Ganze Werte und Strecken-Schlüssel (beide Rundungen): Ein paar Ziffern trifft der zufällige neue Ort auch von selbst
+  '50.684125', '10.911335', '50.691234', '10.922345',
+  ...['50.68412', '50.68413'].flatMap((lat) => ['10.91133', '10.91134'].map((lng) => `${lat},${lng}`)), '50.69123,10.92234', '50.69123,10.92235'];
 
 const newUser = (name) => {
   const id = randomUUID();

@@ -44,14 +44,23 @@ export const payStates = () => paymentStates(state.payments, state.profiles);
 /** Nur Einträge, deren beide Personen es noch gibt. */
 const known = (byKey) => Object.fromEntries(Object.entries(byKey).filter(([key]) => key.split('|').slice(1).every((pid) => personById(pid))));
 
-/** Alle Ausgleichszahlungen je Woche (bis heute), mit Bezahlt-Stand. */
-export function debtItems() {
+// Jedes Zeichnen fragt mehrmals danach: bis zur nächsten Änderung (neues Modell) oder zum nächsten Tag merken
+let debts = {};
+function debtCache() {
+  const m = model();
   const t0 = todayIso();
-  const ws = weeks(firstMonday(), mondayOf(t0), t0);
-  return withPayments(weeklyDebts(ws, state.split, true, t0), known(payments()), known(payStates()));
+  if (debts.model !== m || debts.t0 !== t0) {
+    const ws = weeks(firstMonday(), mondayOf(t0), t0);
+    const items = withPayments(weeklyDebts(ws, state.split, true, t0), known(payments()), known(payStates()));
+    debts = { model: m, t0, items, pairs: openByPair(items) };
+  }
+  return debts;
 }
 
-export const openPairs = () => openByPair(debtItems());
+/** Alle Ausgleichszahlungen je Woche (bis heute), mit Bezahlt-Stand. */
+export const debtItems = () => debtCache().items;
+/** Offene Beträge je Paar. */
+export const openPairs = () => debtCache().pairs;
 
 /** Was ist für mich offen? oweTotal: noch zu zahlen (ohne gemeldete), pendingOut: gemeldet, wartet auf Bestätigung */
 export function myBalance(me) {
