@@ -406,7 +406,7 @@ export const data = {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `tankrechner-${todayIso()}.json`;
+    a.download = `spritfair-${todayIso()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   },
