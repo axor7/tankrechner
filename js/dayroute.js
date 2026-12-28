@@ -7,6 +7,7 @@ import { tripSnap, planOn } from './model.js';
 import { tripResult, dirsOn, weekOf } from './derived.js';
 import { fetchRoute, reverseGeocode, snapToStreet } from './api.js';
 import { isAdmin } from './account.js';
+import { billedLegs } from './slim.js';
 
 /** Ort aus einer Adresse: „Hauptstr. 5, 75015 Bretten“ → „Bretten“. */
 export function placeName(label) {
@@ -55,9 +56,9 @@ export function routeGeometry(stops, { save = false } = {}) {
   const e = geo.get(key);
   if (e) return e.coords ? e : null;
   geo.set(key, { loading: true });
-  fetchRoute(stops, { alternatives: false })
+  fetchRoute(stops)
     .then(([r]) => {
-      const legs = r.legs.map((l) => ({ km: Math.round(l.distance / 100) / 10, min: l.duration / 60 }));
+      const legs = billedLegs(r.legs);
       geo.set(key, { coords: r.coords, distance: r.distance, duration: r.duration, legs });
       update((s) => {
         if (!save || allRoutes()[key]) return;
