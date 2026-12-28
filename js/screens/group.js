@@ -3,8 +3,7 @@
 import { state, update, model, personById, persons, todayIso, effectivePrice } from '../state.js';
 import { FUELS, mondayOf } from '../calc.js';
 import { isActive, driverPlanAt, carOf, planFor, rotationFrom } from '../model.js';
-import { inGroup, isAdmin, isLoggedIn, groupName, members, myUserId, myName, myEmail, setRole, removeMember, loadLog, newClaims, ackClaim,
-  leaveGroup, deleteGroup, leaveInfo, signOut, createGroup, allGroups, refreshGroups, discardLocal } from '../account.js';
+import { inGroup, isAdmin, isLoggedIn, isGuest, groupName, members, myUserId, myName, myEmail, setRole, removeMember, loadLog, newClaims, ackClaim, leaveGroup, deleteGroup, leaveInfo, createGroup, allGroups, refreshGroups, discardLocal } from '../account.js';
 import { me, adminSet, setDriverInfo, setDriverPlan, addOffPeriod, removeOffPeriod, setFreeDays, checkedPrice } from '../actions.js';
 import { applyPriceMode, sortedStations, liveFuel, loadStations, stationsLoading, stationSelected, bestFuelTime } from '../fuel.js';
 import { data, fullStops, displayRoute } from '../engine.js';
@@ -17,6 +16,7 @@ import { groupList, joinForm } from './start.js';
 import { nameOf, absenceText, upcomingFree, span } from '../plan.js';
 import { fmtPrice, fmtDuration } from '../ui.js';
 import { placeName } from '../dayroute.js';
+import { accountRows } from './signin.js';
 import { orderSeq, orderText } from './route.js';
 import { carName, carText, ctPerKm, needsPrice } from './people.js';
 import { STATES, stateName, withRegion } from '../holidays.js';
@@ -361,7 +361,7 @@ registerSheet('groups', () => {
   })));
   return sheet({
     title: 'Deine Gruppen',
-    sub: isLoggedIn() ? `Angemeldet als ${myName()}` : 'Ohne Konto gibt es nur die Gruppe auf diesem Gerät.',
+    sub: isGuest() ? 'Du bist ohne Konto dabei.' : isLoggedIn() ? `Angemeldet als ${myName()}` : 'Ohne Konto gibt es nur die Gruppe auf diesem Gerät.',
     body: [
       items.length ? section(null, manage ? manageRows() : groupList(items, { onPicked: closeSheet }),
         { action: isLoggedIn() && online.length ? h('button', { type: 'button', class: 'link-btn', onclick: () => { gs.edit = !gs.edit; rerender(); } }, gs.edit ? 'Fertig' : 'Bearbeiten') : null })
@@ -378,12 +378,8 @@ registerSheet('groups', () => {
 // ---------- Konto ----------
 // Name, Adresse, Auto und PayPal stehen nur noch unter „Du“ und gehen von dort in jede neue Gruppe mit.
 
-registerSheet('account', () => sheet({
-  title: 'Konto', sub: myEmail(),
-  body: list(
-    row({ lead: lead('lock'), title: 'Passwort ändern', onClick: () => { closeSheet(); update((s) => { s.ui.flow = 'password'; }); } }),
-    row({ lead: lead('log-out'), title: 'Abmelden', tone: 'bad', chevron: false, onClick: () => attempt(async () => { closeSheet(); await signOut(); }) })),
-}));
+registerSheet('account', () => sheet({ title: 'Konto', sub: isGuest() ? 'Noch kein Konto' : myEmail(), body: accountRows() }));
+
 
 // ---------- Gemeinsam nutzen: Daten von diesem Gerät hochladen ----------
 

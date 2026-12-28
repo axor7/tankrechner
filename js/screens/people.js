@@ -3,7 +3,7 @@ import { state, update, model, personById, persons, todayIso, priceForFuel } fro
 import { FUELS, addDays } from '../calc.js';
 import { isActive, carOf, planFor } from '../model.js';
 import { paypalUser } from '../pay.js';
-import { inGroup, isAdmin, isLoggedIn, groupName, claims, myName, inviteLink, inviteCode, renewInvite, accountData } from '../account.js';
+import { inGroup, isAdmin, isLoggedIn, isGuest, groupName, claims, myName, inviteLink, inviteCode, renewInvite, accountData } from '../account.js';
 import { me, setAddress, setPaypal, setMyName, setPlan, addPerson, removePerson, setPersonField, setDriverInfo } from '../actions.js';
 import { addressInput } from '../address.js';
 import { qrCode } from '../qr.js';
@@ -87,7 +87,7 @@ registerSheet('me', () => {
         row({ lead: lead('wallet'), title: 'PayPal', sub: p.paypal || 'Damit man dir mit einem Tipp bezahlen kann', onClick: () => openSheet('paypal') }),
         row({ lead: lead('house'), title: 'Adresse', sub: shortLabel(p.address?.label) || 'fehlt noch', tone: p.address?.label ? null : 'warn', onClick: () => openSheet('address', { pid: mine }) }),
         row({ lead: lead('pencil'), title: 'Name', sub: p.name, onClick: () => openSheet('name') }),
-        row({ lead: lead('circle-user'), title: isLoggedIn() ? 'Konto' : 'Anmelden', sub: isLoggedIn() ? myName() : 'Fahrgemeinschaft gemeinsam nutzen', onClick: () => (isLoggedIn() ? openSheet('account') : update((s) => { s.ui.flow = 'login'; })) })),
+        row({ lead: lead('circle-user'), title: isLoggedIn() ? 'Konto' : 'Anmelden', sub: isGuest() ? 'Noch keins, jetzt anlegen' : isLoggedIn() ? myName() : 'Fahrgemeinschaft gemeinsam nutzen', onClick: () => (isLoggedIn() ? openSheet('account') : update((s) => { s.ui.flow = 'login'; })) })),
     ],
   });
 });

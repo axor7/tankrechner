@@ -46,7 +46,11 @@ export function storedUser() {
 function explain(error) {
   const m = error?.message || String(error);
   if (/Invalid login credentials/i.test(m)) return 'E-Mail oder Passwort falsch.';
-  if (/User already registered/i.test(m)) return 'Für diese E-Mail gibt es schon ein Konto – bitte anmelden.';
+  if (/Unable to exchange|Unacceptable audience|Provider .*not enabled|nonce/i.test(m)) return 'Anmelden mit Google klappt gerade nicht. Nimm bitte deine E-Mail.';
+  if (/Anonymous sign-ins are disabled/i.test(m)) return 'Ohne Konto geht es gerade nicht. Bitte leg ein Konto an.';
+  if (/Identity is already linked/i.test(m)) return 'Dieses Google-Konto gehört schon zu einem anderen Konto.';
+  if (/Manual linking is disabled/i.test(m)) return 'Google lässt sich gerade nicht verbinden. (Admin: in Supabase „Allow manual linking“ einschalten.)';
+  if (/already (been )?registered/i.test(m)) return 'Für diese E-Mail gibt es schon ein Konto – bitte anmelden.';
   if (/Password should be at least/i.test(m)) return 'Das Passwort muss mindestens 6 Zeichen haben.';
   if (/Email not confirmed/i.test(m)) return 'E-Mail noch nicht bestätigt. (Tipp für den Admin: in Supabase „Confirm email“ ausschalten.)';
   if (/email rate limit/i.test(m)) return 'Gerade wurden zu viele E-Mails verschickt – bitte später noch einmal versuchen.';
@@ -88,7 +92,9 @@ async function userId() {
   return user.id;
 }
 
-export const userName = (user) => user?.user_metadata?.name || user?.email?.split('@')[0] || 'Ich';
+/** Selbst gewählter Name, sonst der vom Anmeldedienst (Google überschreibt `name` bei jeder Anmeldung), sonst leer. */
+export const chosenName = (user) => user?.user_metadata?.tr?.name || user?.user_metadata?.name || '';
+export const userName = (user) => chosenName(user) || user?.email?.split('@')[0] || (user?.is_anonymous ? 'Mitfahrer' : 'Ich');
 
 export async function onAuthChange(fn) {
   const sb = await client();
@@ -105,6 +111,36 @@ export async function signUp(email, password, name) {
 export async function signIn(email, password) {
   const sb = await client();
   return (await run(sb.auth.signInWithPassword({ email, password }))).user;
+}
+
+/** Was ist in Supabase eingeschaltet? → { guest, google } */
+export async function signInOptions() {
+  const { external } = await (await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } })).json();
+  return { guest: !!external.anonymous_users, google: !!external.google };
+}
+
+/** Mitfahren ohne Konto: Der Server legt eine Anmeldung ohne E-Mail an, die nur auf diesem Gerät liegt. */
+export async function signInAsGuest() {
+  const sb = await client();
+  return (await run(sb.auth.signInAnonymously())).user;
+}
+
+/** Aus „ohne Konto“ wird ein Konto – dieselbe Kennung, also bleiben Platz und Einträge. */
+export async function guestToAccount(email, password) {
+  const sb = await client();
+  return (await run(sb.auth.updateUser({ email, password }))).user;
+}
+
+/** Mit dem Ausweis von Google anmelden. Gibt es zu der E-Mail schon ein Konto, ist es dasselbe. */
+export async function signInWithGoogle({ token, nonce }) {
+  const sb = await client();
+  return (await run(sb.auth.signInWithIdToken({ provider: 'google', token, nonce }))).user;
+}
+
+/** Google mit dem angemeldeten Konto verbinden (bzw. „ohne Konto“ zu einem Konto machen). */
+export async function linkGoogle({ token, nonce }) {
+  const sb = await client();
+  return (await run(sb.auth.linkIdentity({ provider: 'google', token, nonce }))).user;
 }
 
 /** Mail mit Link zum Zurücksetzen schicken. Der Link führt auf die Website (auch aus der App). */
@@ -137,7 +173,7 @@ export async function updatePassword(password) {
 /** Eigene Angaben im Konto speichern (Name + Daten, die in jede Gruppe mitgehen). Gibt den aktualisierten Nutzer zurück. */
 export async function updateAccount(name, data) {
   const sb = await client();
-  return (await run(sb.auth.updateUser({ data: { name, tr: data } }))).user;
+  return (await run(sb.auth.updateUser({ data: name ? { name, tr: { ...data, name } } : { tr: data } }))).user;
 }
 
 export async function signOut() {
@@ -152,8 +188,8 @@ export async function myGroups() {
   const sb = await client();
   const user = await getUser();
   if (!user) return [];
-  const rows = await run(sb.from('group_members').select('group_id, person_id, role, groups(id, name, updated_at)').eq('user_id', user.id));
-  return rows.filter((r) => r.groups).map((r) => ({ id: r.groups.id, name: r.groups.name, updatedAt: r.groups.updated_at, personId: r.person_id, role: r.role }))
+  const rows = await run(sb.from('group_members').select('group_id, person_id, role, display_name, groups(id, name, updated_at)').eq('user_id', user.id));
+  return rows.filter((r) => r.groups).map((r) => ({ id: r.groups.id, name: r.groups.name, updatedAt: r.groups.updated_at, personId: r.person_id, role: r.role, displayName: r.display_name }))
     .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
 

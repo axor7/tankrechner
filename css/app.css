@@ -170,6 +170,10 @@ body[data-offline] { --offline-h: 52px; }
 .btn.white { background: #fff; color: var(--ink); }
 .btn.ghost { color: #fff; }
 .btn.success { background: var(--green); color: #fff; }
+/* Farben schreibt Google vor (hell und dunkel) */
+.btn.google { background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 1px #747775; }
+.g-mark { display: inline-flex; }
+@media (prefers-color-scheme: dark) { .btn.google { background: #131314; color: #e3e3e3; box-shadow: inset 0 0 0 1px #8e918f; } }
 .btn:active:not(:disabled), .round-btn:active, .tile-btn:active, .person-tile:active { transform: scale(.98); opacity: .85; }
 .btn:disabled { opacity: .45; }
 .btn-lines { display: flex; flex-direction: column; gap: 1px; }
