@@ -90,8 +90,6 @@ export const myEmail = () => user?.email || '';
 export const isLoggedIn = () => !!user;
 export const accountReady = () => ready;
 export const groupName = () => (inGroup() ? meta.groupName : null);
-export const groupId = () => (inGroup() ? meta.groupId : null);
-export const myGroups = () => groups;
 export const members = () => memberList;
 export const myUserId = () => user?.id || null;
 export const hasPendingJoin = () => !!pendingJoin;
@@ -100,7 +98,6 @@ export const pendingClaim = () => claimOffer;
 export const switchingTo = () => switching;
 /** Gerade neu erstellte Gruppe, deren Einrichtung noch läuft (Abbrechen löscht sie wieder). */
 export const isFreshGroup = () => inGroup() && !!meta.fresh && meta.role === 'admin';
-export const currentGroupRef = () => (inGroup() ? meta.groupId : LOCAL);
 
 const hasData = (s) => !!s && (!!s.setupDone || (s.persons?.length || 0) > 1);
 /** Gibt es eine Gruppe „Auf diesem Gerät“ (ohne Konto) mit Daten? */
@@ -479,8 +476,6 @@ export async function switchGroup(target, { keepLocal = false, discard = false, 
     changed();
   }
 }
-
-export async function openGroup(g) { await switchGroup(g); }
 
 /** Eine Gruppe ist weg (verlassen, gelöscht, entfernt worden): Liste neu laden und ggf. woandershin wechseln. */
 async function groupGone(gid) {

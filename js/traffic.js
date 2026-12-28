@@ -3,10 +3,8 @@
 // Die Rechenfunktionen hier sind ohne DOM und werden getestet.
 
 const API = 'https://verkehr.autobahn.de/o/autobahn';
-export const SOURCE = 'Autobahn GmbH des Bundes';
 
 const KINDS = { CLOSURE: 'closure', CLOSURE_ENTRY_EXIT: 'ramp', ROADWORKS: 'roadworks', SHORT_TERM_ROADWORKS: 'short' };
-export const KIND_LABEL = { closure: 'Sperrung', ramp: 'Auf-/Abfahrt gesperrt', roadworks: 'Baustelle', short: 'Kurzzeitbaustelle' };
 export const isClosure = (item) => item.kind === 'closure' || item.kind === 'ramp';
 
 /** Lesbarer Titel: „A8 | Karlsruhe - Pforzheim“ → „Karlsruhe – Pforzheim“, Auffahrten aus dem Untertitel, interne Kennungen weg. */

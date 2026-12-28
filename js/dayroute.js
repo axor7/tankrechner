@@ -84,7 +84,7 @@ function describeStops(res, dir, driver) {
   return (res.stops || []).map((s, i) => {
     const pid = s.id?.startsWith('p:') ? s.id.slice(2) : null;
     const others = (s.owners || []).filter((o) => o !== driver);
-    let kind = 'via';
+    let kind;
     if (s.via) kind = 'via';
     else if (s.id === 'dest') kind = 'dest';
     else if (pid === driver) kind = dir === 'rueck' ? 'end' : 'start';
