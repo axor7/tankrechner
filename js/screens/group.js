@@ -21,6 +21,7 @@ import { tripResult } from '../derived.js';
 import { placeName } from '../dayroute.js';
 import { orderSeq, orderText } from './route.js';
 import { addDays } from '../calc.js';
+import { STATES, stateName, withRegion } from '../holidays.js';
 
 const rerender = () => update(() => {});
 const carText = (c) => `${String(c.consumption).replace('.', ',')} l/100 km · ${FUELS[c.fuel]?.label || ''}`;
@@ -30,11 +31,6 @@ const carPrice = (c) => (Number(c?.price) > 0 ? Number(c.price) : priceForFuel(c
 /** Kosten je km in Cent: Sprit (l/100 km × €/l = ct/km) + Verschleiß. */
 const ctPerKm = (c, withExtra = true) => Number(c.consumption) * carPrice(c) + (withExtra ? Number(c.extraPerKm) || 0 : 0);
 const carName = (c, p) => c?.name || (p ? `Auto von ${p.name}` : 'Auto');
-
-const STATES = [['DE-BW', 'Baden-Württemberg'], ['DE-BY', 'Bayern'], ['DE-BE', 'Berlin'], ['DE-BB', 'Brandenburg'], ['DE-HB', 'Bremen'], ['DE-HH', 'Hamburg'],
-  ['DE-HE', 'Hessen'], ['DE-MV', 'Mecklenburg-Vorpommern'], ['DE-NI', 'Niedersachsen'], ['DE-NW', 'Nordrhein-Westfalen'], ['DE-RP', 'Rheinland-Pfalz'],
-  ['DE-SL', 'Saarland'], ['DE-SN', 'Sachsen'], ['DE-ST', 'Sachsen-Anhalt'], ['DE-SH', 'Schleswig-Holstein'], ['DE-TH', 'Thüringen']];
-const stateName = (c) => STATES.find(([k]) => k === c)?.[1] || c;
 
 function driverText() {
   const v = driverPlanAt(state, todayIso());
@@ -324,7 +320,7 @@ function invitePersonal(pid) {
     qrCode(link, { onReady: rerender }),
     note(`Dieser Link gehört nur zum Platz „${p.name}“ – wer ihn öffnet, bestätigt nur noch.`),
     h('div', { class: 'two' },
-      btn('Link teilen', { kind: 'primary', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Tankrechner', text: `Hi ${p.name}, hier ist dein Platz in „${groupName()}“:`, url: link }) }),
+      btn('Link teilen', { kind: 'primary', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Spritfair', text: `Hi ${p.name}, hier ist dein Platz in „${groupName()}“:`, url: link }) }),
       btn('Kopieren', { kind: 'tinted', full: true, ic: 'copy', disabled: !link, onClick: () => copyText(link, 'Link kopiert') })));
 }
 
@@ -341,7 +337,7 @@ registerSheet('invite', () => {
         qrCode(link, { onReady: rerender }),
         h('div', { class: 'code' }, code || '…'),
         h('div', { class: 'two' },
-          btn('Link teilen', { kind: 'primary', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Tankrechner', text: `Komm in unsere Fahrgemeinschaft „${groupName()}“ – Code ${code}`, url: link }) }),
+          btn('Link teilen', { kind: 'primary', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Spritfair', text: `Komm in unsere Fahrgemeinschaft „${groupName()}“ – Code ${code}`, url: link }) }),
           btn('Code kopieren', { kind: 'tinted', full: true, ic: 'copy', disabled: !code, onClick: () => copyText(code, 'Code kopiert') }))),
       open.length ? section('Persönlich einladen', list(...open.map((p) => row({ lead: avatar(p.id, 'm'), title: p.name, sub: 'ohne App', onClick: () => openSheet('person', { pid: p.id }) })))) : null,
       btn('Neuen Code erstellen', { kind: 'plain', full: true, onClick: () => { if (confirm('Neuen Link und Code erstellen? Die alten funktionieren dann nicht mehr.')) attempt(renewInvite); } }),
@@ -417,9 +413,10 @@ registerSheet('free', () => {
     title: 'Fahrfrei', sub: 'An diesen Tagen fährt nach Plan niemand. Wer trotzdem fährt, trägt den Tag ein.',
     body: [
       list(
-        switchRow({ title: 'Schulferien', sub: stateName(hol.region), checked: !!hol.enabled, disabled: !admin, onChange: (v) => attempt(() => setFreeDays('school', v)) }),
-        switchRow({ title: 'Feiertage', sub: stateName(hol.region), checked: !!hol.public?.enabled, disabled: !admin, onChange: (v) => attempt(() => setFreeDays('public', v)) }),
-        admin ? row({ title: 'Bundesland', trail: h('select', { class: 'mini-select', onchange: (e) => attempt(() => adminSet((s) => { s.holidays = { ...s.holidays, region: e.target.value, periods: [], fetchedAt: 0, public: { ...(s.holidays.public || {}), periods: [], fetchedAt: 0 } }; }, `Bundesland: ${stateName(e.target.value)}`)) },
+        switchRow({ title: 'Schulferien', sub: stateName(hol.region) || null, checked: !!hol.enabled, disabled: !admin, onChange: (v) => attempt(() => setFreeDays('school', v)) }),
+        switchRow({ title: 'Feiertage', sub: stateName(hol.region) || null, checked: !!hol.public?.enabled, disabled: !admin, onChange: (v) => attempt(() => setFreeDays('public', v)) }),
+        admin ? row({ title: 'Bundesland', sub: hol.region && hol.regionFor && !hol.regionManual ? 'Automatisch' : null, trail: h('select', { class: 'mini-select', 'aria-label': 'Bundesland', onchange: (e) => { const code = e.target.value; attempt(() => adminSet((s) => { s.holidays = withRegion(s.holidays, code, todayIso(), { regionManual: true }); }, `Bundesland: ${stateName(code)}`)); } },
+          hol.region ? null : h('option', { value: '', selected: true, disabled: true }, 'Bitte wählen'),
           STATES.map(([c, n]) => h('option', { value: c, selected: c === hol.region }, n))) }) : null),
       section('Als Nächstes', next.length ? list(...next.map((p) => row({
         title: p.name, sub: span(p.start, p.end),
@@ -602,16 +599,23 @@ registerSheet('members', () => sheet({
   }))),
 }));
 
-let logRows = null;
+// Geladener Verlauf: rows bleibt null, bis er da ist. Jedes Öffnen beginnt mit einem neuen Objekt.
+let logUi = null;
+function loadHistory() {
+  const mine = { rows: null, failed: false };
+  logUi = mine;
+  loadLog().then((r) => { mine.rows = r; }).catch(() => { mine.failed = true; }).then(() => { if (logUi === mine) rerender(); });
+}
 registerSheet('log', () => {
-  if (!logRows) { logRows = []; loadLog().then((r) => { logRows = r; rerender(); }).catch((e) => toast(e.message, 'error')); }
+  if (!logUi) loadHistory();
+  const { rows, failed } = logUi;
   return sheet({
     title: 'Verlauf', sub: 'Wer hat was geändert',
-    body: logRows.length ? list(...logRows.slice(0, 100).map((r) => row({ title: h('span', {}, h('strong', {}, r.actor || '?'), ' ', r.action), sub: new Date(r.at).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) })))
-      : note('Lädt …'),
+    body: rows?.length ? list(...rows.slice(0, 100).map((r) => row({ title: h('span', {}, h('strong', {}, r.actor || '?'), ' ', r.action), sub: new Date(r.at).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) })))
+      : note(failed ? 'Der Verlauf konnte nicht geladen werden.' : rows ? 'Noch keine Änderungen.' : 'Lädt …'),
   });
 });
-document.addEventListener('sheet-closed', () => { logRows = null; drv.open = false; add.name = ''; });
+document.addEventListener('sheet-closed', () => { logUi = null; drv.open = false; add.name = ''; });
 
 registerSheet('about', () => sheet({
   title: 'Daten & Infos',

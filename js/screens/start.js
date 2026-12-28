@@ -12,6 +12,7 @@ import { addressInput } from '../address.js';
 import { h, icon, list, row, btn, field, avatar, attempt, toast } from '../kit.js';
 import { rhythmEditor } from './rides.js';
 import { nameOf, shortLabel, rhythmText } from '../plan.js';
+import { stateName } from '../holidays.js';
 import { fmtEuro } from '../ui.js';
 
 const rerender = () => update(() => {});
@@ -134,7 +135,7 @@ function welcome() {
   return h('div', { class: 'flow welcome' },
     h('div', { class: 'welcome-top' },
       h('span', { class: 'app-mark big' }, '⛽'),
-      h('h1', {}, 'Tankrechner'),
+      h('h1', {}, 'Spritfair'),
       h('p', { class: 'flow-text' }, 'Fahrgemeinschaft planen und Spritkosten fair teilen.')),
     h('div', { class: 'welcome-actions' },
       btn('Ich fahre', { kind: 'primary', full: true, ic: 'car', onClick: () => update((s) => { s.ui.welcomeDone = true; s.ui.setupStep = 0; }) }),
@@ -271,7 +272,9 @@ function setup() {
       foot: btn('Weiter', { kind: 'primary', full: true, onClick: () => { attempt(() => setGroupCar({ consumption: Number(local.consumption) || state.car.consumption, fuel: local.fuel, price: Number(local.price) || state.price.manual })); next(); } }) });
   }
   if (step === 4) {
-    return page({ ...common, title: 'Wann fährst du?', text: 'In Ferien und an Feiertagen fährt nach Plan niemand.', body: rhythmEditor(state.defaultDriver, { saveLabel: 'Weiter', onSaved: next }) });
+    const free = { school: 'In Schulferien und an Feiertagen', work: 'An Feiertagen' }[state.kind];
+    const land = stateName(state.holidays?.region);
+    return page({ ...common, title: 'Wann fährst du?', text: free ? `${free}${land ? ` (${land})` : ''} fährt nach Plan niemand.` : null, body: rhythmEditor(state.defaultDriver, { saveLabel: 'Weiter', onSaved: next }) });
   }
   return page({ ...common, title: 'Wer fährt mit?', text: 'Erst einmal nur die Namen. Wer die App nicht hat, für den trägst du ein – einladen kannst du jederzeit.',
     body: [
