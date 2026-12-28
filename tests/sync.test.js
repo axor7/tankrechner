@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSync } from '../js/sync.js';
+import { createSync, profilesToLoad } from '../js/sync.js';
 
 /** Server im Speicher, verhält sich wie save_group (Versionsprüfung). */
 function fakeServer(data = {}) {
@@ -242,4 +242,105 @@ test('Nachschauen holt nur die Versionsnummer, solange sich nichts geändert hat
   await dev.sync.remoteChanged(Infinity);
   assert.equal(loads, 2);
   assert.equal(dev.state.n, 2);
+});
+
+/** Merkt sich wie state.serverCopy, welche Version vollständig auf dem Gerät liegt. */
+function copyStore() {
+  let at = null;
+  return { get at() { return at; }, version: () => at, set: (id, v) => { at = v; } };
+}
+
+/** Gerät mit gemerktem Serverstand, das mitzählt, wie oft alles geladen wird. */
+function savingPhone(server, stored, state = {}, drafts = null) {
+  const dev = { state, loads: 0 };
+  const backend = { load: () => { dev.loads++; return server.load(); }, save: (...x) => server.save(...x), version: async () => server.row.version };
+  dev.sync = createSync({ backend, drafts, copy: stored, delay: 1, retryMs: 1, getShared: () => dev.state, applyRemote: (d, fns) => { dev.state = structuredClone(d); fns.forEach((f) => f(dev.state)); } });
+  dev.update = (fn) => { fn(dev.state); dev.sync.noteLocalChange(fn); };
+  return dev;
+}
+
+test('App öffnen: Hat sich nichts geändert, wird nichts geladen – sonst alles', async () => {
+  const server = fakeServer({ n: 1 });
+  const stored = copyStore();
+  const first = savingPhone(server, stored);
+  await first.sync.start('g', { resume: true });
+  assert.equal(first.loads, 1);
+  first.update((s) => { s.n = 2; });
+  assert.equal(stored.at, null); // noch nicht gespeichert
+  await settle();
+  assert.equal(stored.at, server.row.version);
+
+  const again = savingPhone(server, stored, first.state);
+  await again.sync.start('g', { resume: true });
+  assert.equal(again.loads, 0);
+  again.update((s) => { s.n = 3; }); // speichern geht trotzdem
+  await settle();
+  assert.equal(server.row.data.n, 3);
+  assert.equal(again.loads, 0);
+
+  server.row.data.n = 4; // jemand anderes
+  server.row.version += 1;
+  const later = savingPhone(server, stored, again.state);
+  await later.sync.start('g', { resume: true });
+  assert.equal(later.loads, 1);
+  assert.equal(later.state.n, 4);
+});
+
+test('App öffnen: Eine Änderung während des Nachfragens geht nicht verloren', async () => {
+  const server = fakeServer({ n: 1, m: 1 });
+  const stored = copyStore();
+  const first = savingPhone(server, stored);
+  await first.sync.start('g');
+  const again = savingPhone(server, stored, first.state);
+  const starting = again.sync.start('g', { resume: true });
+  again.update((s) => { s.n = 5; });
+  await starting;
+  await settle();
+  assert.deepEqual(server.row.data, { n: 5, m: 1 });
+  assert.equal(stored.at, server.row.version);
+});
+
+test('App öffnen mit offenem Entwurf: Es wird geladen und zusammengeführt', async () => {
+  const server = fakeServer({ days: {} });
+  const drafts = draftStore();
+  const stored = copyStore();
+  const before = phone({ load: () => server.load(), save: offline }, drafts);
+  await before.sync.start('g');
+  before.update((s) => { s.days.di = 1; });
+  before.sync.stop();
+  stored.set('g', 0); // selbst wenn die Version noch passt
+  const after = savingPhone(server, stored, before.state, drafts);
+  await after.sync.start('g', { resume: true });
+  await settle();
+  assert.equal(after.loads, 1);
+  assert.deepEqual(server.row.data.days, { di: 1 });
+});
+
+test('Nur auf dem Gerät geändert (Mitfahrer): gilt nicht als Serverstand, auch nicht nach dem Nachschauen', async () => {
+  const server = fakeServer({ price: 1 });
+  const stored = copyStore();
+  const dev = savingPhone(server, stored);
+  await dev.sync.start('g');
+  assert.equal(stored.at, 0);
+  dev.sync.noteForeignChange();
+  assert.equal(stored.at, 0); // nichts Gemeinsames geändert
+  dev.state.price = 2;
+  dev.sync.noteForeignChange();
+  await dev.sync.remoteChanged(Infinity);
+  assert.equal(stored.at, null);
+});
+
+test('Profile: Geladen wird nur, was sich geändert hat', () => {
+  const versions = [{ userId: 'ich', version: 'a' }, { userId: 'alt', version: 'b' }, { userId: 'neu', version: 'c2' }, { userId: 'unbekannt', version: 'd' }];
+  const here = [{ userId: 'ich', data: {} }, { userId: 'alt', version: 'b', data: {} }, { userId: 'neu', version: 'c1', data: {} }];
+  const all = new Set(versions.map((v) => v.userId));
+  assert.deepEqual(profilesToLoad(versions, here, all, { userId: 'ich', version: 'a' }), ['neu', 'unbekannt']);
+  assert.deepEqual(profilesToLoad(versions, here, all, { userId: 'ich', version: undefined }), ['ich', 'neu', 'unbekannt']);
+});
+
+test('Profile: Wer die Gruppe verlassen hat, wird einmal neu geladen (der Server ergänzt „left“ ohne neue Version)', () => {
+  const versions = [{ userId: 'x', version: 'a' }];
+  const own = { userId: 'ich', version: null };
+  assert.deepEqual(profilesToLoad(versions, [{ userId: 'x', version: 'a', data: {} }], new Set(), own), ['x']);
+  assert.deepEqual(profilesToLoad(versions, [{ userId: 'x', version: 'a', data: { left: { at: 1 } } }], new Set(), own), []);
 });

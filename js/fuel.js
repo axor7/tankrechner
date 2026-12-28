@@ -1,13 +1,15 @@
-// Spritpreis (nur Logik): Tankstellen an der Strecke (Tankerkönig), Preis übernehmen, regelmäßig aktualisieren,
+// Spritpreis (nur Logik): Tankstellen an der Strecke (Tankerkönig), Preis übernehmen, beim Öffnen der App auffrischen,
 // beste Tankzeit. Der API-Key bleibt auf dem Gerät.
 import { state, update, personById } from './state.js';
 import { FUELS } from './calc.js';
 import { fetchStations, fetchPrices, samplePoints, distanceToRoute } from './api.js';
 import { TYPICAL_CURVE, bestWindow, profileFromObservations, blendProfile } from './fueltimes.js';
 import { toast } from './ui.js';
+import { dataReady } from './account.js';
+import { same } from './merge.js';
 
 const MAX_OBS = 5000;
-const REFRESH_MS = 15 * 60 * 1000;
+const REFRESH_MS = 60 * 60 * 1000;
 let loading = false;
 export const stationsLoading = () => loading;
 export const liveFuel = () => FUELS[state.car.fuel]?.tk || null;
@@ -38,17 +40,17 @@ export function sortedStations(fuel) {
 export function applyPriceMode(s) {
   const byFuel = {};
   for (const f of ['e5', 'e10', 'diesel']) { const st = sortedStations(f)[0]; if (st?.[f] > 0) byFuel[f] = st[f]; }
-  if (Object.keys(byFuel).length) s.price.byFuel = byFuel;
+  if (Object.keys(byFuel).length && !same(byFuel, s.price.byFuel)) s.price.byFuel = byFuel;
   const fuel = FUELS[s.car.fuel]?.tk;
   if (!fuel || s.price.mode === 'manual') { s.price.current = null; return; }
   let st;
   if (s.price.mode === 'station') st = s.stations.find((x) => x.id === s.price.stationId);
   if (!st || s.price.mode === 'cheapest') st = sortedStations(fuel)[0];
   if (st && st[fuel] > 0) {
+    if (s.price.current !== st[fuel] || s.price.stationId !== st.id) s.price.updatedAt = Date.now(); // sonst würde jedes Nachsehen an alle verschickt
     s.price.current = st[fuel];
     s.price.stationId = st.id;
     s.price.stationName = `${st.brand || st.name}, ${st.address}`;
-    s.price.updatedAt = Date.now();
   } else s.price.current = null;
 }
 
@@ -82,8 +84,12 @@ export async function loadStations() {
   }
 }
 
+let refreshedAt = 0;
+/** Preise auffrischen, höchstens einmal je Stunde – mehr ändert an der Abrechnung nichts. */
 async function refreshPrices() {
-  if (!state.apiKey || !state.stations.length || document.hidden) return;
+  if (!state.apiKey || !state.stations.length || document.hidden || Date.now() - refreshedAt < REFRESH_MS) return;
+  if (!dataReady()) return; // sonst bekäme eine noch nicht festgehaltene Vorwoche schon den neuen Preis
+  refreshedAt = Date.now();
   const fuel = liveFuel() || 'e10';
   const ids = [...new Set([state.price.stationId, ...sortedStations(fuel).map((s) => s.id)].filter(Boolean))].slice(0, 10);
   try {
@@ -100,10 +106,15 @@ async function refreshPrices() {
       recordObservations(s, changed);
       applyPriceMode(s);
     });
-  } catch { /* still */ }
+  } catch { refreshedAt = 0; /* beim nächsten Öffnen wieder */ }
 }
 
-export function startAutoRefresh() { setInterval(refreshPrices, REFRESH_MS); }
+/** Tankerkönig möchte Abrufe nur, wenn jemand die App benutzt, nicht nach der Uhr: also beim Öffnen und Zurückkommen. */
+export function startAutoRefresh() {
+  refreshPrices();
+  document.addEventListener('visibilitychange', refreshPrices);
+  document.addEventListener('account-changed', refreshPrices); // sobald die Daten der Gruppe da sind
+}
 
 /** Wann ist Tanken meist am günstigsten? → { start, end } (Stunden) – eigene Messungen, sonst typischer Verlauf. */
 export function bestFuelTime() {
