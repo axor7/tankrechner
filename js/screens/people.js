@@ -47,7 +47,7 @@ function dayButtons(p, editable) {
   };
   return h('div', { class: 'day-pills', role: 'group', 'aria-label': 'Fahrtage' }, WD.map((x, i) => h('button', {
     type: 'button', class: at(i) === full ? 'on' : at(i) ? 'half' : '', 'aria-pressed': String(at(i) > 0), disabled: !editable, 'aria-label': `${WD_LONG[i]}${at(i) === full || !at(i) ? '' : v.hin[i] ? ', nur hin' : ', nur zurück'}`, onclick: () => toggle(i),
-  }, x)));
+  }, x, at(i) && at(i) < full ? h('small', {}, v.hin[i] ? 'hin' : 'zurück') : null)));
 }
 
 function weekText(p) {
@@ -290,7 +290,7 @@ registerSheet('invite', () => {
       h('p', {}, 'QR-Code scannen oder den Code in der App eingeben.'),
       btn('Link schicken', { kind: 'yellow', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Spritfair', text: `Komm in unsere Fahrgemeinschaft „${groupName()}“. Code: ${code}`, url: link }) }))],
     body: [
-      open.length ? section('Persönlich einladen', list(...open.map((p) => row({ lead: avatar(p.id, 44), title: p.name, sub: 'noch ohne App', onClick: () => openSheet('invite-one', { pid: p.id }) })))) : null,
+      open.length ? section('Persönlich einladen', list(...open.map((p) => row({ lead: avatar(p.id, 44, { markApp: true }), title: p.name, sub: 'noch ohne App', onClick: () => openSheet('invite-one', { pid: p.id }) })))) : null,
       list(row({ lead: lead('user-plus'), title: 'Jemand hat keine App?', sub: 'Mitfahrer nur eintragen', onClick: () => openSheet('add-person') })),
       btn('Neuen Code erstellen', { kind: 'plain', full: true, onClick: () => { if (confirm('Neuen Link und Code erstellen? Die alten funktionieren dann nicht mehr.')) attempt(renewInvite); } }),
     ],

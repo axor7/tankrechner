@@ -179,7 +179,7 @@ const roadWidth = () => Math.max(300, Math.min(window.innerWidth, 440));
 
 function clocks(date, dirs, dir, mine, info, pick) {
   const times = Object.fromEntries(dirs.map((d) => [d, myTime(date, d, mine, info.driver[d])]));
-  const known = Object.values(times).some(Boolean);
+  const known = !!times[dir]; // ohne Fahrer oder Adressen gibt es keine Uhrzeit, dann stehen dort nur die Richtungen
   return h('div', { class: `clocks ${known ? '' : 'words'}`, role: 'group', 'aria-label': 'Richtung' }, dirs.map((d) => h('button', {
     type: 'button', class: d === dir ? 'on' : '', 'aria-pressed': String(d === dir), onclick: () => pick(d),
   }, known ? [h('span', { class: 'clock-name' }, DIR_SHORT[d]), h('span', { class: 'clock-time' }, times[d] || '–')] : h('span', { class: 'clock-time' }, DIR_SHORT[d]))));

@@ -111,7 +111,7 @@ registerSheet('calc', () => {
   const num = (v, step, onChange) => h('input', { type: 'number', min: 0, step, inputmode: 'decimal', value: v, onchange: (e) => e.target.value !== '' && onChange(Number(e.target.value.replace(',', '.'))) });
   const pill = (label, on, onClick) => h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), onclick: onClick }, label);
   const dec = (v) => String(v).replace('.', ',');
-  const maxPeople = Math.max(7, sg.people);
+  const maxPeople = Math.max(6, sg.people);
   const box = !sg.dest ? null
     : !result || result.loading ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke wird berechnet …'))
       : result.error ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke nicht gefunden'), h('p', { class: 'cr-facts' }, result.error))

@@ -1,8 +1,9 @@
-// Kartenansicht (Leaflet + OpenStreetMap).
+// Kartenansicht (Leaflet).
 /* global L */
 import { icon } from './icons.js';
 import { h } from './ui.js';
 import { tone } from './colors.js';
+import { addBaseMap } from './basemap.js';
 
 const ROUTE_COLOR = '#0b4ea2';
 
@@ -23,9 +24,10 @@ function badgeIcon(name, cls, size = 30) {
 }
 
 const INCIDENT = {
-  closure: { color: '#ff3b30', icon: 'octagon-x', size: 30, z: 950 },
-  works: { color: '#ff9500', icon: 'construction', size: 28, z: 850 },
-  short: { color: '#d4a106', icon: 'traffic-cone', size: 24, z: 800 },
+  closure: { color: '#b3261e', icon: 'octagon-x', size: 30, z: 950 },
+  // Baustellen und kurze Störungen: nur ein kleiner Punkt, damit die Strecke zu sehen bleibt (Einzelheiten stehen in der Liste)
+  works: { size: 18, z: 850 },
+  short: { size: 18, z: 800 },
 };
 // Popups nicht unter die Bedienelemente oben (Zoom, Hin/Rück) schieben
 const POPUP = { maxWidth: 300, autoPanPaddingTopLeft: [12, 64], autoPanPaddingBottomRight: [12, 12] };
@@ -40,12 +42,8 @@ function priceColor(t) {
 export class MapView {
   constructor(el, handlers) {
     this.h = handlers;
-    this.map = L.map(el, { zoomControl: true }).setView([51.1, 10.4], 6);
-    this.map.attributionControl.setPrefix(false);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(this.map);
+    this.map = L.map(el, { zoomControl: true, maxZoom: 19, zoomSnap: 0.5 }).setView([51.1, 10.4], 6);
+    addBaseMap(this.map);
     this.stopLayer = L.layerGroup().addTo(this.map);
     this.routeLayer = L.layerGroup().addTo(this.map);
     this.stationLayer = L.layerGroup().addTo(this.map);
@@ -111,13 +109,13 @@ export class MapView {
     for (const it of items) {
       const c = INCIDENT[incidentClass(it)];
       const pts = it.shown || it.coords; // nur der Teil auf unserer Strecke
-      if (pts.length > 1) {
+      if (c.icon && pts.length > 1) {
         const line = L.polyline(pts, { color: c.color, weight: 7, opacity: 0.9, lineCap: 'butt' });
         if (popup) line.bindPopup(() => popup(it), POPUP);
         line.addTo(this.incidentLayer);
       }
       const mid = pts[Math.floor(pts.length / 2)];
-      const m = L.marker(mid, { icon: badgeIcon(c.icon, `incident ${incidentClass(it)}`, c.size), zIndexOffset: c.z, title: it.title });
+      const m = L.marker(mid, { icon: c.icon ? badgeIcon(c.icon, 'incident closure', c.size) : L.divIcon({ className: 'map-dot', iconSize: [c.size, c.size] }), zIndexOffset: c.z, title: it.title });
       if (popup) m.bindPopup(() => popup(it), POPUP);
       m.addTo(this.incidentLayer);
       this.incidentMarkers.set(it.id, m);
@@ -219,7 +217,7 @@ export class MapView {
     const pts = route ? route.coords : stops.filter((s) => s.lat != null).map((s) => [s.lat, s.lng]);
     if (!pts.length) return;
     if (pts.length === 1) this.map.setView(pts[0], 13);
-    else this.map.fitBounds(L.latLngBounds(pts), { padding: [40, 40] });
+    else this.map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [40, 136], paddingBottomRight: [40, 60] }); // oben liegen die Knöpfe
   }
 }
 

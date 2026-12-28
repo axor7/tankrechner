@@ -25,8 +25,8 @@ export function roadPath(n, { left, right, top, step }) {
   return { points, path };
 }
 
-/** Abstand der Halte: füllt die freie Höhe, bleibt aber immer lesbar. */
-export const roadStep = (n, free) => (n > 1 ? Math.max(84, Math.min(120, Math.floor(free / (n - 1)))) : 0);
+/** Abstand der Halte: füllt die freie Höhe, bleibt aber immer lesbar (bei wenigen Halten darf er größer sein). */
+export const roadStep = (n, free) => (n > 1 ? Math.max(84, Math.min(n < 4 ? 190 : 124, Math.floor(free / (n - 1)))) : 0);
 
 /** Der gelbe Ring aus dem Logo: immer das Ziel. */
 export const ring = (size = 48) => h('span', { class: 'ring-mark', 'aria-hidden': 'true', style: { width: `${size}px`, height: `${size}px`, borderWidth: `${Math.round(size * 0.3)}px` } });
@@ -100,7 +100,7 @@ export function progressRoad(step, steps) {
   const at = (i) => `${(i / steps) * 100}%`;
   return h('div', { class: 'progress-road', role: 'img', 'aria-label': `Schritt ${step + 1} von ${steps}` },
     h('span', { class: 'pr-lane' }), h('span', { class: 'pr-done', style: { width: at(step) } }),
-    Array.from({ length: steps }, (_, i) => h('span', { class: `pr-stop ${i < step ? 'done' : i === step ? 'now' : ''}`, style: { left: at(i) } })),
+    Array.from({ length: steps }, (_, i) => h('span', { class: `pr-stop ${i < step ? 'done' : i === step ? 'now' : ''}`, style: { left: `calc(7px + ${at(i)})` } })),
     h('span', { class: 'pr-goal' }, ring(36)));
 }
 

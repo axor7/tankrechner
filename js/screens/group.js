@@ -68,7 +68,7 @@ function personTile(p, { mine, admin, driver }) {
   const own = p.id === mine;
   const open = own ? () => openSheet('me') : admin ? () => openSheet('person', { pid: p.id }) : null;
   return h(open ? 'button' : 'div', { type: open ? 'button' : null, class: 'person-tile', onclick: open },
-    h('span', { class: 'pt-face' }, avatar(p.id, 76), driver ? h('span', { class: 'pt-wheel', title: 'fährt' }, icon('steering-wheel', { size: 20, label: 'fährt' })) : null),
+    h('span', { class: 'pt-face' }, avatar(p.id, 76, { markApp: true }), driver ? h('span', { class: 'pt-wheel', title: 'fährt' }, icon('steering-wheel', { size: 20, label: 'fährt' })) : null),
     h('span', { class: 'pt-name' }, own ? 'Du' : p.name), dayDots(p));
 }
 
@@ -118,8 +118,8 @@ export function renderGroup(el) {
       section('Wer fährt mit', h('div', { class: 'people-grid' },
         people.map((p) => personTile(p, { mine, admin, driver: drivers.has(p.id) })),
         admin ? h('button', { type: 'button', class: 'person-tile add', onclick: () => openSheet(inGroup() ? 'invite' : 'add-person') }, h('span', { class: 'pt-face' }, h('span', { class: 'pt-plus' }, icon('plus', { size: 30 }))), h('span', { class: 'pt-name' }, inGroup() ? 'Einladen' : 'Hinzufügen')) : null)),
-      !inGroup() ? list(row({ lead: lead('upload'), title: 'Gemeinsam nutzen', sub: 'Lade die anderen ein, dann trägt sich jeder selbst ein', onClick: () => (isLoggedIn() ? openSheet('upload') : update((s) => { s.ui.flow = 'login'; })) })) : null,
       list(
+        !inGroup() ? row({ title: 'Gemeinsam nutzen', sub: 'Lade die anderen ein, dann trägt sich jeder selbst ein', onClick: () => (isLoggedIn() ? openSheet('upload') : update((s) => { s.ui.flow = 'login'; })) }) : null,
         row({ title: 'Spritpreis', value: h('strong', {}, fmtPrice(effectivePrice())), onClick: admin ? () => openSheet('fuel') : null }),
         row({ title: 'Frei an Ferien und Feiertagen', value: h('strong', {}, holText), onClick: () => openSheet('free') })))));
 }
@@ -223,9 +223,9 @@ registerSheet('drivers', () => {
             drv.rot.length > 1 && admin ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Entfernen', onclick: () => { drv.rot.splice(k, 1); rerender(); } }, icon('x', { size: 22 })) : null) })),
           admin ? h('button', { type: 'button', class: 'row add-row', onclick: () => { drv.rot.push(people.find((p) => !drv.rot.includes(p.id))?.id || people[0].id); rerender(); } }, h('span', { class: 'row-main' }, h('span', { class: 'row-title link' }, 'Weiterer Fahrer'))) : null),
       admin ? btn('Speichern', { kind: 'primary', full: true, onClick: save }) : null,
-      section('Wer kann einspringen?', list(...people.map((p) => switchRow({
+      section('Wer kann einspringen?', list(...people.filter((p) => !fixed(p.id)).map((p) => switchRow({
         title: p.name, sub: p.car && Number(p.car.consumption) > 0 ? carText(p.car) : null,
-        checked: m.canDrive(p), disabled: !(admin || p.id === me()) || fixed(p.id), onChange: (v) => attempt(() => setDriverInfo(p.id, { drives: v })),
+        checked: m.canDrive(p), disabled: !(admin || p.id === me()), onChange: (v) => attempt(() => setDriverInfo(p.id, { drives: v })),
       }))), { foot: 'Fällt der Fahrer aus, fragt die App diese Personen.' }),
     ],
   });
@@ -274,7 +274,7 @@ registerSheet('fuel', () => {
     title: 'Spritpreis', sub: 'Gilt für alle Autos ohne eigenen festen Preis.',
     body: [
       seg([['manual', 'Fester Preis'], ['cheapest', 'Automatisch']], auto ? 'cheapest' : 'manual', (v) => set((s) => { s.price.mode = v; applyPriceMode(s); }, v === 'manual' ? 'Spritpreis: fest' : 'Spritpreis: automatisch')),
-      !auto || !(state.price.current > 0) ? field(auto ? 'Ersatzpreis (€/l)' : 'Preis (€/l)', h('input', { type: 'number', min: 0, step: 0.001, inputmode: 'decimal', value: state.price.manual, onchange: (e) => set((s) => { s.price.manual = Number(e.target.value); }, `Spritpreis: ${e.target.value} €/l`) })) : null,
+      !auto || !(state.price.current > 0) ? field(auto ? 'Ersatzpreis in Euro je Liter' : 'Euro je Liter', h('input', { type: 'number', min: 0, step: 0.001, inputmode: 'decimal', value: state.price.manual, onchange: (e) => set((s) => { s.price.manual = Number(e.target.value); }, `Spritpreis: ${e.target.value} €/l`) })) : null,
       auto ? [
         !fuel ? note(`Für ${FUELS[state.car.fuel]?.label} gibt es keine Live-Preise.`) : null,
         fuel ? field('Tankerkönig-Schlüssel', h('input', { type: 'text', value: state.apiKey, placeholder: 'kostenlos bei tankerkoenig.de', spellcheck: false, autocapitalize: 'off', onchange: (e) => update((s) => { s.apiKey = e.target.value.trim(); }) }), 'Bleibt nur auf diesem Gerät') : null,

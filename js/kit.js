@@ -106,12 +106,12 @@ export const isPlaceholder = (pid) => inGroup() && !claims().has(pid);
 export const personColor = (pid) => tone(personById(pid)?.color);
 
 const SIZES = { s: 32, m: 44, l: 76 };
-/** Kreis mit Initialen in der Farbe der Person. size: 's' | 'm' | 'l' oder Pixel. Platzhalter (ohne App): gestrichelter Rand. */
-export function avatar(pid, size = 'm', { cls = '' } = {}) {
+/** Kreis mit Initialen in der Farbe der Person. size: 's' | 'm' | 'l' oder Pixel. markApp: Wer keine App hat, bekommt einen gestrichelten Rand. */
+export function avatar(pid, size = 'm', { cls = '', markApp = false } = {}) {
   const p = personById(pid);
   const px = SIZES[size] || size;
   const text = initials(p?.name);
-  return h('span', { class: `av ${isPlaceholder(pid) ? 'ph' : ''} ${cls}`, style: { '--pc': personColor(pid), '--s': `${px}px`, '--fs': `${Math.round(px * (text.length > 1 ? 0.36 : 0.42))}px` }, title: p?.name || '', 'aria-hidden': 'true' }, text);
+  return h('span', { class: `av ${markApp && isPlaceholder(pid) ? 'ph' : ''} ${cls}`, style: { '--pc': personColor(pid), '--s': `${px}px`, '--fs': `${Math.round(px * (text.length > 1 ? 0.36 : 0.42))}px` }, title: p?.name || '', 'aria-hidden': 'true' }, text);
 }
 
 /** Runder Kreis mit Symbol, z. B. vorne in einer Zeile. */

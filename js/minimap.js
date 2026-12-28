@@ -3,6 +3,7 @@
 /* global L */
 import { h } from './ui.js';
 import { escapeHtml } from './map.js';
+import { addBaseMap } from './basemap.js';
 
 const maps = new Map(); // id → { el, map, layer, … }
 
@@ -32,9 +33,8 @@ export function miniMap({ id = 'day', still = false, pad = [30, 30, 30, 30], key
   if (!mm) {
     const el = h('div', { class: 'day-map', role: 'img', 'aria-label': 'Karte der Strecke' });
     const off = still ? { dragging: false, touchZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false } : {};
-    const map = L.map(el, { zoomControl: false, scrollWheelZoom: false, attributionControl: true, ...off });
-    map.attributionControl.setPrefix(false);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+    const map = L.map(el, { zoomControl: false, scrollWheelZoom: false, maxZoom: 19, zoomSnap: 0.25, ...off });
+    addBaseMap(map);
     mm = { el, map, layer: L.layerGroup().addTo(map), key: null, fit: null };
     maps.set(id, mm);
     const own = mm;

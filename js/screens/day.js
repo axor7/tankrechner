@@ -296,7 +296,7 @@ export function absenceEditor(pid, { onSaved } = {}) {
       trail: (a.src === 'profile' && mine && inGroup()) || (a.src !== 'profile' && isAdmin())
         ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Löschen', onclick: () => attempt(() => removeAbsence(pid, a.id)) }, icon('trash-2', { size: 22 })) : null,
     }))) : null,
-    seg(Object.entries(REASONS), abs.reason, (v) => { abs.reason = v; redraw(); }),
+    seg([['vacation', 'Urlaub'], ['sick', 'Krank'], ['other', 'Sonstiges']], abs.reason, (v) => { abs.reason = v; redraw(); }),
     h('div', { class: 'two' },
       field('Von', h('input', { type: 'date', value: abs.from, onchange: (e) => { abs.from = e.target.value; if (abs.until && abs.until < abs.from) abs.until = abs.from; redraw(); } })),
       field('Bis', h('input', { type: 'date', value: abs.until, min: abs.from, onchange: (e) => { abs.until = e.target.value; redraw(); } }))),
