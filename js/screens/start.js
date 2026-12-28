@@ -9,7 +9,8 @@ import { me, setAddress, setMyName, addPerson, adminSet, setGroupCar, applyAccou
 import { openPairs } from '../derived.js';
 import { data } from '../engine.js';
 import { addressInput } from '../address.js';
-import { h, icon, list, row, btn, field, avatar, attempt, toast } from '../kit.js';
+import { h, icon, list, row, btn, field, avatar, openSheet, attempt, toast } from '../kit.js';
+import './deleteaccount.js';
 import { rhythmEditor } from './rides.js';
 import { nameOf, shortLabel, rhythmText } from '../plan.js';
 import { stateName } from '../holidays.js';
@@ -76,7 +77,10 @@ function hub() {
       btn('Neue Gruppe erstellen', { kind: 'primary', full: true, ic: 'plus', onClick: () => update((s) => { s.ui.flow = 'newgroup'; }) }),
       joinForm(hubUi),
     ],
-    foot: h('button', { type: 'button', class: 'link-btn', onclick: () => attempt(signOut) }, 'Abmelden'),
+    foot: [
+      h('button', { type: 'button', class: 'link-btn', onclick: () => attempt(signOut) }, 'Abmelden'),
+      h('button', { type: 'button', class: 'link-btn danger', onclick: () => openSheet('delete-account') }, 'Konto löschen'),
+    ],
   });
 }
 

@@ -573,7 +573,8 @@ registerSheet('account', () => {
       { foot: 'Kommt automatisch in jede neue Gruppe und in Gruppen, denen du beitrittst. Was in einer Gruppe steht, änderst du dort unter „Ich“.' }),
       list(
         row({ title: 'Passwort ändern', onClick: () => { closeSheet(); update((s) => { s.ui.flow = 'password'; }); } }),
-        row({ title: 'Abmelden', tone: 'bad', chevron: false, onClick: () => attempt(async () => { closeSheet(); await signOut(); }) })),
+        row({ title: 'Abmelden', tone: 'bad', chevron: false, onClick: () => attempt(async () => { closeSheet(); await signOut(); }) }),
+        row({ title: 'Konto löschen', tone: 'bad', onClick: () => openSheet('delete-account') })),
     ],
   });
 });

@@ -144,6 +144,12 @@ export async function signOut() {
   try { localStorage.removeItem(AUTH_KEY); } catch { /* egal */ } // auch ohne Netz auf diesem Gerät abmelden
 }
 
+/** Eigenes Konto endgültig löschen. Der Server verlangt eine Anmeldung in den letzten zehn Minuten. */
+export async function deleteOwnAccount() {
+  const sb = await client();
+  await run(sb.rpc('delete_account'));
+}
+
 // ---------- Fahrgemeinschaften ----------
 
 export async function myGroups() {

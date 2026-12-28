@@ -53,11 +53,12 @@ end $fn$;
 -- Eigenes Profil je Mitglied: Adresse, Regelplan, einzelne Tage, „bezahlt“-Meldungen
 create table if not exists public.member_profiles (
   group_id uuid not null references public.groups(id) on delete cascade,
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  user_id uuid not null default auth.uid(),          -- ohne Verweis aufs Konto: Fahrten und Zahlungen bleiben für die Abrechnung, siehe „Konto löschen“
   data jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now(),
   primary key (group_id, user_id)
 );
+alter table public.member_profiles drop constraint if exists member_profiles_user_id_fkey;
 do $fn$ begin
   alter table public.member_profiles add constraint member_profiles_object check (jsonb_typeof(data) = 'object') not valid;
 exception when duplicate_object then null;
@@ -159,6 +160,187 @@ begin
 end $fn$;
 drop trigger if exists log_actor on public.group_log;
 create trigger log_actor before insert on public.group_log for each row execute function public.log_actor();
+
+-- ---------- Konto löschen ----------
+
+-- Mit dem Konto verschwinden Anmeldung, Name, Adresse, PayPal, Auto-Name, Abwesenheitsgründe und die eigenen Einträge im Verlauf.
+-- Für die Abrechnung der anderen bleiben Fahrtage, Zahlungen und Verbrauch unter „Gelöschtes Konto“ stehen, dazu der Abholort auf
+-- etwa einen Kilometer vergröbert. Das gilt auch, wenn das Konto im Supabase-Dashboard gelöscht wird.
+
+create or replace function public.json_map(j jsonb) returns jsonb
+language sql immutable set search_path = public as $fn$
+  select case when jsonb_typeof(j) = 'object' then j else '{}'::jsonb end;
+$fn$;
+
+create or replace function public.json_items(j jsonb) returns table (value jsonb, pos bigint)
+language sql immutable set search_path = public as $fn$
+  select * from jsonb_array_elements(case when jsonb_typeof(j) = 'array' then j else '[]'::jsonb end) with ordinality;
+$fn$;
+
+-- Schreibweise eines Orts in den Strecken-Schlüsseln (routeKey in js/calc.js): „50.98512,11.02931“.
+-- Liegt ein Wert genau zwischen zwei Rundungen, rundet JavaScript mal auf, mal ab: dann beide Schreibweisen. Kein Ort: leer.
+create or replace function public.place_keys(a jsonb) returns text[]
+language plpgsql immutable set search_path = public as $fn$
+begin
+  if jsonb_typeof(a -> 'lat') is distinct from 'number' or jsonb_typeof(a -> 'lng') is distinct from 'number' then return '{}'; end if;
+  return array(select distinct round((a ->> 'lat')::numeric + x, 5) || ',' || round((a ->> 'lng')::numeric + y, 5)
+    from unnest(array[0.000000001, -0.000000001]) x, unnest(array[0.000000001, -0.000000001]) y);
+end $fn$;
+
+-- Adresse ohne Text und am vergröberten Ort (moved: { alter Schlüssel: { lat, lng } }), samt der vorigen Adresse
+create or replace function public.forget_address(a jsonb, moved jsonb) returns jsonb
+language sql immutable set search_path = public as $fn$
+  select case when jsonb_typeof(a) = 'object' then
+    jsonb_build_object('lat', a -> 'lat', 'lng', a -> 'lng')
+    || coalesce((select moved -> k from unnest(public.place_keys(a)) k where moved ? k limit 1), '{}'::jsonb)
+    || case when a ? 'at' then jsonb_build_object('at', a -> 'at') else '{}'::jsonb end
+    || case when jsonb_typeof(a -> 'before') = 'object' then jsonb_build_object('before', public.forget_address(a -> 'before', moved)) else '{}'::jsonb end
+  end;
+$fn$;
+
+-- Platz oder Profil: nur, was die Abrechnung braucht. Neue Felder fallen damit von selbst weg.
+create or replace function public.forget_person(p jsonb, moved jsonb) returns jsonb
+language sql immutable set search_path = public as $fn$
+  select coalesce((select jsonb_object_agg(key, value) from jsonb_each(public.json_map(p)) where key in ('id', 'color', 'plan', 'days', 'drive', 'left', 'archivedFrom')), '{}'::jsonb)
+    || jsonb_build_object('name', 'Gelöschtes Konto')
+    || case when jsonb_typeof(p -> 'address') = 'object' then jsonb_build_object('address', public.forget_address(p -> 'address', moved)) else '{}'::jsonb end
+    || case when jsonb_typeof(p -> 'car') = 'object' then jsonb_build_object('car', (p -> 'car') - 'name' #- '{before,name}') else '{}'::jsonb end
+    || jsonb_build_object('absences', (select coalesce(jsonb_agg(value - 'reason' order by pos), '[]'::jsonb) from public.json_items(p -> 'absences') where jsonb_typeof(value) = 'object'))
+    || case when jsonb_typeof(p -> 'paid') = 'object' then jsonb_build_object('paid', (select coalesce(jsonb_object_agg(key, value - 'by'), '{}'::jsonb) from jsonb_each(p -> 'paid') where jsonb_typeof(value) = 'object')) else '{}'::jsonb end;
+$fn$;
+
+-- Eine Person, die in dieser Gruppe war, unkenntlich machen (nach dem Verlassen, p_person: ihr Platz)
+create or replace function public.forget_member(p_group uuid, p_user uuid, p_person text, p_names text[]) returns void
+language plpgsql security definer set search_path = public as $fn$
+declare
+  gone constant text := 'Gelöschtes Konto';
+  pid constant text := coalesce(p_person, ''); -- '': hatte nie einen Platz
+  g jsonb;            -- gemeinsame Daten der Gruppe
+  prof jsonb;
+  person jsonb;       -- der Platz in den gemeinsamen Daten
+  mine boolean;       -- hat den Platz inzwischen niemand anderes übernommen?
+  left_at jsonb;      -- wann die Person die Gruppe verlassen hat (ms)
+  last_day text;
+  names text[];
+  keep text[];        -- Orte der anderen: dieselbe Adresse (z. B. Geschwister) bleibt, sonst wären es plötzlich zwei Halte
+  moved jsonb := '{}';
+  keys text[];
+  a jsonb;
+  k text;
+  n text;
+  spot jsonb;
+begin
+  select data into g from public.groups where id = p_group for update;
+  if not found then return; end if; -- war allein, die Gruppe ist mit gelöscht
+  select data into prof from public.member_profiles where group_id = p_group and user_id = p_user;
+  select value into person from public.json_items(g -> 'persons') where value ->> 'id' = pid limit 1;
+  mine := not exists (select 1 from public.group_members where group_id = p_group and person_id = pid);
+  left_at := coalesce(prof #> '{left,at}', to_jsonb(floor(extract(epoch from now()) * 1000)));
+  last_day := to_char(to_timestamp(left_at::numeric / 1000) at time zone 'Europe/Berlin', 'YYYY-MM-DD');
+
+  -- Orte: auf etwa einen Kilometer gerundet, darin ein zufälliger Punkt. Überall gleich ersetzt, damit die berechneten Kilometer gültig bleiben.
+  select coalesce(array_agg(x), '{}') into keep from (
+    select unnest(public.place_keys(o)) x from (
+      select g -> 'destination' o
+      union all select d from public.json_items(g -> 'persons') p, unnest(array[p.value -> 'address', p.value #> '{address,before}']) d where p.value ->> 'id' is distinct from pid
+      union all select d from public.member_profiles m, unnest(array[m.data -> 'address', m.data #> '{address,before}']) d where m.group_id = p_group and m.user_id <> p_user
+      union all select s.value from jsonb_each(public.json_map(g -> 'weeks')) w, jsonb_each(public.json_map(w.value #> '{snap,addresses}')) s where s.key is distinct from pid or w.key > last_day
+    ) others) t;
+  for a in
+    select prof -> 'address' union all select prof #> '{address,before}'
+    union all select person -> 'address' where mine or coalesce(person #> '{address,at}', '0') <= left_at union all select person #> '{address,before}'
+    union all select w.value #> array['snap', 'addresses', pid] from jsonb_each(public.json_map(g -> 'weeks')) w where w.key <= last_day
+  loop
+    keys := public.place_keys(a);
+    continue when keys = '{}' or keys && keep or moved ?| keys;
+    spot := jsonb_build_object('lat', round(round((a ->> 'lat')::numeric, 2) + ((random() - 0.5) * 0.009)::numeric, 5), 'lng', round(round((a ->> 'lng')::numeric, 2) + ((random() - 0.5) * 0.009)::numeric, 5));
+    foreach k in array keys loop
+      moved := moved || jsonb_build_object(k, spot);
+      foreach n in array array['"', ';', '@'] loop -- Schlüssel stehen am Anfang, nach „;“ oder in optimizedFor nach „@“
+        g := replace(g::text, n || k, n || (spot ->> 'lat') || ',' || (spot ->> 'lng'))::jsonb;
+      end loop;
+    end loop;
+  end loop;
+  if moved <> '{}' then g := g || '{"route": null, "returnRoute": null}'; end if; -- die gezeichnete Strecke führt bis vor die Tür; wird neu berechnet
+
+  if jsonb_typeof(g -> 'weeks') = 'object' then
+    g := jsonb_set(g, '{weeks}', (select coalesce(jsonb_object_agg(w.key, case when w.key > last_day or jsonb_typeof(w.value #> '{snap,addresses}') is distinct from 'object' then w.value else
+      jsonb_set(w.value #- array['snap', 'cars', pid, 'name'], array['snap', 'addresses', pid], coalesce(public.forget_address(w.value #> array['snap', 'addresses', pid], moved), 'null'), false) end), '{}') from jsonb_each(g -> 'weeks') w));
+  end if;
+
+  -- Namen dieser Person, die in der Gruppe sonst niemand trägt
+  select coalesce(array_agg(distinct x), '{}') into names from unnest(p_names || array[prof ->> 'name', case when mine then person ->> 'name' end]
+      || array(select distinct actor from public.group_log where group_id = p_group and user_id = p_user)) x
+    where trim(x) <> '' and not exists (select 1 from public.json_items(g -> 'persons') p where p.value ->> 'name' = x and (p.value ->> 'id' is distinct from pid or not mine))
+      and not exists (select 1 from public.group_members m where m.group_id = p_group and m.display_name = x);
+
+  if jsonb_typeof(g -> 'payments') = 'object' then
+    g := jsonb_set(g, '{payments}', (select coalesce(jsonb_object_agg(key, case when value ->> 'pid' = pid and mine or value ->> 'by' = any(names) then value || jsonb_build_object('by', gone) else value end), '{}') from jsonb_each(g -> 'payments')));
+  end if;
+  if jsonb_typeof(g -> 'detours') = 'array' then
+    g := jsonb_set(g, '{detours}', (select coalesce(jsonb_agg(case when value ->> 'by' = any(names) then value || jsonb_build_object('by', gone) else value end order by pos), '[]') from public.json_items(g -> 'detours')));
+  end if;
+  if person is not null then
+    if mine then -- ab morgen fährt der Platz nicht mehr mit
+      person := public.forget_person(person, moved) || jsonb_build_object('archived', true, 'archivedFrom', coalesce(person ->> 'archivedFrom', to_char(now() at time zone 'Europe/Berlin' + interval '1 day', 'YYYY-MM-DD')));
+    else -- Platz jetzt bei jemand anderem: nur weg, was dort noch von dieser Person steht
+      if coalesce(person -> 'paypalAt', '0') <= left_at then person := person - 'paypal' - 'paypalAt'; end if;
+      if jsonb_typeof(person -> 'car') = 'object' and coalesce(person #> '{car,at}', '0') <= left_at then person := person #- '{car,name}'; end if;
+      if moved ?| public.place_keys(person -> 'address') then person := jsonb_set(person, '{address}', public.forget_address(person -> 'address', moved)); end if;
+      person := person #- '{address,before}' #- '{car,before,name}' || jsonb_build_object('absences', (select coalesce(jsonb_agg(case when coalesce(value -> 'at', '0') <= left_at then value - 'reason' else value end order by pos), '[]')
+        from public.json_items(person -> 'absences') where jsonb_typeof(value) = 'object'));
+    end if;
+    g := jsonb_set(g, '{persons}', (select jsonb_agg(case when value ->> 'id' = pid then person else value end order by pos) from public.json_items(g -> 'persons')));
+  end if;
+  update public.groups set data = g, version = version + 1, updated_at = now() where id = p_group;
+
+  if p_person is null then delete from public.member_profiles where group_id = p_group and user_id = p_user; -- nie auf einem Platz: nichts abzurechnen
+  else update public.member_profiles set data = public.forget_person(data, moved), updated_at = now() where group_id = p_group and user_id = p_user;
+  end if;
+
+  -- Verlauf: eigene Einträge ganz weg, fremde über Adresse, Auto oder Krankheit dieser Person auch, sonst nur ihr Name
+  delete from public.group_log where group_id = p_group and user_id = p_user;
+  foreach n in array names loop
+    delete from public.group_log where group_id = p_group and (starts_with(action, 'Adresse von ' || n || ':') or starts_with(action, 'Auto von ' || n || ':') or starts_with(action, n || ': krank'));
+    update public.group_log set action = regexp_replace(action, '(^|[^[:alnum:]])' || regexp_replace(n, '([^[:alnum:][:space:]])', '\\\1', 'g') || '(?=$|[^[:alnum:]])', '\1' || gone, 'g')
+      where group_id = p_group and position(n in action) > 0;
+  end loop;
+  insert into public.group_log (group_id, actor, action) values (p_group, gone, 'Ein Konto wurde gelöscht. Fahrten und Zahlungen bleiben ohne Namen erhalten.');
+end $fn$;
+
+-- Läuft vor jedem Löschen eines Kontos: alle Gruppen verlassen und auch in früheren Gruppen unkenntlich machen
+create or replace function public.account_deleted() returns trigger
+language plpgsql security definer set search_path = public as $fn$
+declare r record;
+begin
+  for r in
+    select group_id, person_id, display_name from public.group_members where user_id = old.id
+    union all
+    select p.group_id, p.data #>> '{left,person}', null from public.member_profiles p
+      where p.user_id = old.id and not exists (select 1 from public.group_members m where m.group_id = p.group_id and m.user_id = old.id)
+  loop
+    delete from public.group_members where group_id = r.group_id and user_id = old.id; -- member_left: neuer Admin, leere Gruppe löschen
+    perform public.forget_member(r.group_id, old.id, r.person_id, array[r.display_name, old.raw_user_meta_data ->> 'name']);
+  end loop;
+  begin
+    delete from auth.audit_log_entries where payload ->> 'actor_id' = old.id::text; -- Anmelde-Protokoll von Supabase, enthält die E-Mail-Adresse
+  exception when undefined_table or undefined_column or insufficient_privilege then null; -- gehört Supabase: Ändert sich dort etwas, wird das Konto trotzdem gelöscht
+  end;
+  return old;
+end $fn$;
+drop trigger if exists account_deleted on auth.users;
+create trigger account_deleted before delete on auth.users for each row execute function public.account_deleted();
+
+-- Eigenes Konto löschen. Nur kurz nach einer Anmeldung: Ein offen liegendes Gerät reicht nicht.
+create or replace function public.delete_account() returns void
+language plpgsql security definer set search_path = public as $fn$
+begin
+  if auth.uid() is null then raise exception 'Nicht angemeldet'; end if;
+  if not exists (select 1 from public.json_items(auth.jwt() -> 'amr') where (value ->> 'timestamp')::bigint > extract(epoch from now()) - 600) then
+    raise exception 'Bitte gib dein Passwort noch einmal ein.';
+  end if;
+  delete from auth.users where id = auth.uid();
+end $fn$;
 
 -- ---------- Wer darf was? ----------
 
@@ -276,6 +458,10 @@ end $fn$;
 revoke execute on function public.new_invite_code() from public, anon, authenticated;
 revoke execute on function public.member_left() from public, anon, authenticated;
 revoke execute on function public.log_actor() from public, anon, authenticated;
+revoke execute on function public.json_map(jsonb), public.json_items(jsonb), public.place_keys(jsonb), public.forget_address(jsonb, jsonb), public.forget_person(jsonb, jsonb),
+  public.forget_member(uuid, uuid, text, text[]), public.account_deleted() from public, anon, authenticated;
+revoke execute on function public.delete_account() from public, anon;
+grant execute on function public.delete_account() to authenticated;
 revoke execute on function public.is_group_member(uuid) from public, anon;
 revoke execute on function public.is_group_admin(uuid) from public, anon;
 grant execute on function public.is_group_member(uuid) to authenticated;

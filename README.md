@@ -95,6 +95,12 @@ Die Angaben des Kontos (Name, Adresse, Auto, PayPal) liegen in den Nutzerdaten v
 
 Angemeldet kann man das Passwort jederzeit unter Gruppe → Konto → „Passwort ändern“ neu setzen.
 
+**Konto löschen:** in der App unter Gruppe → Konto → „Konto löschen“, ohne App auf der Seite `konto-loeschen.html` (diese Adresse bei Google Play angeben). Beides braucht das Passwort und danach `delete_account()` aus `supabase/setup.sql` – **vor** dem Veröffentlichen der App das Skript also einmal erneut ausführen.
+- Gelöscht werden Konto, E-Mail, Name, Adresse, PayPal-Name, Autoname, Gründe von Abwesenheiten und die eigenen Einträge im Verlauf; Gruppen ohne weitere Mitglieder ganz.
+- Fahrten und Zahlungen bleiben für die Abrechnung der anderen, unter „Gelöschtes Konto“. Aus der Adresse wird ein zufälliger Punkt in der Nähe (Raster von etwa 1 km); die schon berechneten Kilometer und damit alle Beträge bleiben gleich.
+- Das übernimmt ein Trigger auf `auth.users`. Es gilt deshalb auch, wenn du ein Konto im Supabase-Dashboard löschst.
+- Für „Passwort vergessen“ auf der Seite ihre Adresse zusätzlich unter „Redirect URLs“ eintragen.
+
 ## Starten
 
 Es ist eine reine statische Website (HTML/CSS/JavaScript, keine Installation, kein Server-Code).
@@ -132,6 +138,13 @@ npm test
 
 Testet die Rechenlogik (Kosten, Einzelfahrt, Teilstrecken-Aufteilung, Umleitungen, Rhythmus, Abwesenheit, fahrfreie Zeiten, Fahrer-Plan und Vertretung, Auto je Fahrer mit Name, festem Preis und Verschleiß, Abholzeiten, Ausgleichszahlungen, Kalenderwochen, Tankzeiten) und das Auslesen/Zuordnen der Verkehrsmeldungen.
 
+Was beim Löschen eines Kontos passiert, prüft ein eigener Test auf einer echten Datenbank. Er legt Konten an und löscht sie, läuft deshalb nur auf dem eigenen Rechner (braucht Docker und `psql`):
+
+```bash
+npx supabase init && npx supabase start
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres npm run test:db
+```
+
 ## Aufbau
 
 Oberfläche und Logik sind getrennt: Die Bildschirme zeichnen nur und rufen Aktionen auf; gerechnet und gespeichert wird in den Logik-Modulen (diese sind getestet und unverändert datenkompatibel).
@@ -149,6 +162,7 @@ js/screens/money.js   Geld: Betrag, pro Person (bezahlen, abhaken, erinnern), be
 js/screens/tripcalc.js Einzelfahrt (Fenster aus „Fahrten“)
 js/screens/group.js   Gruppe: Deine Gruppen, ich (Mein Auto), Mitfahrer, Einladen, Fahrt, Fahrzeuge, Spritpreise, Aufteilung, Konto, Mitglieder, Verlauf, Daten & Infos
 js/screens/route.js   Strecke: Hin/Rück, Sperrung & Umleitung, Halte und Reihenfolge, Baustellen
+js/screens/deleteaccount.js Fenster „Konto löschen“
 js/screens/start.js   Abläufe im Vollbild: Willkommen, Anmelden, Übersicht ohne Gruppe, neue Gruppe, Einrichten, „Bist du Max?“ / „Wer bist du?“, erste Angaben
 js/actions.js         Alle Änderungen: Rechte, Speicherort (Profil/gemeinsam), Protokoll
 js/model.js           Datenmodell: Rhythmus, Tage, Abwesenheit, fahrfreie Zeiten, Fahrer-Plan, Strecke je Fahrt (getestet)
@@ -162,11 +176,13 @@ js/sync.js            Synchronisation mit Konfliktbehandlung und sicherem Gruppe
 js/merge.js           Zwei Stände zusammenführen (getestet)
 js/backup.js          Sicherungsdatei prüfen, Rückfrage vor dem Laden (getestet)
 js/account.js         Konto (meine Angaben), Gruppen anlegen/wechseln/verlassen/löschen, Rollen, Einladungen, Platz übernehmen
+js/deleteaccount.js   Konto löschen: Texte und Ablauf für App und Webseite
+js/konto-loeschen.js  Webseite `konto-loeschen.html` (Konto löschen ohne App)
 js/cloud.js           Supabase-Anbindung
 js/pay.js             PayPal.me-Links und Nachrichten (getestet)
 js/detours.js         Ausweichrouten: Sperrung meiden (Valhalla), nachrechnen (OSRM), aussortieren (getestet)
 js/traffic.js         Sperrungen & Baustellen (Autobahn GmbH): Zeiten, Strecke und Fahrtrichtung zuordnen (getestet)
 js/qr.js, address.js, map.js, api.js, state.js, icons.js, ui.js, version.js, example.js, fueltimes.js
 supabase/setup.sql    Datenbank: Tabellen, Rollen, Zugriffsregeln, Funktionen
-tests/                Tests (node --test)
+tests/                Tests (node --test); tests/db/ auf einer lokalen Supabase-Datenbank
 ```
