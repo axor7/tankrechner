@@ -85,11 +85,11 @@ await check('Status- und Navigationsleiste in der Farbe der Seite', async () => 
   const out = [];
   for (const t of ['Fahrt', 'Woche', 'Kasse', 'Gruppe']) {
     await tab(t); await sleep(700);
-    // Das virtuelle Handy zeichnet mit Verzögerung, deshalb mehrmals nachsehen
+    // Das virtuelle Handy zeichnet mit Verzögerung, deshalb mehrmals nachsehen. In „Gruppe“ liegt oben die Karte mit vielen Farben.
     out.push(await until(t, async () => {
       const page = await js(`import('/js/look.js').then((m) => ({ top: m.colorAt(innerWidth / 2, 1), bottom: m.colorAt(innerWidth / 2, innerHeight - 2) }))`);
       const seen = edges();
-      for (const at of ['top', 'bottom']) if (page[at].some((v, i) => Math.abs(v - seen[at][i]) > 6)) throw new Error(`${at}: Seite ${page[at]}, Bildschirm ${seen[at]}`);
+      for (const at of t === 'Gruppe' ? ['bottom'] : ['top', 'bottom']) if (page[at].some((v, i) => Math.abs(v - seen[at][i]) > 6)) throw new Error(`${at}: Seite ${page[at]}, Bildschirm ${seen[at]}`);
       return `${t} ${seen.top}`;
     }, 15_000));
   }
