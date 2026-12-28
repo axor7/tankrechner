@@ -443,7 +443,7 @@ registerSheet('about', () => sheet({
       row({ title: 'Alles löschen', tone: 'bad', onClick: data.reset })) : null,
     legalPages().length ? list(...legalPages().map(([title, url]) => row({ title, onClick: () => window.open(url, '_blank', 'noopener') }))) : null,
     note(formatVersion(loadedVersion())),
-    note('Ohne Konto bleiben alle Daten auf diesem Gerät. Karte: OpenFreeMap, © OpenMapTiles, © OpenStreetMap-Mitwirkende. Routen: OSRM und Valhalla (FOSSGIS). Adresssuche: Photon. Spritpreise: tankerkoenig.de (CC BY 4.0). Verkehrsmeldungen: Autobahn GmbH des Bundes. Ferien und Feiertage: OpenHolidays. QR-Code: qrcode-generator (MIT). Symbole: Lucide (ISC). Schrift: Barlow (OFL).'),
+    note('Gemeinsame Gruppen liegen auf dem Server, auch wenn du ohne Konto mitfährst. Alles andere bleibt auf diesem Gerät. Karte: OpenFreeMap, © OpenMapTiles, © OpenStreetMap-Mitwirkende. Routen: OSRM und Valhalla (FOSSGIS). Adresssuche: Photon. Spritpreise: tankerkoenig.de (CC BY 4.0). Verkehrsmeldungen: Autobahn GmbH des Bundes. Ferien und Feiertage: OpenHolidays. QR-Code: qrcode-generator (MIT). Symbole: Lucide (ISC). Schrift: Barlow (OFL).'),
   ],
 }));
 
