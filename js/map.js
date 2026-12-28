@@ -89,7 +89,7 @@ export class MapView {
     this.route = route;
     if (!route?.coords) return;
     L.polyline(route.coords, { color: '#fff', weight: 9, opacity: 0.9, interactive: false }).addTo(this.routeLayer);
-    L.polyline(route.coords, { color: color('blue'), weight: 6, opacity: 0.95, interactive: false }).addTo(this.routeLayer);
+    L.polyline(route.coords, { color: color('route'), weight: 6, opacity: 0.95, interactive: false }).addTo(this.routeLayer);
   }
 
   /** Sperrungen & Baustellen: Abschnitt als Linie + Marker; Klick zeigt popup(item). */

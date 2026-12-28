@@ -52,7 +52,7 @@ export function miniMap({ id = 'day', still = false, pad = [30, 30, 30, 30], key
     const line = coords?.length ? coords : stops.map((s) => [s.lat, s.lng]);
     if (usual?.length) L.polyline(usual, { color: color('brick'), weight: 4, opacity: 0.85, dashArray: '6 8', interactive: false }).addTo(mm.layer);
     L.polyline(line, { color: '#fff', weight: 10, opacity: 1, interactive: false }).addTo(mm.layer);
-    L.polyline(line, { color: color('blue'), weight: 6, opacity: 1, dashArray: coords?.length ? null : '2 9', interactive: false }).addTo(mm.layer);
+    L.polyline(line, { color: color('route'), weight: 6, opacity: 1, dashArray: coords?.length ? null : '2 9', interactive: false }).addTo(mm.layer);
     for (const s of stops) {
       const m = L.marker([s.lat, s.lng], {
         interactive: !!s.onMove, draggable: !!s.onMove, keyboard: false, zIndexOffset: s.cls === 'dest' ? 500 : s.onMove ? 1200 : 1000,
