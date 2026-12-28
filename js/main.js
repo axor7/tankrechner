@@ -16,6 +16,7 @@ import { renderMoney } from './screens/money.js';
 import { renderGroup } from './screens/group.js';
 import { renderRoute, setRouteHooks, pickingVia, addGroupWaypoint, moveGroupWaypoint } from './screens/route.js';
 import { currentFlow, renderFlow } from './screens/start.js';
+import { onBackButton } from './platform.js';
 
 const $ = (id) => document.getElementById(id);
 const TABS = [
@@ -93,6 +94,16 @@ setRouteHooks({
 function go(screen) {
   update((s) => { s.ui.screen = screen; });
   window.scrollTo({ top: 0 });
+}
+
+/** Zurück-Taste (Android): erst das Fenster schließen, dann eine Seite zurück, dann zu „Fahrten“. false = nichts mehr offen. */
+function goBack() {
+  const back = $('screen').querySelector('.back');
+  if (sheetIsOpen()) closeSheet();
+  else if (back) back.click();
+  else if (!['rides', 'flow'].includes(document.body.dataset.screen)) go('rides');
+  else return false;
+  return true;
 }
 
 function badges() {
@@ -185,6 +196,7 @@ function init() {
   document.addEventListener('pointerup', releasePointer, true);
   document.addEventListener('pointercancel', releasePointer, true);
   window.addEventListener('resize', () => map?.invalidate());
+  onBackButton(goBack);
   initAccount();
   requestRender();
   startAutoRefresh();

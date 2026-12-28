@@ -11,6 +11,7 @@ import { isAdmin, inGroup } from './account.js';
 import { me, adminSet, freezePastWeeks } from './actions.js';
 import { weeks as deriveRange } from './derived.js';
 import { loadExample } from './example.js';
+import { saveFile } from './platform.js';
 
 let hooks = { render: () => {}, routeReady: () => {} };
 export function setHooks(h) { hooks = { ...hooks, ...h }; }
@@ -403,12 +404,7 @@ export function background() {
 
 export const data = {
   exportData() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `tankrechner-${todayIso()}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    return saveFile(`tankrechner-${todayIso()}.json`, JSON.stringify(state, null, 2), 'application/json').catch((e) => toast(e.message, 'error'));
   },
   importData() {
     if (!isAdmin()) return;
