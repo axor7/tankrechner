@@ -97,7 +97,7 @@ export function setPlan(pid, hin, rueck, rhythm = {}) {
   log(`Rhythmus von ${nameOf(pid)} ab ${fmtDate(from)}: ${RHYTHM_TEXT(rhythm)}${rhythm.mode === 'flex' ? '' : `, ${planText(hin, rueck)}`}`);
 }
 
-// ---------- Abwesenheit (Urlaub, Praktikum …) ----------
+// ---------- Abwesenheit ----------
 
 const ABS_TEXT = { vacation: 'Urlaub', other: 'abwesend' };
 const span = (from, until) => (until && until !== from ? `${fmtDate(from)} – ${fmtDate(until)}${until.slice(0, 4)}` : `${fmtDate(from)}${from.slice(0, 4)}`);
@@ -106,7 +106,7 @@ const span = (from, until) => (until && until !== from ? `${fmtDate(from)} – $
 export function addAbsence(pid, { from, until, reason = 'vacation' }) {
   if (!from) throw new Error('Bitte angeben, ab wann.');
   if (until && until < from) throw new Error('„Bis“ liegt vor „von“.');
-  const a = { id: uid(), from, until: until || from, reason, at: Date.now() };
+  const a = { id: uid(), from, until: until || from, reason: ABS_TEXT[reason] ? reason : 'other', at: Date.now() };
   if (isMe(pid)) updateProfile((d) => { d.absences = [...(d.absences || []), a]; });
   else if (isAdmin()) update((s) => { const p = sharedPerson(s, pid); p.absences = [...(p.absences || []), a]; });
   else deny();

@@ -423,12 +423,14 @@ function loadHistory() {
   logUi = mine;
   loadLog().then((r) => { mine.rows = r; }).catch(() => { mine.failed = true; }).then(() => { if (logUi === mine) rerender(); });
 }
+/** Ältere Einträge nennen noch „krank“, das zeigen wir niemandem mehr. */
+const logText = (action) => String(action || '').replace(/: krank (?=\d)/, ': abwesend ');
 registerSheet('log', () => {
   if (!logUi) loadHistory();
   const { rows, failed } = logUi;
   return sheet({
     title: 'Wer hat was geändert?',
-    body: rows?.length ? list(...rows.slice(0, 100).map((r) => row({ title: h('span', {}, h('strong', {}, r.actor || '?'), ' ', r.action), sub: new Date(r.at).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) })))
+    body: rows?.length ? list(...rows.slice(0, 100).map((r) => row({ title: h('span', {}, h('strong', {}, r.actor || '?'), ' ', logText(r.action)), sub: new Date(r.at).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) })))
       : note(failed ? 'Der Verlauf konnte nicht geladen werden.' : rows ? 'Noch keine Änderungen.' : 'Lädt …'),
   });
 });

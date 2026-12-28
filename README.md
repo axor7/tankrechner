@@ -39,7 +39,7 @@ Handy: drei Reiter unten · Tablet/Computer: Seitenleiste links. Alles Weitere �
 
 Drei Bausteine – gleich für Schüler, Azubis und Arbeitnehmer, für Mitfahrer und Fahrer:
 - **Rhythmus:** *Immer* (feste Wochentage, hin/zurück), *Bestimmte Wochen* (jede 2. Woche, z. B. Wechselschicht – oder Wochen antippen, z. B. Blockunterricht), *Nach Absprache* (kein fester Plan, jede Fahrt einzeln).
-- **Abwesend:** Urlaub, krank, Praktikum von–bis. Wer abwesend ist, zahlt nichts. Ist der Fahrer abwesend, fallen seine Fahrten aus – wer fahren kann, wird unter „Fahrten“ gefragt: **„Übernimmst du?“**. Mit eigenem Auto rechnet die App an diesen Tagen mit dessen Verbrauch und Kraftstoff.
+- **Abwesend:** Urlaub oder anderer Grund, von–bis. „Krank“ gibt es bewusst nicht (Gesundheitsangabe), alte Einträge damit erscheinen als „Abwesend“. Wer abwesend ist, zahlt nichts. Ist der Fahrer abwesend, fallen seine Fahrten aus – wer fahren kann, wird unter „Fahrten“ gefragt: **„Übernimmst du?“**. Mit eigenem Auto rechnet die App an diesen Tagen mit dessen Verbrauch und Kraftstoff.
 - **Fahrfreie Zeiten der Gruppe:** Schulferien und gesetzliche Feiertage (OpenHolidays) als Schalter, dazu eigene Zeiträume (z. B. Betriebsferien). Startwerte je Gruppenart: Schule/Ausbildung = Ferien + Feiertage, Arbeit = nur Feiertage. Das Bundesland erkennt die App aus dem Ziel; es lässt sich unter „Fahrfrei“ ändern. Ein neues Bundesland gilt ab heute, vergangene Wochen bleiben gleich.
 
 Reihenfolge (die jüngere Angabe gewinnt): einzeln eingetragener Tag · Abwesenheit · fahrfreie Zeit · Rhythmus. Trägt sich jemand in den Ferien für einen Tag ein, fährt er.
@@ -65,7 +65,17 @@ Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, e
 - Auto: immer das des Fahrers dieser Fahrt – Verbrauch, Kraftstoff, Verschleiß (ct/km) und auf Wunsch ein fester Spritpreis kommen aus seinem Profil („Ich → Mein Auto“); ohne festen Preis gilt der automatische Preis für diesen Kraftstoff (Tankstellen an der Strecke bzw. Preis der Gruppe). Wer fahren kann, aber kein Auto eingetragen hat, fährt rechnerisch mit dem Auto des Hauptfahrers
 - Kosten je km = Verbrauch × Spritpreis + Verschleiß (z. B. 5,1 l × 1,649 €/l = 8,4 ct + 6 ct = 14,4 ct/km); Änderungen am Auto gelten für die laufende und alle kommenden Wochen
 - Umleitungen und eigene Wegpunkte („hier lang fahren“) sind zusätzliche Punkte der Route (je Richtung, mit Zeitraum oder nur für einen Tag); den Umweg zahlen die, die auf diesem Stück im Auto sitzen – bewusst auch rückwirkend für den gewählten Zeitraum
-- Nichts sonst wirkt rückwirkend: Rhythmus, Fahrer-Plan und Entfernen gelten ab heute; abgeschlossene Wochen werden mit ihren Werten eingefroren; geplante Fahrten werden erst ab dem Tag fällig
+- Nichts sonst wirkt rückwirkend: Rhythmus, Fahrer-Plan, Ferien/Feiertage an/aus und Entfernen gelten ab heute; Rückfahrt an/aus, Adressen, Autos und Preise ab der laufenden Woche; geplante Fahrten werden erst ab dem Tag fällig
+- Abgeschlossene Wochen werden mit ihren Werten eingefroren, sobald ein Admin die App offen hat, und immer **vor** der ersten Änderung eines Admins. Wer die Gruppe verlässt, zählt bis zu diesem Tag weiter mit
+- „ca.“ vor einem Betrag heißt: Kilometer (noch) geschätzt. Fehlende Strecken lädt die App nach, auch für ältere Wochen
+- Autogas und Erdgas haben keinen automatischen Preis, deshalb braucht so ein Auto einen festen. Preise nimmt die App nur zwischen 0,50 und 4 € an
+
+### Wie Zahlungen zählen
+
+- „Ich habe bezahlt“ meldet den Betrag, der in diesem Moment offen war. Bestätigt wird genau dieser Betrag, auch wenn sich die Woche danach noch ändert
+- „Nein“ beim Bestätigen verwirft nur die neue Meldung, früher Bestätigtes bleibt stehen
+- Zu viel Bezahltes wird mit offenen Wochen derselben Person verrechnet; bleibt mehr als 1 € übrig, steht es als Rückzahlung unter „Geld“
+- Bezahlt ein Admin jemanden ohne App (oder ist gar kein Konto im Spiel), zählt die Zahlung sofort, weil niemand bestätigen kann
 
 ## Fahrgemeinschaft mit Login
 
@@ -141,6 +151,8 @@ index.html            Gerüst: Seitenleiste, Bildschirm, Karte (nur „Strecke�
 css/app.css           Gestaltung (Farben hell/dunkel, Bausteine, Fenster, Abläufe)
 js/main.js            Start, Navigation, Zeichnen, Karte auf „Strecke“
 js/kit.js             Bausteine: Kopf, Abschnitt, Liste, Zeile, Schalter, Segmente, Knöpfe, Hinweise, Personen-Kreise, Fenster
+js/typing.js          Zeichnet ein Fenster erst neu, wenn gerade niemand darin tippt
+js/back.js            Zurück-Taste und Zurück-Wischen: Fenster zu, eine Seite zurück, erst dann App verlassen
 js/plan.js            Texte zu Tagen, Rhythmus, Abwesenheit, Abholzeiten, fehlende Fahrer
 js/engine.js          Routen, Ausweichrouten, Sperrungen & Baustellen (inkl. „betrifft uns wirklich?“), Ferien laden, Daten sichern/laden
 js/fuel.js            Spritpreis: Tankstellen an der Strecke, automatisch aktualisieren, beste Tankzeit
@@ -156,7 +168,7 @@ js/derived.js         Berechnete Werte (Wochen, Beträge, Bestätigungen)
 js/dayroute.js        Strecke eines Tages (Halte, Zeiten, km je Stück, Auto), übliche Route zum Vergleich, Wochen für „Fahrten“
 js/minimap.js         Kleine Karte im Tag-Fenster
 js/calc.js            Kosten & Aufteilung, Abholzeiten (getestet)
-js/debts.js           Offene Beträge je Woche (getestet)
+js/debts.js           Offene Beträge je Woche, Zahlungen und Verrechnung (getestet)
 js/holidays.js        Bundesland aus dem Ziel, Ferien- und Feiertagslisten übernehmen (getestet)
 js/sync.js            Synchronisation mit Konfliktbehandlung und sicherem Gruppenwechsel (getestet)
 js/merge.js           Zwei Stände zusammenführen (getestet)
