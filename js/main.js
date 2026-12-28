@@ -1,11 +1,12 @@
 // Start der App: drei Bereiche (Fahrten, Geld, Gruppe) + Strecke als Unterseite, Abläufe im Vollbild,
 // Karte nur auf der Strecke. Bei jeder Änderung wird der sichtbare Bildschirm neu gezeichnet.
-import { state, update, subscribe, personById } from './state.js';
+import { state, update, subscribe, personById, onSaveFailed } from './state.js';
 import { reverseGeocode } from './api.js';
 import { MapView } from './map.js';
 import { initAccount, inGroup, isAdmin, isLoggedIn, claims, newClaims, groupName, syncState, hasUnsent, refreshGroups } from './account.js';
 import { me, adminSet, setAddress } from './actions.js';
 import { myBalance, toConfirm } from './derived.js';
+import { initBack } from './back.js';
 import { setupVersion } from './version.js';
 import { startAutoRefresh } from './fuel.js';
 import { setHooks, background, ensureHolidays, fullStops, displayRoute, routeDir, routeInfo, getTraffic, getSuggestions, loadTraffic, mapIncidents, resetGroupCaches, startTrafficRefresh } from './engine.js';
@@ -96,14 +97,13 @@ function go(screen) {
   window.scrollTo({ top: 0 });
 }
 
-/** Zurück-Taste (Android): erst das Fenster schließen, dann eine Seite zurück, dann zu „Fahrten“. false = nichts mehr offen. */
+const backButton = () => $('screen').querySelector('.back');
+/** Ist etwas offen, das „Zurück“ schließen soll? (Fenster, Unterseite, anderer Reiter als „Fahrten“) */
+const canGoBack = () => sheetIsOpen() || !!backButton() || !['rides', 'flow'].includes(document.body.dataset.screen);
 function goBack() {
-  const back = $('screen').querySelector('.back');
   if (sheetIsOpen()) closeSheet();
-  else if (back) back.click();
-  else if (!['rides', 'flow'].includes(document.body.dataset.screen)) go('rides');
-  else return false;
-  return true;
+  else if (backButton()) backButton().click();
+  else go('rides');
 }
 
 function badges() {
@@ -190,7 +190,10 @@ function init() {
     render: requestRender,
     routeReady: () => { if (state.ui.screen === 'route' && map) { const dir = routeDir(); map.fit(fullStops(dir), displayRoute(dir)); } },
   });
-  initSheets();
+  initSheets(requestRender);
+  // App: Zurück-Taste von Android, Website: Browserverlauf
+  if (!onBackButton(() => { const open = canGoBack(); if (open) goBack(); return open; })) initBack({ canGoBack, goBack });
+  onSaveFailed(() => toast('Der Speicher auf diesem Gerät ist voll. Bitte schaffe etwas Platz, sonst gehen Eingaben verloren.', 'error'));
   subscribe(requestRender);
   document.addEventListener('account-changed', requestRender);
   // Gruppe gewechselt: Fenster zu, Zwischenstände (Vorschläge, Verkehrsmeldungen, Karte) der vorigen Gruppe verwerfen
@@ -204,7 +207,6 @@ function init() {
   document.addEventListener('pointerup', releasePointer, true);
   document.addEventListener('pointercancel', releasePointer, true);
   window.addEventListener('resize', () => map?.invalidate());
-  onBackButton(goBack);
   initAccount();
   requestRender();
   startAutoRefresh();

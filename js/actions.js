@@ -1,9 +1,10 @@
 // Alle Änderungen an einer Stelle: prüft die Rechte, speichert im eigenen Profil (Mitfahrer)
 // oder in den gemeinsamen Daten (Admin) und schreibt ins Änderungsprotokoll.
-import { state, update, model, personById, todayIso, uid, COLORS } from './state.js';
-import { inGroup, isAdmin, myPersonId, updateProfile, log, saveAccountData, accountData } from './account.js';
-import { withPlanVersion, planFor, planOn, absenceOn } from './model.js';
-import { mondayOf, addDays, isoWeek } from './calc.js';
+import { state, update, model, personById, todayIso, uid, weekSnap, onBeforeChange, COLORS } from './state.js';
+import { inGroup, isAdmin, myPersonId, updateProfile, log, saveAccountData, accountData, claims, dataReady } from './account.js';
+import { withPlanVersion, planFor, planOn, absenceOn, driverAt, mergePersons, paymentStates, withBefore } from './model.js';
+import { mondayOf, addDays, isoWeek, DIRECTIONS } from './calc.js';
+import { switched } from './holidays.js';
 import { fmtDate } from './ui.js';
 import { applyPriceMode } from './fuel.js';
 
@@ -19,6 +20,17 @@ export function me() {
 
 const isMe = (pid) => inGroup() && pid === myPersonId();
 const deny = () => { throw new Error('Das darf nur ein Admin ändern.'); };
+
+/** Beginn dieser Woche (ms) – für Angaben, die sich merken, was in der Vorwoche galt. */
+const weekStart = () => new Date(`${mondayOf(todayIso())}T00:00:00`).getTime();
+
+/** Literpreis prüfen: Ein Tippfehler (175 statt 1,75) verfälscht sonst die Abrechnung der ganzen Gruppe. null: kein Preis. */
+export function checkedPrice(value) {
+  if (value == null || value === '') return null;
+  const v = Number(value);
+  if (!(v >= 0.5 && v <= 4)) throw new Error('Bitte den Preis pro Liter prüfen, z. B. 1,75 €.');
+  return v;
+}
 
 /** Selbst angelegte Person eines Mitfahrers in die gemeinsamen Daten übernehmen (damit der Admin sie bearbeiten kann). */
 function sharedPerson(s, pid) {
@@ -52,15 +64,15 @@ export function setDayOff(date, off) {
   log(`${dayText(date)} ${off ? 'als freier Tag markiert (keine Fahrt)' : 'wieder als Fahrtag'}`);
 }
 
-/** Admin: anderer Fahrer an einem Tag */
+/** Admin: anderer Fahrer an einem Tag. pid null: wieder wie im Fahrer-Plan. */
 export function setDriver(date, dir, pid) {
   if (!isAdmin()) deny();
   update((s) => {
     const day = (s.days[date] ||= {});
     day.driver ||= {};
-    if (pid && pid !== s.defaultDriver) day.driver[dir] = pid; else delete day.driver[dir];
+    if (pid && pid !== driverAt(s, date)) day.driver[dir] = pid; else delete day.driver[dir];
   });
-  log(`Fahrer am ${dayText(date)} (${dir === 'hin' ? 'Hin' : 'Zurück'}): ${nameOf(pid)}`);
+  log(`Fahrer am ${dayText(date)} (${dir === 'hin' ? 'Hin' : 'Zurück'}): ${pid ? nameOf(pid) : 'wie geplant'}`);
 }
 
 // ---------- Regelplan ----------
@@ -85,16 +97,16 @@ export function setPlan(pid, hin, rueck, rhythm = {}) {
   log(`Rhythmus von ${nameOf(pid)} ab ${fmtDate(from)}: ${RHYTHM_TEXT(rhythm)}${rhythm.mode === 'flex' ? '' : `, ${planText(hin, rueck)}`}`);
 }
 
-// ---------- Abwesenheit (Urlaub, krank …) ----------
+// ---------- Abwesenheit ----------
 
-const ABS_TEXT = { vacation: 'Urlaub', sick: 'krank', other: 'abwesend' };
+const ABS_TEXT = { vacation: 'Urlaub', other: 'abwesend' };
 const span = (from, until) => (until && until !== from ? `${fmtDate(from)} – ${fmtDate(until)}${until.slice(0, 4)}` : `${fmtDate(from)}${from.slice(0, 4)}`);
 
 /** Abwesenheit eintragen: an diesen Tagen fährt die Person nicht (zahlt nichts); ist sie Fahrer, fallen ihre Fahrten aus. */
 export function addAbsence(pid, { from, until, reason = 'vacation' }) {
   if (!from) throw new Error('Bitte angeben, ab wann.');
   if (until && until < from) throw new Error('„Bis“ liegt vor „von“.');
-  const a = { id: uid(), from, until: until || from, reason, at: Date.now() };
+  const a = { id: uid(), from, until: until || from, reason: ABS_TEXT[reason] ? reason : 'other', at: Date.now() };
   if (isMe(pid)) updateProfile((d) => { d.absences = [...(d.absences || []), a]; });
   else if (isAdmin()) update((s) => { const p = sharedPerson(s, pid); p.absences = [...(p.absences || []), a]; });
   else deny();
@@ -135,10 +147,20 @@ export function volunteerDrive(pid, dates, on = true) {
         day.people ||= {};
         for (const dir of dirs) { if (on) day.driver[dir] = pid; else delete day.driver[dir]; }
         if (on) day.people[pid] = { ...(day.people[pid] || {}), ...Object.fromEntries(dirs.map((dir) => [dir, true])), at };
+        else delete day.people[pid]; // wieder wie im Rhythmus
       }
     });
   } else deny();
   log(`${nameOf(pid)} ${on ? 'fährt' : 'fährt doch nicht'} als Fahrer: ${dates.map((d) => fmtDate(d)).join(', ')}`);
+}
+
+/** „Doch nicht fahren“: Zusage für diesen Tag zurücknehmen. Hat mich ein Admin eingetragen, kann ich als Mitfahrer nur ganz absagen. */
+export function stopDriving(pid, date) {
+  const info = model().dayInfo(date);
+  const dirs = model().dirs.filter((dir) => info.driver[dir] === pid);
+  if (!inGroup() || dirs.some((dir) => info.substitute[dir])) volunteerDrive(pid, [date], false);
+  else if (isAdmin()) for (const dir of dirs) setDriver(date, dir, null);
+  else setDay(pid, date, Object.fromEntries(dirs.map((dir) => [dir, false])));
 }
 
 /**
@@ -153,13 +175,13 @@ export function setDriverInfo(pid, { drives, car } = {}) {
     consumption: Number(car.consumption),
     fuel: car.fuel || state.car.fuel,
     extraPerKm: Number(car.extraPerKm) > 0 ? Number(car.extraPerKm) : 0,
-    price: Number(car.price) > 0 ? Number(car.price) : null,
+    price: checkedPrice(car.price),
   } : null;
   const patch = (o) => {
     if (drives !== undefined) o.drives = { value: !!drives, at };
     if (car !== undefined) o.car = clean ? { ...clean, at } : { consumption: 0, at };
   };
-  if (isMe(pid)) updateProfile((d) => patch(d));
+  if (isMe(pid)) updateProfile((d) => { const old = d.car; patch(d); if (car !== undefined) d.car = withBefore(old, d.car, weekStart()); });
   else if (isAdmin()) update((s) => patch(sharedPerson(s, pid)));
   else deny();
   // Hauptfahrer: Auto der Gruppe mitziehen (Ersatz für Fahrer ohne eigenes Auto, Kraftstoff für die Tankstellen-Preise)
@@ -216,10 +238,8 @@ export function setFreeDays(kind, enabled) {
   if (!isAdmin()) deny();
   const today = todayIso();
   update((s) => {
-    const hol = { ...(s.holidays || {}) };
-    if (kind === 'public') hol.public = { ...(hol.public || {}), enabled, from: enabled ? today : hol.public?.from, fetchedAt: 0 };
-    else Object.assign(hol, { enabled, from: enabled ? today : hol.from, fetchedAt: 0 });
-    s.holidays = hol;
+    const hol = s.holidays || {};
+    s.holidays = kind === 'public' ? { ...hol, public: switched(hol.public, enabled, today) } : switched(hol, enabled, today);
   });
   log(`${kind === 'public' ? 'Feiertage' : 'Schulferien'} ${enabled ? 'fahrfrei' : 'wieder normale Fahrtage'}`);
 }
@@ -228,7 +248,7 @@ export function setFreeDays(kind, enabled) {
 
 export function setAddress(pid, addr) {
   const value = addr ? { label: addr.label, lat: addr.lat, lng: addr.lng, at: Date.now() } : { label: '', lat: null, lng: null, at: Date.now() };
-  if (isMe(pid)) updateProfile((d) => { d.address = value; });
+  if (isMe(pid)) updateProfile((d) => { d.address = withBefore(d.address, value, weekStart()); });
   else if (isAdmin()) update((s) => { sharedPerson(s, pid).address = value; });
   else deny();
   if (pid === me() && addr?.lat != null) saveAccountData({ address: addr }); // geht in jede neue Gruppe mit
@@ -252,8 +272,9 @@ export function setMyName(name) {
 }
 
 /** Auto der Gruppe (Admin) – merkt sich Verbrauch, Kraftstoff und Preis auch im Konto (für neue Gruppen). */
-export function setGroupCar({ consumption, fuel, price }) {
+export function setGroupCar({ consumption, fuel, price: entered }) {
   if (!isAdmin()) deny();
+  const price = checkedPrice(entered);
   update((s) => {
     if (consumption != null) s.car.consumption = consumption;
     if (fuel) s.car.fuel = fuel;
@@ -279,35 +300,57 @@ export function applyAccountDefaults() {
 
 // ---------- Zahlungen ----------
 
-/** Als bezahlt melden bzw. zurücknehmen. items: [{ key, amount, from, to, week }] */
+/** Wer bestätigt eine Zahlung, die ein Admin für sich selbst meldet? Ohne Fahrgemeinschaft oder ohne Konto des Empfängers niemand: Sie gilt sofort. */
+const needsConfirm = (d) => inGroup() && (!isAdmin() || claims().has(d.to));
+const euro = (v) => v.toFixed(2).replace('.', ',');
+
+/**
+ * Als bezahlt melden bzw. zurücknehmen. items: [{ key, from, to, week, amount, due?, settle?, reported? }] (aus withPayments)
+ * Eingetragen wird die Summe für die Woche (settle), nicht nur der letzte Rest.
+ */
 export function markPaid(items, paid = true, via = null) {
   const at = Date.now();
   const mine = me();
-  const entry = (d) => (paid ? { amount: d.amount, at, by: nameOf(mine), pid: mine, ...(via ? { via } : {}) } : { revoked: true, at, by: nameOf(mine), pid: mine });
+  const states = paymentStates(state.payments, state.profiles);
+  const entry = (d) => {
+    const own = d.from === mine && needsConfirm(d);
+    return {
+      ...(paid ? { amount: d.settle ?? d.amount, ...(via ? { via } : {}) } : { revoked: true }), at, by: nameOf(mine),
+      ...(d.from !== mine || own ? { pid: mine } : {}),
+      ...(own && isAdmin() ? { confirmed: states[d.key]?.confirmed || 0 } : {}), // sein Eintrag ersetzt den der Bestätigung
+    };
+  };
   if (isAdmin()) {
-    update((s) => { for (const d of items) s.payments[d.key] = entry(d); });
+    const entries = items.map((d) => [d.key, entry(d)]);
+    update((s) => { for (const [key, e] of entries) s.payments[key] = e; });
   } else if (items.every((d) => d.from === mine || d.to === mine)) {
     updateProfile((p) => { p.paid ||= {}; for (const d of items) p.paid[d.key] = entry(d); });
   } else deny();
-  const sum = items.reduce((a, d) => a + d.amount, 0).toFixed(2).replace('.', ',');
+  const sum = euro(items.reduce((a, d) => a + ((paid ? d.due : d.reported) ?? d.amount), 0));
   const who = [...new Set(items.map((d) => nameOf(d.from)))].join(', ');
-  const reported = paid && items.every((d) => d.from === mine);
+  const reported = paid && items.every((d) => d.from === mine && needsConfirm(d));
   const VIA = { cash: 'bar', paypal: 'PayPal', bank: 'Überweisung' };
   log(paid ? `${who}: ${sum} € ${reported ? 'als bezahlt gemeldet' : 'als bezahlt markiert'}${via ? ` (${VIA[via] || via})` : ''} (${items.length} ${items.length === 1 ? 'Woche' : 'Wochen'})` : `${who}: „bezahlt“ zurückgenommen (${sum} €)`);
   return reported; // true: wartet noch auf Bestätigung
 }
 
-/** Empfänger (oder Admin für jemand ohne Konto): gemeldete Zahlung bestätigen oder ablehnen. */
+/** Darf ich diese bestätigte Zahlung zurücknehmen? Der Empfänger immer, ein Admin nicht bei seiner eigenen (außer der Empfänger hat kein Konto). */
+export const canUndo = (d) => d.to === me() || (isAdmin() && (d.from !== me() || !needsConfirm(d)));
+
+/** Empfänger (oder Admin für jemand ohne Konto): gemeldete Zahlung bestätigen oder ablehnen. items aus toConfirm – es zählt der gemeldete Betrag. */
 export function confirmPayment(items, ok) {
   const at = Date.now();
   const mine = me();
-  const entry = (d) => (ok ? { amount: d.amount, at, by: nameOf(mine), pid: mine, ...(d.pending?.via ? { via: d.pending.via } : {}) } : { rejected: true, at, by: nameOf(mine), pid: mine });
+  const entry = (d) => ({
+    ...(ok ? { amount: d.pending.amount, ...(d.pending.via ? { via: d.pending.via } : {}) } : { rejected: true, confirmed: d.pending.confirmed || 0 }),
+    at, by: nameOf(mine), ...(d.from !== mine ? { pid: mine } : {}),
+  });
   if (items.every((d) => d.to === mine) && !isAdmin()) {
     updateProfile((p) => { p.paid ||= {}; for (const d of items) p.paid[d.key] = entry(d); });
   } else if (isAdmin()) {
     update((s) => { for (const d of items) s.payments[d.key] = entry(d); });
   } else deny();
-  const sum = items.reduce((a, d) => a + d.open, 0).toFixed(2).replace('.', ',');
+  const sum = euro(items.reduce((a, d) => a + d.amount, 0));
   log(`${nameOf(items[0].from)} → ${nameOf(items[0].to)}: ${sum} € ${ok ? 'Zahlung bestätigt' : 'Zahlung nicht erhalten'}`);
 }
 
@@ -343,7 +386,7 @@ export function removePerson(pid) {
   const start = m.startDate();
   const today = todayIso();
   let rodeBefore = false;
-  if (start) for (let d = start; d < today && !rodeBefore; d = addDays(d, 1)) rodeBefore = m.dirs.some((dir) => m.rides(pid, d, dir));
+  if (start) for (let d = start; d < today && !rodeBefore; d = addDays(d, 1)) rodeBefore = DIRECTIONS.some((dir) => m.rides(pid, d, dir));
   update((s) => {
     if (rodeBefore) {
       const p = sharedPerson(s, pid);
@@ -356,7 +399,7 @@ export function removePerson(pid) {
       s.persons = s.persons.filter((x) => x.id !== pid);
       for (const day of Object.values(s.days)) {
         if (day.people) delete day.people[pid];
-        for (const dir of ['hin', 'rueck']) if (day.driver?.[dir] === pid) delete day.driver[dir];
+        for (const dir of DIRECTIONS) if (day.driver?.[dir] === pid) delete day.driver[dir];
       }
     }
     // Wer schon mitgefahren ist, behält seinen Platz in der Reihenfolge: sonst änderte sich die Route der laufenden Woche rückwirkend
@@ -550,15 +593,27 @@ export function adminSet(fn, text) {
 
 // ---------- Wochen einfrieren ----------
 
-/** Abgeschlossene Wochen mit den aktuellen Werten festhalten (nur Admin). */
-export function freezePastWeeks(liveSnap) {
-  if (!isAdmin()) return;
+let freezing = false;
+/**
+ * Abgeschlossene Wochen mit ihren Werten festhalten (nur Admin) – im Hintergrund und vor jeder Änderung, damit sie nie mehr
+ * rückwirkend gilt. Gerechnet wird in der Änderung selbst: Kommt der Serverstand dazwischen, zählt der.
+ */
+export function freezePastWeeks() {
+  if (freezing || !isAdmin() || !dataReady()) return;
   const start = model().startDate();
   if (!start) return;
-  const current = mondayOf(todayIso());
-  const missing = [];
-  for (let m = mondayOf(start); m < current; m = addDays(m, 7)) if (state.weeks[m]?.snap?.v !== 2) missing.push(m);
-  if (!missing.length) return;
-  const snap = liveSnap();
-  update((s) => { for (const m of missing) s.weeks[m] = { snap: { ...snap } }; }, { render: false });
+  const open = (s) => {
+    const out = [];
+    for (let m = mondayOf(start), end = mondayOf(todayIso()); m < end; m = addDays(m, 7)) if (s.weeks[m]?.snap?.v !== 2) out.push(m);
+    return out;
+  };
+  if (!open(state).length) return;
+  freezing = true;
+  try {
+    update((s) => {
+      const persons = mergePersons(s.persons, s.profiles);
+      for (const m of open(s)) s.weeks[m] = { snap: weekSnap(s, persons, m) };
+    }, { render: false });
+  } finally { freezing = false; }
 }
+onBeforeChange(freezePastWeeks);

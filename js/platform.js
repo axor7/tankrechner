@@ -10,8 +10,8 @@ export const publicUrl = () => (app() ? WEBSITE : `${location.origin}${location.
 /** Versionsnummer der installierten App, auf der Website null. */
 export const appVersion = () => app()?.version || null;
 
-/** Zurück-Taste bzw. Zurück-Wischen (Android). fn gibt true zurück, wenn es etwas zu schließen gab. */
-export function onBackButton(fn) { app()?.onBackButton(fn); }
+/** Zurück-Taste bzw. Zurück-Wischen in der App. fn gibt true zurück, wenn es etwas zu schließen gab. Website: false, dort gilt back.js. */
+export function onBackButton(fn) { app()?.onBackButton(fn); return !!app(); }
 
 /** Datei auf dem Gerät speichern (Website: Download, App: Speicherort auswählen). */
 export async function saveFile(name, text, type) {

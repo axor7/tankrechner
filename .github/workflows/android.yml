@@ -3,7 +3,7 @@ name: Android
 on:
   workflow_dispatch:
   push:
-    paths: ['index.html', 'android/**', 'app/**', 'scripts/build-app.js', 'capacitor.config.json', 'package-lock.json', '.github/android/**', '.github/workflows/android.yml']
+    paths: ['index.html', 'js/platform.js', 'js/back.js', 'android/**', 'app/**', 'scripts/build-app.js', 'capacitor.config.json', 'package-lock.json', '.github/android/**', '.github/workflows/android.yml']
 permissions:
   contents: read
 jobs:

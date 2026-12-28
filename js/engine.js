@@ -1,6 +1,6 @@
 // Arbeit im Hintergrund (ohne Oberfläche): Route und beste Abholreihenfolge, Teilstrecken für die Abrechnung,
 // Sperrungen & Baustellen, Ausweichrouten, Schulferien/Feiertage, Wochen einfrieren, Daten sichern.
-import { state, update, model, personById, allRoutes, liveSnap, todayIso, replaceState, defaultState, dataGen } from './state.js';
+import { state, update, model, personById, allRoutes, todayIso, replaceState, defaultState, dataGen } from './state.js';
 import { reverseGeocode, fetchRoute, fetchRouteInfo, valhallaRoute, optimizeOrder, stateAt, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
 import { regionKey, regionOpen, withRegion, mergePeriods, stateName } from './holidays.js';
 import { plannedStops, routeKey, mondayOf, addDays, hasOwners, insertDetours } from './calc.js';
@@ -10,7 +10,7 @@ import { debounce, toast } from './ui.js';
 import { autobahnRefs, roadEvents, alongRoute, isCurrent, isClosure, timeStatus, cleanTitle } from './traffic.js';
 import { isAdmin, inGroup, claims } from './account.js';
 import { me, adminSet, freezePastWeeks } from './actions.js';
-import { weeks as deriveRange } from './derived.js';
+import { weeks as deriveRange, firstMonday } from './derived.js';
 import { loadExample } from './example.js';
 import { parseBackup, backupQuestion } from './backup.js';
 import { saveFile } from './platform.js';
@@ -329,14 +329,17 @@ export const mapIncidents = (dir) => [...(traffic[dir] || []).filter((it) => !is
 
 // ---------- Teilstrecken für einzelne Fahrten nachladen ----------
 
-const inflight = new Set();
-const failed = new Set();
+const RETRY_MS = 10 * 60e3;
+const failed = new Map(); // Stoppfolge → wann es nicht geklappt hat
+let missingBusy = false;
+/** Strecken aller Wochen laden, für die es nur geschätzte Kilometer gibt – kommende und jüngste zuerst. */
 export const ensureRoutes = debounce(async () => {
+  if (missingBusy) return; // am Ende wird noch einmal nachgesehen
   const t0 = todayIso();
-  const ws = deriveRange(addDays(mondayOf(t0), -14), addDays(mondayOf(t0), 35));
+  const ws = deriveRange(firstMonday(), addDays(mondayOf(t0), 35));
   const missing = new Map();
   const known = allRoutes();
-  for (const w of Object.values(ws)) {
+  for (const [, w] of Object.entries(ws).sort(([a], [b]) => b.localeCompare(a))) {
     for (const d of Object.values(w.days)) {
       for (const dir of ['hin', 'rueck']) {
         const t = d[dir];
@@ -344,23 +347,28 @@ export const ensureRoutes = debounce(async () => {
         const stops = plannedStops(t, t.snap, dir);
         if (stops.length < 2) continue;
         const k = routeKey(stops);
-        if (!known[k] && !(t.snap.routes || {})[k] && !inflight.has(k) && !failed.has(k)) missing.set(k, stops);
+        if (!known[k] && !(t.snap.routes || {})[k] && Date.now() - (failed.get(k) || 0) > RETRY_MS) missing.set(k, stops);
       }
     }
   }
+  if (!missing.size) return;
   const gen = dataGen();
-  for (const [k, stops] of missing) {
-    if (gen !== dataGen()) return;
-    inflight.add(k);
-    try {
-      const [r] = await fetchRoute(stops);
-      if (gen !== dataGen()) return;
-      const legs = r.legs.map((l) => ({ km: Math.round(l.distance / 100) / 10, min: l.duration / 60 }));
-      update((s) => {
-        s.localRoutes = { ...(s.localRoutes || {}), [k]: legs };
-        if (isAdmin()) s.routeCache = { ...(s.routeCache || {}), [k]: legs };
-      });
-    } catch { failed.add(k); } finally { inflight.delete(k); }
+  missingBusy = true;
+  try {
+    for (const [k, stops] of missing) {
+      try {
+        const [r] = await fetchRoute(stops);
+        if (gen !== dataGen()) return;
+        const legs = r.legs.map((l) => ({ km: Math.round(l.distance / 100) / 10, min: l.duration / 60 }));
+        update((s) => {
+          s.localRoutes = { ...(s.localRoutes || {}), [k]: legs };
+          if (isAdmin()) s.routeCache = { ...(s.routeCache || {}), [k]: legs };
+        });
+      } catch { if (gen !== dataGen()) return; failed.set(k, Date.now()); }
+    }
+  } finally {
+    missingBusy = false;
+    ensureRoutes();
   }
 }, 600);
 
@@ -425,7 +433,7 @@ export async function ensureHolidays() {
   if (state.holidays?.region !== hol.region) ensureHolidays(); // inzwischen umgestellt
 }
 
-export const freezeLater = debounce(() => freezePastWeeks(liveSnap), 1500);
+export const freezeLater = debounce(freezePastWeeks, 1500);
 
 /** Nach jeder Änderung: was im Hintergrund nachzuholen ist. */
 export function background() {
