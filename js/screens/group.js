@@ -638,7 +638,7 @@ registerSheet('about', () => sheet({
       row({ title: 'Einrichtung erneut starten', onClick: () => { closeSheet(); adminSet((s) => { s.setupDone = false; s.ui.setupStep = 0; }); } }),
       row({ title: 'Alles löschen', tone: 'bad', onClick: data.reset })) : null,
     note(formatVersion(loadedVersion())),
-    note('Ohne Konto bleiben alle Daten auf diesem Gerät. Karte © OpenStreetMap-Mitwirkende · Routen OSRM & Valhalla (FOSSGIS) · Adresssuche Photon · Spritpreise tankerkoenig.de (CC BY 4.0) · Verkehrsmeldungen Autobahn GmbH des Bundes · Ferien & Feiertage OpenHolidays · QR-Code qrcode-generator (MIT) · Symbole Lucide (ISC)'),
+    note('Gemeinsame Gruppen liegen auf dem Server, auch wenn du ohne Konto mitfährst. Alles andere bleibt auf diesem Gerät. Karte © OpenStreetMap-Mitwirkende · Routen OSRM & Valhalla (FOSSGIS) · Adresssuche Photon · Spritpreise tankerkoenig.de (CC BY 4.0) · Verkehrsmeldungen Autobahn GmbH des Bundes · Ferien & Feiertage OpenHolidays · QR-Code qrcode-generator (MIT) · Symbole Lucide (ISC)'),
   ],
 }));
 
