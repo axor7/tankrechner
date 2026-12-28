@@ -1,5 +1,6 @@
 name: Tests
-on: [push, pull_request]
+# Nur von Hand (Actions → Tests → Run workflow). Getestet wird auf dem eigenen Rechner: npm test
+on: workflow_dispatch
 jobs:
   test:
     runs-on: ubuntu-latest
