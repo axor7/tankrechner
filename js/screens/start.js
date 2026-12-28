@@ -3,7 +3,7 @@
 import { state, update, personById, activePersons, todayIso } from '../state.js';
 import { FUELS } from '../calc.js';
 import { hasPlan } from '../model.js';
-import { inGroup, isAdmin, isLoggedIn, claims, claimPerson, claimNew, myProfile, updateProfile, hasPendingJoin, pendingClaim, clearClaimOffer, parseJoin, setPendingJoin, joinWith, signIn, signUp, signOut, requestPasswordReset, setNewPassword, isRecovering, cancelRecovery, accountReady,
+import { inGroup, isAdmin, isLoggedIn, isGuest, claims, claimPerson, claimNew, myProfile, updateProfile, hasPendingJoin, pendingClaim, clearClaimOffer, parseJoin, setPendingJoin, joinWith, signIn, signUp, leaveSignIn, requestPasswordReset, setNewPassword, isRecovering, cancelRecovery, accountReady,
   switchingTo, localHasData, allGroups, switchGroup, createGroup, isFreshGroup, cancelNewGroup, groupSetupDone, leaveGroup, groupName, myName, accountData } from '../account.js';
 import { me, setAddress, setMyName, addPerson, adminSet, setGroupCar, applyAccountDefaults } from '../actions.js';
 import { openPairs } from '../derived.js';
@@ -11,6 +11,7 @@ import { data } from '../engine.js';
 import { addressInput } from '../address.js';
 import { h, icon, appMark, list, row, btn, field, avatar, attempt, toast } from '../kit.js';
 import { rhythmEditor } from './rides.js';
+import { signInWays, askSignOut } from './signin.js';
 import { nameOf, shortLabel, rhythmText } from '../plan.js';
 import { stateName } from '../holidays.js';
 import { fmtEuro } from '../ui.js';
@@ -39,8 +40,8 @@ export function currentFlow() {
   if (isRecovering()) return 'newpass';
   const f = state.ui.flow;
   if (['login', 'register', 'forgot', 'password'].includes(f)) return f;
-  if (f === 'newgroup' && isLoggedIn()) return f;
-  if (hasPendingJoin() && !isLoggedIn()) return 'register';
+  if (f === 'newgroup' && isLoggedIn()) return isGuest() ? 'register' : f; // gründen geht nur mit Konto
+  if (hasPendingJoin() && (!isLoggedIn() || (isGuest() && !inGroup()))) return 'register';
   // Angemeldet, aber gerade in keiner Gruppe (und nichts auf dem Gerät): Übersicht statt leerer Einrichtung
   if (isLoggedIn() && !inGroup() && !localHasData()) return 'hub';
   if (!state.ui.welcomeDone && !inGroup() && !hasPendingJoin()) return 'welcome';
@@ -76,7 +77,7 @@ function hub() {
       btn('Neue Gruppe erstellen', { kind: 'primary', full: true, ic: 'plus', onClick: () => update((s) => { s.ui.flow = 'newgroup'; }) }),
       joinForm(hubUi),
     ],
-    foot: h('button', { type: 'button', class: 'link-btn', onclick: () => attempt(signOut) }, 'Abmelden'),
+    foot: h('button', { type: 'button', class: 'link-btn', onclick: askSignOut }, 'Abmelden'),
   });
 }
 
@@ -139,6 +140,7 @@ function welcome() {
       h('p', { class: 'flow-text' }, 'Fahrgemeinschaft planen und Spritkosten fair teilen.')),
     h('div', { class: 'welcome-actions' },
       btn('Ich fahre', { kind: 'primary', full: true, ic: 'car', onClick: () => update((s) => { s.ui.welcomeDone = true; s.ui.setupStep = 0; }) }),
+      h('p', { class: 'or' }, 'Bin nur Mitfahrer'),
       h('form', { class: 'join-box', onsubmit: (e) => {
         e.preventDefault();
         const j = parseJoin(joinCode);
@@ -160,6 +162,8 @@ const closeFlow = () => update((s) => { s.ui.flow = null; });
 
 function auth(flow) {
   const register = flow === 'register';
+  const upgrade = isGuest() && !hasPendingJoin(); // aus „ohne Konto“ wird ein Konto
+  if (upgrade) form.name ||= accountData().name;
   const submit = (e) => {
     e.preventDefault();
     form.busy = true; rerender();
@@ -167,20 +171,21 @@ function auth(flow) {
       if (register) await signUp(form.name, form.email, form.password);
       else await signIn(form.email, form.password);
       form.password = '';
-      update((s) => { s.ui.flow = null; s.ui.welcomeDone = true; });
+      if (upgrade) toast('Dein Konto ist angelegt', 'ok');
+      leaveSignIn();
     }).finally(() => { form.busy = false; rerender(); });
   };
   return page({
     back: closeFlow,
-    title: register ? 'Konto anlegen' : 'Anmelden',
-    text: hasPendingJoin() ? 'Du wurdest eingeladen. Mit einem Konto bist du gleich dabei.' : register ? 'Damit ihr die Fahrgemeinschaft gemeinsam nutzt.' : null,
-    body: h('form', { class: 'stack', id: 'auth-form', onsubmit: submit },
+    title: !register ? 'Anmelden' : hasPendingJoin() ? 'Du bist eingeladen' : 'Konto anlegen',
+    text: hasPendingJoin() ? 'Noch ein Schritt, dann bist du dabei.' : upgrade ? (state.ui.flow === 'newgroup' ? 'Zum Gründen brauchst du ein Konto.' : 'Dein Platz und deine Einträge bleiben.') : register ? 'Damit ihr die Fahrgemeinschaft gemeinsam nutzt.' : null,
+    body: [signInWays(), h('form', { class: 'stack', id: 'auth-form', onsubmit: submit },
       register ? field('Dein Name', h('input', { type: 'text', required: true, autocomplete: 'name', value: form.name, oninput: (e) => { form.name = e.target.value; } })) : null,
       field('E-Mail', h('input', { type: 'email', required: true, autocomplete: 'email', value: form.email, oninput: (e) => { form.email = e.target.value; } })),
       field('Passwort', h('input', { type: 'password', required: true, minlength: 6, autocomplete: register ? 'new-password' : 'current-password', value: form.password, oninput: (e) => { form.password = e.target.value; } }), register ? 'Mindestens 6 Zeichen' : null),
-      h('button', { type: 'submit', class: 'btn primary full', disabled: form.busy }, form.busy ? 'Einen Moment …' : register ? 'Konto anlegen' : 'Anmelden')),
+      h('button', { type: 'submit', class: 'btn primary full', disabled: form.busy }, form.busy ? 'Einen Moment …' : register ? 'Konto anlegen' : 'Anmelden'))],
     foot: [
-      h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.flow = register ? 'login' : 'register'; }) }, register ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen'),
+      upgrade && inGroup() ? null : h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.flow = register ? 'login' : 'register'; }) }, register ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen'),
       register ? null : h('button', { type: 'button', class: 'link-btn', onclick: () => update((s) => { s.ui.flow = 'forgot'; }) }, 'Passwort vergessen?'),
     ],
   });

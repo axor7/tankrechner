@@ -1,5 +1,4 @@
 // Kleine DOM- und Formatierungshelfer.
-import { icon } from './icons.js';
 
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
@@ -26,12 +25,10 @@ export function h(tag, props = {}, ...children) {
 
 const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const num1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-const num2 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 
 export const fmtEuro = (v) => euro.format(v || 0);
 export const fmtKm = (v) => `${num1.format(v || 0)} km`;
 export const fmtL = (v) => `${num1.format(v || 0)} l`;
-export const fmtNum2 = (v) => num2.format(v || 0);
 export const fmtPrice = (v) => (v > 0 ? `${v.toFixed(3).replace('.', ',')} €` : '–');
 
 export function fmtDuration(sec) {
@@ -64,19 +61,4 @@ export function toast(msg, kind = 'info') {
   el.className = `show ${kind}`;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.className = ''; }, 3500);
-}
-
-/** Personen-Chip */
-export function chip(person, { active = true, partial = false, driver = false, onClick, title } = {}) {
-  return h('button', {
-    type: 'button',
-    class: `chip${active ? ' active' : ''}${partial ? ' partial' : ''}${driver ? ' driver' : ''}`,
-    style: { '--pc': person.color },
-    title: title || person.name,
-    onclick: onClick,
-  }, driver ? h('span', { class: 'chip-wheel', title: 'Fahrer' }, icon('car', { size: 14, label: 'Fahrer' })) : null, person.name);
-}
-
-export function stat(label, value, sub) {
-  return h('div', { class: 'stat' }, h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value), sub ? h('div', { class: 'stat-sub' }, sub) : null);
 }
