@@ -128,7 +128,7 @@ final class Outlook {
     String asOf(LocalDate today) {
         LocalDate day = dayOf(savedAt);
         if (day.equals(today)) return "";
-        return "Stand " + (day.isAfter(today.minusDays(7)) ? weekday(day, false) : format("d.M.", day));
+        return "Stand " + (day.isAfter(today.minusDays(7)) ? weekday(day, false) : format("dd.MM.", day));
     }
 
     /** „Heute, Di“ · „Morgen, Di“ · „Mi, 13.1.“ – ausgeschrieben „Morgen, Dienstag“ · „Mittwoch, 13. Januar“ */
@@ -136,7 +136,7 @@ final class Outlook {
         String week = weekday(day, full);
         if (day.equals(today)) return "Heute, " + week;
         if (day.equals(today.plusDays(1))) return "Morgen, " + week;
-        return week + ", " + format(full ? "d. MMMM" : "d.M.", day);
+        return week + ", " + format(full ? "d. MMMM" : "dd.MM.", day);
     }
 
     /** „Di“ oder „Dienstag“. Manche Android-Versionen schreiben „Di.“, der Punkt fällt weg. */

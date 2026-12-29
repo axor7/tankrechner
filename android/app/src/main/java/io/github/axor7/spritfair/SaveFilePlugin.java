@@ -30,7 +30,7 @@ public class SaveFilePlugin extends Plugin {
         try {
             Files.write(pending().toPath(), call.getString("text", "").getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            call.reject("Datei konnte nicht gespeichert werden", e);
+            call.reject("Die Datei konnte nicht gespeichert werden.", e);
             return;
         }
         call.getData().remove("text");
@@ -54,7 +54,7 @@ public class SaveFilePlugin extends Plugin {
             Files.copy(pending().toPath(), out);
             call.resolve();
         } catch (IOException | RuntimeException e) {
-            call.reject("Datei konnte nicht gespeichert werden", e);
+            call.reject("Die Datei konnte nicht gespeichert werden.", e);
         } finally {
             pending().delete();
         }

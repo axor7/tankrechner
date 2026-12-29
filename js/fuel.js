@@ -1,6 +1,6 @@
 // Spritpreis (nur Logik): Tankstellen an der Strecke (Tankerkönig), Preis übernehmen, beim Öffnen der App auffrischen,
 // beste Tankzeit. Der API-Key bleibt auf dem Gerät.
-import { state, update, personById } from './state.js';
+import { state, update, rerender, personById } from './state.js';
 import { FUELS } from './calc.js';
 import { fetchStations, fetchPrices, samplePoints, distanceToRoute } from './api.js';
 import { TYPICAL_CURVE, bestWindow, profileFromObservations, blendProfile } from './fueltimes.js';
@@ -59,12 +59,12 @@ export function stationSelected(id) {
 }
 
 export async function loadStations() {
-  if (!state.apiKey) { toast('Bitte zuerst den Tankerkönig-Schlüssel eintragen', 'error'); return; }
+  if (!state.apiKey) { toast('Bitte trage zuerst den Tankerkönig-Schlüssel ein.', 'error'); return; }
   const drv = personById(state.defaultDriver)?.address;
   const stops = [drv, state.destination].filter((x) => x?.lat != null);
-  if (!stops.length) { toast('Bitte zuerst Start und Ziel festlegen', 'error'); return; }
+  if (!stops.length) { toast('Bitte lege zuerst Start und Ziel fest.', 'error'); return; }
   loading = true;
-  update(() => {});
+  rerender();
   try {
     const coords = state.route?.coords || stops.map((s) => [s.lat, s.lng]);
     const pts = samplePoints(coords, stops);
@@ -75,12 +75,12 @@ export async function loadStations() {
     }
     const stations = [...found.values()].map((st) => ({ ...st, detour: distanceToRoute(coords, [st.lat, st.lng]) }));
     update((s) => { s.stations = stations; recordObservations(s, stations); applyPriceMode(s); });
-    toast(`${stations.length} Tankstellen an der Strecke`, 'ok');
+    toast(`${stations.length} ${stations.length === 1 ? 'Tankstelle' : 'Tankstellen'} an der Strecke gefunden`, 'ok');
   } catch (e) {
-    toast(`Tankstellen nicht erreichbar: ${e.message}`, 'error');
+    toast(/key/i.test(e.message) ? 'Der Tankerkönig-Schlüssel stimmt nicht.' : 'Die Tankstellen sind gerade nicht erreichbar.', 'error');
   } finally {
     loading = false;
-    update(() => {});
+    rerender();
   }
 }
 

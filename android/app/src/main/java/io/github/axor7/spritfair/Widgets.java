@@ -153,13 +153,14 @@ public abstract class Widgets extends AppWidgetProvider {
             JSONArray days = Outlook.list(week, "days");
             for (int i = 0; i < days.length(); i++) {
                 JSONObject day = days.optJSONObject(i);
-                text.append(". ").append(Outlook.dayName(Outlook.date(day), today, true)).append(": ").append(Outlook.list(day, "on").length()).append(" fahren mit");
+                int on = Outlook.list(day, "on").length();
+                text.append(". ").append(Outlook.dayName(Outlook.date(day), today, true)).append(": ").append(on).append(on == 1 ? " fährt mit" : " fahren mit");
             }
             return text.toString();
         }
         JSONObject ride = outlook.nextRide(now);
         if (ride == null) return "Keine Fahrt in den nächsten zwei Wochen";
         String day = Outlook.dayName(Outlook.date(ride), today, true);
-        return (ride.isNull("start") ? day : day + " um " + Outlook.clock(ride.optLong("start"))) + ". " + String.join(" ", ride.optJSONArray("lines").optString(0), ride.optJSONArray("lines").optString(1));
+        return (ride.isNull("start") ? day : day + " um " + Outlook.clock(ride.optLong("start")) + " Uhr") + ". " + String.join(" ", ride.optJSONArray("lines").optString(0), ride.optJSONArray("lines").optString(1));
     }
 }

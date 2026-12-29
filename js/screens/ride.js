@@ -47,7 +47,7 @@ function roadStops(date, dir, mine) {
       // Abholen bzw. Absetzen – mehrere an derselben Adresse sind ein Halt
       const who = s.people.includes(mine) ? mine : s.people[0];
       const names = s.people.map(nameOf);
-      const text = who === mine ? (dir === 'hin' ? `Du steigst in ${s.town} ein` : `Du bist in ${s.town}`) : `${joinNames(names)}, ${s.town}`;
+      const text = who === mine ? (dir === 'hin' ? `Du steigst in ${s.town} ein` : `Du steigst in ${s.town} aus`) : `${joinNames(names)}, ${s.town}`;
       return person(who, time, text);
     });
   }
@@ -56,7 +56,7 @@ function roadStops(date, dir, mine) {
   const others = riders.filter((p) => p !== driver);
   const place = shortLabel(state.destination?.label) || 'Ziel';
   const first = driver ? person(driver, '', driver === mine ? 'Du fährst' : `${nameOf(driver)} fährt`)
-    : { mark: h('span', { class: 'av nobody', 'aria-hidden': 'true', style: { '--s': '52px', '--fs': '24px' } }, '?'), time: '', text: 'Noch niemand am Steuer' };
+    : { mark: h('span', { class: 'av nobody', 'aria-hidden': 'true', style: { '--s': '52px', '--fs': '24px' } }, '?'), time: '', text: 'Noch kein Fahrer' };
   return [first, ...others.map((p) => person(p, '', p === mine ? 'Du' : nameOf(p))), goal('', dir === 'hin' ? place : 'Zu Hause')];
 }
 
@@ -95,20 +95,20 @@ function sentence({ date, dir, dirs, mine, info, driver, inDay, inDir }) {
   const riders = (info.riders[dir] || []).filter((p) => p !== driver);
   if (!inDay) {
     const abs = absenceOn(personById(mine), date);
-    if (abs) return `${REASONS[abs.reason] || 'Abwesend'} bis ${fmtDate(abs.until || abs.from)}.`;
-    return info.regular === mine ? `${when(date)} fährst du nicht.` : `${when(date)} ohne dich.`;
+    if (abs) return `${REASONS[abs.reason] || 'Abwesend'} bis ${fmtDate(abs.until || abs.from)}`; // der Punkt am Datum schließt auch den Satz
+    return info.regular === mine ? `${when(date)} fährst du nicht.` : `${when(date)} fährst du nicht mit.`;
   }
-  if (!driver) return riders.length || inDir ? `${nameOf(info.regular)} fährt nicht. Wer übernimmt?` : `${DIR[dir]} fällt aus.`;
+  if (!driver) return riders.length || inDir ? `${nameOf(info.regular)} fährt nicht. Wer übernimmt?` : `Die ${DIR[dir]} fällt aus.`;
   if (driver === mine) {
     const planned = model().persons.filter((p) => isActive(p) && p.id !== mine && !info.free && planOn(p, date)[dir][weekdayIndex(date)] && !riders.includes(p.id));
     const missing = planned.length ? ` ${joinNames(planned.map((p) => p.name))} ${planned.length > 1 ? 'fehlen' : 'fehlt'}.` : '';
     if (!riders.length) return `Du fährst allein.${missing}`;
     const n = riders.length;
-    if (dir === 'rueck') return `Du bringst ${n === 1 ? nameOf(riders[0]) : COUNT[n] || n} nach Hause.${missing}`;
-    return `Du fährst, ${n === 1 ? `${nameOf(riders[0])} steigt` : `${COUNT[n] || n} steigen`} ein.${missing}`;
+    if (dir === 'rueck') return `Du bringst ${n === 1 ? nameOf(riders[0]) : `${COUNT[n] || n} Mitfahrer`} nach Hause.${missing}`;
+    return `Du fährst und ${n === 1 ? `${nameOf(riders[0])} steigt` : `${COUNT[n] || n} Mitfahrer steigen`} ein.${missing}`;
   }
   const sub = driver !== info.regular ? `${nameOf(driver)} springt ein. ` : '';
-  if (!inDir) return dir === 'rueck' ? `${sub}Zurück fährst du nicht mit.` : `${sub}Hin fährst du nicht mit.`;
+  if (!inDir) return dir === 'rueck' ? `${sub}Auf der Rückfahrt fährst du nicht mit.` : `${sub}Auf der Hinfahrt fährst du nicht mit.`;
   if (dir === 'rueck') return `${sub || ''}${sub ? 'Du wirst nach Hause gebracht.' : `${nameOf(driver)} fährt dich nach Hause.`}`;
   const town = dayTrip(date, 'hin')?.stops.find((s) => s.kind === 'pickup' && s.people.includes(mine))?.town;
   if (!town) return `${sub}Du steigst bei ${nameOf(driver)} ein.`;
@@ -148,14 +148,14 @@ function alerts(mine) {
     const stamp = trafficStamp(t.at);
     if (t.error && navigator.onLine !== false) { // ohne Netz lädt es von selbst neu, sobald wieder Netz da ist
       // Nicht still „keine Sperrung“ zeigen, wenn gar nicht geprüft werden konnte
-      out.push(banner({ tone: 'warn', ic: 'circle-alert', title: 'Sperrungen nicht geprüft', text: `Tippen, um es noch einmal zu versuchen${stamp ? `. Stand ${stamp.text} Uhr` : ''}`, onClick: () => refreshTraffic() }));
+      out.push(banner({ tone: 'warn', ic: 'circle-alert', title: 'Sperrungen konnten nicht geprüft werden', text: `Tippe hier, um es noch einmal zu versuchen.${stamp ? ` Stand: ${stamp.text} Uhr.` : ''}`, onClick: () => refreshTraffic() }));
     }
     // Nur Sperrungen, durch die eure Route wirklich führt (gleiche Prüfung wie auf „Strecke“)
     for (const dir of dirsNow()) {
       const c = relevantClosures(dir).find((x) => x.passes);
       if (!c) continue;
-      const from = c.upcoming && c.it.times.start ? `ab ${fmtDate(c.zone.from, { weekday: true })}` : 'jetzt';
-      out.push(banner({ tone: 'bad', ic: 'octagon-x', title: `${DIR[dir]}: Sperrung ${from}`, text: `${cleanTitle(c.it)}. Umleitung wählen`, onClick: toRoute(dir) }));
+      const what = c.upcoming && c.it.times.start ? `Sperrung ab ${fmtDate(c.zone.from, { weekday: true })}` : 'Strecke gesperrt';
+      out.push(banner({ tone: 'bad', ic: 'octagon-x', title: `${DIR[dir]}: ${what}`, text: `${cleanTitle(c.it)}. Tippe hier, um eine Umleitung zu wählen.`, onClick: toRoute(dir) }));
       break;
     }
   }
@@ -197,7 +197,7 @@ export function renderRide(el, { wide = false, upright = false } = {}) {
         h('h1', {}, 'Keine Fahrt geplant'),
         h('p', {}, 'In den nächsten Wochen steht nichts an. Leg fest, an welchen Tagen du fährst.')),
       h('div', { class: 'ride-actions' },
-        btn('Extra-Fahrt', { kind: 'glass', onClick: () => openSheet('extra') }),
+        btn('Extrafahrt', { kind: 'glass', onClick: () => openSheet('extra') }),
         btn('Meine Tage', { kind: 'yellow', onClick: () => openSheet('rhythm', { pid: mine }) }))));
     return;
   }

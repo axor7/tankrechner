@@ -14,8 +14,8 @@ test('Ausblick des Fahrers: Uhrzeit, Halte, wer einsteigt, Navigation', () => {
   assert.equal(r.start, r.stops[0].at);
   assert.equal(r.end, r.stops.at(-1).at);
   assert.deepEqual(r.stops.map((s) => [s.mark, s.me, s.goal]), [['M', true, false], ['A', false, false], ['B', false, false], ['', false, true]]);
-  assert.equal(r.title, 'Um {zeit} fährst du los');
-  assert.equal(r.text, 'Anna und Ben steigen ein');
+  assert.equal(r.title, 'Um {zeit} Uhr fährst du los');
+  assert.equal(r.text, 'Anna und Ben steigen ein.');
   assert.equal(r.stops[1].done, 'Anna ist da');
   assert.match(r.nav, /^https:\/\/www\.google\.com\/maps\/dir\//);
   assert.equal(r.here, '');
@@ -26,9 +26,9 @@ test('Ausblick beim Mitfahren: meine Abholung zählt, keine Adresse und keine Na
   const r = o.rides.find((x) => x.dir === 'hin');
   assert.equal(r.role, 'rider');
   assert.equal(r.start, r.stops.find((s) => s.me).at);
-  assert.equal(r.title, 'Um {zeit} holt Max dich ab');
+  assert.equal(r.title, 'Um {zeit} Uhr holt Max dich ab');
   assert.equal(r.nav, '');
-  assert.match(r.here, /^Ich bin da und warte \(.+\)\.$/);
+  assert.match(r.here, /^Ich bin da und warte in .+\.$/);
   assert.match(o.money.label, /^Du gibst Max/);
 });
 

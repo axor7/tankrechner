@@ -8,7 +8,7 @@ import { color } from './look.js';
 
 const maps = new Map(); // id → { el, map, layer, … }
 
-/** Antippen im Bearbeiten-Modus: kleines Fenster mit einem Knopf („Hier lang fahren“). */
+/** Antippen im Bearbeiten-Modus: kleines Fenster mit einem Knopf („Hier entlangfahren“). */
 function tapMenu(mm, latlng) {
   if (!mm.onTap) return;
   const box = document.createElement('div');
@@ -16,7 +16,7 @@ function tapMenu(mm, latlng) {
   const b = document.createElement('button');
   b.className = 'btn primary small';
   b.type = 'button';
-  b.textContent = mm.tapLabel || 'Hier lang fahren';
+  b.textContent = mm.tapLabel || 'Hier entlangfahren';
   b.onclick = () => { mm.map.closePopup(); mm.onTap(latlng); };
   box.append(b);
   L.popup({ closeButton: false }).setLatLng(latlng).setContent(box).openOn(mm.map);
@@ -35,8 +35,7 @@ export function miniMap({ id = 'day', still = false, pad = [30, 30, 30, 30], key
     const el = h('div', { class: 'day-map', role: 'img', 'aria-label': 'Karte der Strecke' });
     const off = still ? { dragging: false, touchZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false } : {};
     const map = L.map(el, { zoomControl: false, scrollWheelZoom: false, maxZoom: 19, zoomSnap: 0.25, ...off });
-    addBaseMap(map);
-    mm = { el, map, layer: L.layerGroup().addTo(map), key: null, fit: null };
+    mm = { el, map, base: addBaseMap(map), layer: L.layerGroup().addTo(map), key: null, fit: null };
     maps.set(id, mm);
     const own = mm;
     map.on('click', (e) => tapMenu(own, e.latlng));
@@ -60,6 +59,7 @@ export function miniMap({ id = 'day', still = false, pad = [30, 30, 30, 30], key
       }).addTo(mm.layer);
       if (s.onMove) m.on('dragend', () => s.onMove(m.getLatLng()));
     }
+    mm.base.avoid({ stops: stops.map((s) => [s.lat, s.lng]), route: line });
     // Beim Bearbeiten (Wegpunkt gesetzt/verschoben) den Ausschnitt nicht springen lassen – nur bei einer anderen Fahrt neu einpassen
     if (!onTap || mm.viewKey !== viewKey) mm.fit = [...line, ...(usual || [])];
     mm.viewKey = viewKey;

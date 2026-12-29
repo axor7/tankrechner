@@ -59,7 +59,7 @@ final class WidgetArt {
         JSONObject ride = outlook.nextRide(now);
         JSONObject week = outlook.week(today);
         if (outlook.locked(kind.part)) message(kind, "Dieses Widget gehört zu Spritfair Pro.");
-        else if (!outlook.ready()) message(kind, "Öffne Spritfair, dann geht es hier weiter.");
+        else if (!outlook.ready()) message(kind, "Öffne Spritfair einmal, dann siehst du hier " + (kind == Widgets.Kind.MONEY ? "eure Kasse." : kind == Widgets.Kind.WEEK ? "eure Woche." : "deine Fahrt."));
         else if (kind == Widgets.Kind.MONEY) money(outlook.data.optJSONObject("money"));
         else if (kind == Widgets.Kind.WEEK ? week == null : ride == null) message(kind, "Keine Fahrt in den nächsten zwei Wochen.");
         else if (kind == Widgets.Kind.WEEK) week(week);
@@ -72,7 +72,7 @@ final class WidgetArt {
 
     private void rideSmall(JSONObject ride) {
         String asOf = outlook.asOf(today);
-        text(label(ride, false), 16, 14, 18, 15, semibold, R.color.widget_ride_soft, w - 32 - (asOf.isEmpty() ? 0 : 54));
+        text(label(ride, false), 16, 14, 18, 15, semibold, R.color.widget_ride_soft, w - 32 - (asOf.isEmpty() ? 0 : 8 + width(asOf, 13, semibold)));
         right(asOf, w - 16, 14, 18, 13, semibold, R.color.widget_ride_soft);
         text(time(ride), 16, 32, 46, 44, bold, R.color.widget_ride_text, w - 32);
         text(ride.optString("short"), 16, 78, 18, 15, semibold, R.color.widget_ride_text, w - 32);
@@ -162,8 +162,9 @@ final class WidgetArt {
         boolean later = LocalDate.parse(week.optString("monday")).isAfter(today);
         String asOf = outlook.asOf(today);
         float end = text(later ? "Nächste Woche" : "Diese Woche", 20, 14, 24, 20, bold, R.color.widget_week_text, w - 130);
-        text(asOf, end + 10, 14, 26, 13, semibold, R.color.widget_week_soft, 60);
-        right(week.optString("share"), w - 20, 14, 24, 17, bold, R.color.widget_week_text);
+        String share = week.optString("share");
+        text(asOf, end + 10, 14, 26, 13, semibold, R.color.widget_week_soft, w - 38 - end - width(share, 17, bold));
+        right(share, w - 20, 14, 24, 17, bold, R.color.widget_week_text);
         int n = days.length();
         float gap = n > 5 ? 5 : 8;
         float width = (w - 32 - (n - 1) * gap) / n;
@@ -207,11 +208,14 @@ final class WidgetArt {
     private void money(JSONObject money) {
         String asOf = outlook.asOf(today);
         String sub = money.optString("sub");
-        boolean room = sub.isEmpty(); // dann steht „Stand Mo“ dort, sonst oben rechts
-        text(money.optString("label"), 16, 14, 18, 15, semibold, R.color.widget_money_text, w - 32 - (room || asOf.isEmpty() ? 0 : 56));
-        if (!room) right(asOf, w - 16, 14, 18, 12.5f, semibold, R.color.widget_money_text);
+        String label = money.optString("label");
+        float beside = w - 40 - width(asOf, 12.5f, semibold);
+        // „Stand Mo“ steht oben rechts. Passt es dort nicht hin oder gibt es keine Unterzeile, steht es unter dem Betrag.
+        boolean below = !asOf.isEmpty() && (sub.isEmpty() || width(label, 15, semibold) > beside);
+        text(label, 16, 14, 18, 15, semibold, R.color.widget_money_text, below || asOf.isEmpty() ? w - 32 : beside);
+        if (!below) right(asOf, w - 16, 14, 18, 12.5f, semibold, R.color.widget_money_text);
         text(money.optString("amount"), 16, 32, 44, 36, bold, R.color.widget_money_text, w - 32);
-        text(room ? asOf : sub, 16, 76, 18, 15, semibold, R.color.widget_money_text, w - 32);
+        text(below ? asOf : sub, 16, 76, 18, 15, semibold, R.color.widget_money_text, w - 32);
         JSONObject to = money.optJSONObject("to");
         if (to == null) return;
         JSONArray from = Outlook.list(money, "from");
@@ -303,6 +307,10 @@ final class WidgetArt {
 
     private float text(String text, float x, float top, float line, float size, Typeface face, int color, float max) {
         return text(text, x, top, line, size, face, color, max, Paint.Align.LEFT);
+    }
+
+    private float width(String text, float size, Typeface face) {
+        return paint(size, face, R.color.widget_ride_text).measureText(text);
     }
 
     private void right(String text, float x, float top, float line, float size, Typeface face, int color) {

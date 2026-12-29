@@ -82,7 +82,7 @@ if (+webView.match(/, (\d+)/)[1] < 98) { // minWebViewVersion in capacitor.confi
 await check('starten', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await until('Willkommen', () => js(`!!document.querySelector('.welcome')`)); const t = await painted(); await sleep(1500); await shot('1-willkommen'); return `${await js(`document.querySelector('.welcome h1').textContent || document.querySelector('.welcome h1 img').alt`)}, ${t}`; }, true);
 await check('Sicherheitsabstände', () => js(`(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)'; document.body.append(d); const c = getComputedStyle(d); const r = 'oben ' + c.paddingTop + ', unten ' + c.paddingBottom + ', Fenster ' + innerWidth + 'x' + innerHeight + ', Bildschirm ' + window.screen.height; d.remove(); return r; })()`));
 await check('Zurück aus Anmelden', async () => { await click('Anmelden'); await sleep(300); await shot('2-anmelden'); await back(); await until('Willkommen', () => js(`!!document.querySelector('.welcome')`), 5000); });
-await check('Beispiel laden', async () => { await click('Beispiel ansehen'); await expect('rides'); await sleep(2500); await shot('3-fahrt'); }, true);
+await check('Beispiel laden', async () => { await click('Beispiel'); await expect('rides'); await sleep(2500); await shot('3-fahrt'); }, true);
 await check('Fenster öffnen, Version', async () => { await tab('Gruppe'); await expect('group'); await shot('4-gruppe'); await click('Einstellungen'); await expect('group+fenster'); await sleep(400); await shot('5-einstellungen'); await click('Daten und Infos'); await sleep(400); await shot('5-daten'); return js(`[...document.querySelectorAll('#sheet .note')].map((x) => x.textContent).find((x) => x.includes('Version'))`); });
 await check('Daten sichern', async () => {
   await click('Daten sichern'); await until('Speichern-Dialog', () => /documentsui/.test(focus()), 15_000); await sleep(1500); await shot('6-speichern');
@@ -169,20 +169,20 @@ await check('Countdown vor der Abfahrt', async () => {
   await home(); const wake = sh('dumpsys alarm').split('\n').filter((l) => l.includes(PKG) && /tag=/.test(l)).length;
   sh('settings put global auto_time 0'); try { adb('root'); await sleep(3000); adb('wait-for-device'); } catch { /* geht auch ohne */ }
   sh(`cmd alarm set-time ${at - 20 * 60_000}`); const off = Math.abs(+sh('date +%s') * 1000 - (at - 20 * 60_000)); if (off > 60_000) throw new Error(`Uhr lässt sich nicht stellen (${off} ms daneben)`);
-  const n = await titled(/^Um \d\d:\d\d fährst du los$/); await sleep(1000); await shot('19-oben'); await shade('20-countdown'); return `${say(n)}, ${wake} Wecker`;
+  const n = await titled(/^Um \d\d:\d\d Uhr fährst du los$/); await sleep(1000); await shot('19-oben'); await shade('20-countdown'); return `${say(n)}, ${wake} Wecker`;
 });
 await check('Losfahren öffnet die Navigation, danach der nächste Halt', async () => {
-  await press('Losfahren'); const n = await titled(/^Um \d\d:\d\d bei Anna$/);
+  await press('Losfahren'); const n = await titled(/^Um \d\d:\d\d Uhr bei Anna$/);
   const f = await until('Navigation', () => { const x = focus(); return !/NotificationShade|launcher/i.test(x) && !x.includes(PKG) && x; }, 20_000);
   await sleep(1500); await shot('21-navigation'); await home(); await shot('22-oben'); await shade('23-unterwegs'); return `${say(n)} → ${f.split(' ').pop()}`;
 });
 await check('Halt abhaken, dann beenden', async () => {
-  await press('Anna ist da'); const n = await titled(/^Um \d\d:\d\d bei Ben$/); await sleep(800); await shot('24-halt'); await press('Beenden');
+  await press('Anna ist da'); const n = await titled(/^Um \d\d:\d\d Uhr bei Ben$/); await sleep(800); await shot('24-halt'); await press('Beenden');
   await until('Mitteilung weg', () => !notice(), 10_000); sh('cmd statusbar collapse'); await front(); await sleep(2500); if (notice()) throw new Error('kam wieder'); return say(n);
 });
 await check('Mitfahrerin: Abholung, Bin da, Ich kann nicht', async () => {
   await js(`import('/js/state.js').then((m) => m.update((s) => { s.ui.me = s.persons.find((p) => p.name === 'Anna').id; }))`); await js(`window.nativeApp.glance.remind(30)`);
-  const n = await titled(/^Um \d\d:\d\d holt Max dich ab$/); await home(); await shade('25-abholung'); await press('Bin da');
+  const n = await titled(/^Um \d\d:\d\d Uhr holt Max dich ab$/); await home(); await shade('25-abholung'); await press('Bin da');
   await until('Teilen-Fenster', () => /chooser|resolver|intentresolver/i.test(focus()), 15_000); await sleep(1000); await shot('26-bin-da'); await back(); await shade(); await press('Ich kann nicht');
   await until('Absagen', () => js(`document.querySelector('#sheet[open] h1')?.textContent === 'Wann kannst du nicht?'`), 15_000); await sleep(800); await shot('27-absagen'); return say(n);
 });

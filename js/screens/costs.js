@@ -1,4 +1,4 @@
-// Seite „Wer zahlt was“: die Kosten einer Fahrt als Fläche. Jedes Streckenstück wird unter denen geteilt, die dort
+// Seite „Wer zahlt was?“: die Kosten einer Fahrt als Fläche. Jedes Streckenstück wird unter denen geteilt, die dort
 // im Auto sitzen – je mehr mitfahren, desto dünner der Streifen.
 import { state, personById, todayIso } from '../state.js';
 import { FUELS } from '../calc.js';
@@ -66,18 +66,18 @@ registerSheet('costs', ({ date, dir: wanted }) => {
       dirs.length > 1 ? seg([['hin', 'Hinfahrt'], ['rueck', 'Rückfahrt']], dir, (v) => openSheet('costs', { date, dir: v })) : null,
       h('div', { class: 'cost-picture' }, dir === 'hin' && marks.length && !equal ? strip(marks, width) : null,
         costArea(legs, { width, height: 180, label: `Kosten der ${dir === 'hin' ? 'Hinfahrt' : 'Rückfahrt'}: ${people.map((p) => `${nameOf(p)} ${fmtEuro(result.shares[p])}`).join(', ')}` }),
-        equal ? null : note(people.length > 1 ? 'Je mehr im Auto sitzen, desto dünner wird dein Streifen.' : 'Auf dieser Fahrt sitzt nur eine Person im Auto.')),
+        equal ? null : note(people.length > 1 ? 'Je mehr Leute im Auto sitzen, desto dünner wird jeder Streifen.' : 'Auf dieser Fahrt sitzt nur eine Person im Auto.')),
       h('div', { class: 'list' }, people.map((pid) => row({
         lead: avatar(pid, 44),
         title: `${pid === mine ? 'Du' : nameOf(pid)}${townOf(pid) ? `, ${pid === trip.driver || dir === 'hin' ? 'ab' : 'bis'} ${pid === trip.driver && dir === 'rueck' ? dt.stops[0].town : townOf(pid)}` : ''}`,
-        sub: pid === trip.driver ? 'fährt' : null,
+        sub: pid === trip.driver ? 'am Steuer' : null,
         value: h('strong', { class: 'amount' }, fmtEuro(result.shares[pid])),
       }))),
-      h('div', { class: 'total-line' }, h('span', {}, dir === 'hin' ? 'Hinfahrt zusammen' : 'Rückfahrt zusammen'), h('strong', {}, fmtEuro(result.total))),
-      note(`${dt.estimated ? 'Ungefähr ' : ''}${dec(result.km, 0)} km mit ${car.own && car.name ? `${car.name}, ` : ''}${dec(car.consumption)} l auf 100 km, ${FUELS[car.fuel]?.label || 'Sprit'} für ${fmtPrice(car.price)}${result.extraCost > 0.004 ? `, dazu ${dec(car.extraPerKm)} ct/km Verschleiß` : ''}`),
+      h('div', { class: 'total-line' }, h('span', {}, dir === 'hin' ? 'Hinfahrt insgesamt' : 'Rückfahrt insgesamt'), h('strong', {}, fmtEuro(result.total))),
+      note(`${dt.estimated ? 'Ungefähr ' : ''}${dec(result.km, 0)} km ${car.own && car.name ? `mit „${car.name}“ (${dec(car.consumption)} l auf 100 km)` : `bei ${dec(car.consumption)} l auf 100 km`}, ${FUELS[car.fuel]?.label || 'Sprit'} für ${fmtPrice(car.price)} pro Liter${result.extraCost > 0.004 ? `, dazu ${dec(car.extraPerKm)} ct/km Verschleiß` : ''}.`),
       h('div', { class: 'list' },
-        row({ title: 'Karte und Ablauf', sub: date < todayIso() ? 'Wer mitgefahren ist und wo es langging' : 'Wer mitfährt und wo es langgeht', onClick: () => openSheet('day', { date, dir }) })),
-      personById(trip.driver) && split.driverPays === false ? note(`${nameOf(trip.driver)} fährt und zahlt nichts mit.`) : null,
+        row({ title: 'Karte und Ablauf', sub: date < todayIso() ? 'Wer dabei war und welche Strecke ihr gefahren seid' : 'Wer mitfährt und welche Strecke ihr fahrt', onClick: () => openSheet('day', { date, dir }) })),
+      personById(trip.driver) && split.driverPays === false ? note(`${nameOf(trip.driver)} fährt und zahlt deshalb nichts.`) : null,
     ],
   });
 });
