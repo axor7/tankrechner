@@ -1,6 +1,6 @@
 // Bereich „Woche“: jeder Tag eine Straße, jede Person ein Kreis darauf. Tippen trägt ein oder aus,
-// darunter steht, was jeder Tag kostet. Mit den Pfeilen geht es durch die Wochen.
-import { state, update, model, personById, activePersons, todayIso } from '../state.js';
+// darunter steht, was jeder Tag kostet. Durch die Wochen geht es mit den Pfeilen oder durch Wischen.
+import { state, update, rerender, model, personById, activePersons, todayIso } from '../state.js';
 import { addDays, mondayOf, weekdayIndex, isoWeek } from '../calc.js';
 import { absenceOn } from '../model.js';
 import { weekSummary } from '../dayroute.js';
@@ -10,6 +10,7 @@ import { dirsNow, dirsOn, debtItems } from '../derived.js';
 import { h, icon, row, note, roundBtn, initials, personColor, openSheet, attempt } from '../kit.js';
 import { rhythmText, absenceText, longDay, weekdayShort, nextRideDate, REASONS } from '../plan.js';
 import { fmtEuro } from '../ui.js';
+import { swipePages } from '../swipe.js';
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const day = (iso) => Number(iso.slice(8, 10));
@@ -76,18 +77,28 @@ function paidText(monday, mine) {
   return open > 0.004 ? `${fmtEuro(open)} noch offen` : open < -0.004 ? `${fmtEuro(-open)} zu viel bezahlt` : 'alles bezahlt';
 }
 
+const showWeek = (monday, opts) => update((s) => { s.ui.week = { on: todayIso(), monday }; }, opts);
+
 export function renderWeek(el) {
+  const monday = shownWeek();
+  const weekAt = (k) => addDays(monday, 7 * k);
+  el.append(h('section', { class: 'week' }, swipePages(weekPage(monday), (k) => weekPage(weekAt(k)), {
+    choose: (k) => showWeek(weekAt(k), { render: false }),
+    done: rerender,
+  })));
+}
+
+function weekPage(monday) {
   const mine = me();
   const admin = isAdmin();
   const today = todayIso();
-  const monday = shownWeek();
   const w = weekSummary(monday, mine);
   const weekend = w.days.slice(5).some((d) => dirsOn(d.date).some((dir) => d.info.riders[dir]?.length));
   const days = weekend ? w.days : w.days.slice(0, 5);
   const riding = new Set(w.days.flatMap((d) => dirsOn(d.date).flatMap((dir) => d.info.riders[dir] || [])));
   // Ich zuerst, dann die anderen; Entfernte nur in Wochen, in denen sie noch mitgefahren sind
   const people = [...activePersons(), ...model().persons.filter((p) => p.archived && riding.has(p.id))].sort((a, b) => (b.id === mine) - (a.id === mine));
-  const move = (n) => update((s) => { s.ui.week = { on: today, monday: addDays(monday, 7 * n) }; });
+  const move = (n) => showWeek(addDays(monday, 7 * n));
   const now = mondayOf(today);
   const p = personById(mine);
   const paid = monday < now ? paidText(monday, mine) : null;
@@ -95,7 +106,7 @@ export function renderWeek(el) {
   const title = weekName(monday, days.at(-1).date);
   const named = title !== rangeText(monday, days.at(-1).date);
 
-  el.append(h('section', { class: 'week' },
+  return h('div', { class: 'week-page' },
     h('div', { class: 'week-head' },
       h('div', {}, h('h1', { class: named ? '' : 'long' }, title), h('p', {}, `${named ? `${rangeText(monday, days.at(-1).date)}, ` : ''}KW ${isoWeek(monday).week}`)),
       h('div', { class: 'week-move' }, roundBtn('chevron-left', 'Vorige Woche', () => move(-1)), roundBtn('chevron-right', 'Nächste Woche', () => move(1)))),
@@ -107,5 +118,5 @@ export function renderWeek(el) {
     h('div', { class: 'week-sum' }, h('span', {}, h('span', {}, monday > now ? 'Dein Sprit, voraussichtlich' : monday === now ? 'Dein Sprit diese Woche' : 'Dein Sprit in der Woche'), paid ? h('small', {}, paid) : null), h('strong', {}, fmtEuro(w.share))),
     p ? h('div', { class: 'list week-list' },
       row({ lead: icon('palm-tree', { size: 24 }), title: 'Länger weg', sub: absenceText(p) || 'Tage auf einmal austragen', onClick: () => openSheet('absence', { pid: mine }) }),
-      row({ lead: icon('repeat', { size: 24 }), title: 'Dein Rhythmus', sub: rhythmText(p), onClick: () => openSheet('rhythm', { pid: mine }) })) : null));
+      row({ lead: icon('repeat', { size: 24 }), title: 'Dein Rhythmus', sub: rhythmText(p), onClick: () => openSheet('rhythm', { pid: mine }) })) : null);
 }
