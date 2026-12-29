@@ -7,17 +7,13 @@ import { inGroup, isAdmin, isLoggedIn, isGuest, groupName, claims, myName, invit
 import { me, setAddress, setPaypal, setMyName, setPlan, addPerson, removePerson, setPersonField, setDriverInfo } from '../actions.js';
 import { addressInput } from '../address.js';
 import { qrCode } from '../qr.js';
-import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, isPlaceholder, registerSheet, onLeave, openSheet, backSheet, sheet, attempt, toast, copyText, shareText } from '../kit.js';
+import { h, section, list, row, switchRow, seg, btn, note, field, avatar, lead, isPlaceholder, registerSheet, onLeave, openSheet, backSheet, sheet, attempt, toast, copyText, shareText } from '../kit.js';
 import { landscape } from '../road.js';
 import { shortLabel, absenceText } from '../plan.js';
-import { fmtPrice, fmtEuro, pickedWeeks } from '../ui.js';
+import { fmtPrice, fmtEuro, pickedWeeks, dec, WD, WD_LONG } from '../ui.js';
 import { tripResult } from '../derived.js';
 import { placeName } from '../dayroute.js';
 
-const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
-const lead = (ic) => icon(ic, { size: 24 });
-const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-const WD_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 
 /** Spritpreis eines Autos: fester Preis des Besitzers, sonst automatisch für seinen Kraftstoff. */
 const carPrice = (c) => (Number(c?.price) > 0 ? Number(c.price) : priceForFuel(c?.fuel || state.car.fuel));

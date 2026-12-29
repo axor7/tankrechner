@@ -12,10 +12,9 @@ import { cleanTitle, trafficStamp } from '../traffic.js';
 import { navigationLink } from '../navigate.js';
 import { h, icon, btn, banner, avatar, dot, openSheet, attempt, toast, shareText } from '../kit.js';
 import { road, ring, landscape } from '../road.js';
-import { nameOf, nextRideDate, longDay, driverGaps, datesText, REASONS, shortLabel } from '../plan.js';
-import { fmtDate, fmtEuro, joinNames } from '../ui.js';
+import { nameOf, nextRideDate, longDay, weekdayLong, relWhen, driverGaps, datesText, REASONS, shortLabel } from '../plan.js';
+import { fmtDate, fmtEuro, joinNames, cap, DIR } from '../ui.js';
 
-export const DIR = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
 const DIR_SHORT = { hin: 'Hin', rueck: 'Zurück' };
 const COUNT = ['niemand', 'eine Person', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'];
 
@@ -81,13 +80,13 @@ function startDir(date, dirs) {
 
 function dayText(date) {
   const t0 = todayIso();
-  const weekday = longDay(date).split(',')[0];
+  const weekday = weekdayLong(date);
   if (date === t0) return `Heute, ${weekday}`;
   if (date === addDays(t0, 1)) return `Morgen, ${weekday}`;
   return longDay(date);
 }
 
-const when = (date) => (date === todayIso() ? 'Heute' : date === addDays(todayIso(), 1) ? 'Morgen' : `Am ${longDay(date).split(',')[0]}`);
+const when = (date) => cap(relWhen(date));
 
 /** Ein Satz, der sagt, was für mich gilt. */
 function sentence({ date, dir, dirs, mine, info, driver, inDay, inDir }) {

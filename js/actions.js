@@ -5,11 +5,10 @@ import { inGroup, isAdmin, myPersonId, updateProfile, log, saveAccountData, acco
 import { withPlanVersion, planFor, driverAt, mergePersons, paymentStates, withBefore } from './model.js';
 import { mondayOf, addDays, DIRECTIONS } from './calc.js';
 import { switched } from './holidays.js';
-import { fmtDate, pickedWeeks } from './ui.js';
+import { fmtDate, pickedWeeks, comma, WD, DIR, VIA_TEXT } from './ui.js';
+import { nameOf } from './plan.js';
 import { applyPriceMode } from './fuel.js';
 
-const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-const nameOf = (pid) => personById(pid)?.name || '?';
 const dayText = (date) => fmtDate(date, { weekday: true }) + date.slice(0, 4);
 
 /** Wer bin ich? In der Fahrgemeinschaft die beanspruchte Person, sonst die auf diesem Gerät gewählte. */
@@ -48,7 +47,7 @@ function sharedPerson(s, pid) {
 /** An einem Tag an-/abmelden: patch = { hin?: bool, rueck?: bool } */
 export function setDay(pid, date, patch) {
   const at = Date.now();
-  const what = Object.entries(patch).map(([dir, v]) => `${dir === 'hin' ? 'Hinfahrt' : 'Rückfahrt'} ${v ? 'ja' : 'nein'}`).join(', ');
+  const what = Object.entries(patch).map(([dir, v]) => `${DIR[dir]} ${v ? 'ja' : 'nein'}`).join(', ');
   if (isMe(pid)) {
     updateProfile((d) => { d.days ||= {}; d.days[date] = { ...(d.days[date] || {}), ...patch, at }; });
   } else if (isAdmin()) {
@@ -72,7 +71,7 @@ export function setDriver(date, dir, pid) {
     day.driver ||= {};
     if (pid && pid !== driverAt(s, date)) day.driver[dir] = pid; else delete day.driver[dir];
   });
-  log(`Fahrer am ${dayText(date)} (${dir === 'hin' ? 'Hinfahrt' : 'Rückfahrt'}): ${pid ? nameOf(pid) : 'wie geplant'}`);
+  log(`Fahrer am ${dayText(date)} (${DIR[dir]}): ${pid ? nameOf(pid) : 'wie geplant'}`);
 }
 
 // ---------- Regelplan ----------
@@ -198,7 +197,7 @@ export function setDriverInfo(pid, { drives, car } = {}) {
   }
   if (pid === me() && clean) saveAccountData({ car: { ...accountData().car, ...clean } });
   if (drives !== undefined) log(`${nameOf(pid)} ${drives ? 'kann als Fahrer einspringen' : 'springt nicht mehr als Fahrer ein'}`);
-  if (clean) log(`Auto von ${nameOf(pid)}: ${clean.name ? `${clean.name}, ` : ''}${String(clean.consumption).replace('.', ',')} l/100 km${clean.extraPerKm ? `, ${String(clean.extraPerKm).replace('.', ',')} ct/km` : ''}${clean.price ? `, ${clean.price.toFixed(3).replace('.', ',')} €/l` : ''}`);
+  if (clean) log(`Auto von ${nameOf(pid)}: ${clean.name ? `${clean.name}, ` : ''}${comma(clean.consumption)} l/100 km${clean.extraPerKm ? `, ${comma(clean.extraPerKm)} ct/km` : ''}${clean.price ? `, ${comma(clean.price.toFixed(3))} €/l` : ''}`);
 }
 
 /** Fahrer-Plan (wer fährt normalerweise) – gilt ab heute. plan: { id } | { mode: 'weekday', ids } | { mode: 'rotate', ids, anchor } */
@@ -284,7 +283,7 @@ export function setGroupCar({ consumption, fuel, price: entered }) {
     if (price != null) s.price.manual = price;
     s.setupCar = true;
   });
-  log(`Auto: ${String(state.car.consumption).replace('.', ',')} l/100 km`);
+  log(`Auto: ${comma(state.car.consumption)} l/100 km`);
   if (me() === state.defaultDriver) saveAccountData({ car: { ...accountData().car, consumption: Number(state.car.consumption), fuel: state.car.fuel, ...(price != null ? { price } : {}) } });
 }
 
@@ -305,7 +304,7 @@ export function applyAccountDefaults() {
 
 /** Wer bestätigt eine Zahlung, die ein Admin für sich selbst meldet? Ohne Fahrgemeinschaft oder ohne Konto des Empfängers niemand: Sie gilt sofort. */
 const needsConfirm = (d) => inGroup() && (!isAdmin() || claims().has(d.to));
-const euro = (v) => v.toFixed(2).replace('.', ',');
+const euro = (v) => comma(v.toFixed(2));
 
 /**
  * Als bezahlt melden bzw. zurücknehmen. items: [{ key, from, to, week, amount, due?, settle?, reported? }] (aus withPayments)
@@ -332,7 +331,7 @@ export function markPaid(items, paid = true, via = null) {
   const sum = euro(items.reduce((a, d) => a + ((paid ? d.due : d.reported) ?? d.amount), 0));
   const who = [...new Set(items.map((d) => nameOf(d.from)))].join(', ');
   const reported = paid && items.every((d) => d.from === mine && needsConfirm(d));
-  const how = { cash: 'bar', paypal: 'per PayPal', bank: 'per Überweisung' }[via];
+  const how = VIA_TEXT[via];
   log(paid ? `${who}: ${sum} € als bezahlt ${reported ? 'gemeldet' : 'markiert'} (${how ? `${how}, ` : ''}${items.length} ${items.length === 1 ? 'Woche' : 'Wochen'})` : `${who}: Zahlung von ${sum} € zurückgenommen`);
   return reported; // true: wartet noch auf Bestätigung
 }
@@ -416,7 +415,7 @@ export function removePerson(pid) {
 
 // ---------- Umleitungen (Admin) ----------
 
-const DIR_TEXT = { hin: 'Hinfahrt', rueck: 'Rückfahrt', both: 'Hin- und Rückfahrt' };
+const DIR_TEXT = { ...DIR, both: 'Hin- und Rückfahrt' };
 const shortDate = (iso) => fmtDate(iso) + iso.slice(0, 4);
 const hitsDir = (d, dir) => d.dir === dir || d.dir === 'both' || dir === 'both';
 const snapDetours = (list) => list.filter((d) => d?.lat != null && d.use !== false)
