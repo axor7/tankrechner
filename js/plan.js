@@ -4,7 +4,7 @@ import { state, model, personById, todayIso } from './state.js';
 import { addDays, resolveLegs, stopTimes, parseTime, weekdayIndex } from './calc.js';
 import { planFor, planOn, absenceOn } from './model.js';
 import { tripResult, dirsNow } from './derived.js';
-import { fmtDate } from './ui.js';
+import { fmtDate, pickedWeeks } from './ui.js';
 
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -47,7 +47,7 @@ export function rhythmText(p) {
   const a = daysText(v.hin);
   const b = daysText(v.rueck);
   const days = state.roundTrip === false || a === b ? a : `hin ${a}, zurück ${b}`;
-  if (v.mode === 'weeks') return `${v.weeks?.length ? `${v.weeks.length} ausgewählte Wochen` : `Jede ${v.every || 2}. Woche`}, ${days}`;
+  if (v.mode === 'weeks') return `${v.weeks?.length ? pickedWeeks(v.weeks.length) : `Jede ${v.every || 2}. Woche`}, ${days}`;
   return days;
 }
 
@@ -131,5 +131,5 @@ export function driverGaps(horizon = 14) {
   return [...out.entries()].map(([regular, dates]) => ({ regular, dates }));
 }
 
-/** „Fr 09.10.“ bzw. „09.–13.10.“ */
-export const datesText = (dates) => (dates.length === 1 ? `${weekdayShort(dates[0])} ${fmtDate(dates[0])}` : span(dates[0], dates[dates.length - 1]));
+/** „Fr, 09.10.“ bzw. „09.–13.10.“ */
+export const datesText = (dates) => (dates.length === 1 ? fmtDate(dates[0], { weekday: true }) : span(dates[0], dates[dates.length - 1]));

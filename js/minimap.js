@@ -8,7 +8,7 @@ import { color } from './look.js';
 
 const maps = new Map(); // id → { el, map, layer, … }
 
-/** Antippen im Bearbeiten-Modus: kleines Fenster mit einem Knopf („Hier lang fahren“). */
+/** Antippen im Bearbeiten-Modus: kleines Fenster mit einem Knopf („Hier entlangfahren“). */
 function tapMenu(mm, latlng) {
   if (!mm.onTap) return;
   const box = document.createElement('div');
@@ -16,7 +16,7 @@ function tapMenu(mm, latlng) {
   const b = document.createElement('button');
   b.className = 'btn primary small';
   b.type = 'button';
-  b.textContent = mm.tapLabel || 'Hier lang fahren';
+  b.textContent = mm.tapLabel || 'Hier entlangfahren';
   b.onclick = () => { mm.map.closePopup(); mm.onTap(latlng); };
   box.append(b);
   L.popup({ closeButton: false }).setLatLng(latlng).setContent(box).openOn(mm.map);

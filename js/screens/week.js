@@ -45,7 +45,7 @@ function cell(p, d, today, mine, admin) {
   const away = !n && absenceOn(personById(p.id), d.date);
   const can = (admin || p.id === mine) && !d.info.off;
   const past = d.date < today;
-  const status = n === dirs.length ? (wheel ? 'fährt' : 'dabei') : n ? (on[0] ? 'nur hin' : 'nur zurück') : away ? REASONS[away.reason] || 'abwesend' : 'nicht dabei';
+  const status = n === dirs.length ? (wheel ? 'am Steuer' : 'dabei') : n ? (on[0] ? 'nur hin' : 'nur zurück') : away ? REASONS[away.reason] || 'abwesend' : 'nicht dabei';
   const cls = n === dirs.length ? 'full' : n ? (on[0] ? 'half' : 'half back') : away ? 'away' : 'none';
   const content = wheel ? icon('steering-wheel', { size: 28 }) : n === dirs.length ? initials(p.name) : away ? icon('palm-tree', { size: 20 }) : '';
   const toggle = () => attempt(() => setDay(p.id, d.date, Object.fromEntries(dirs.map((dir) => [dir, !n]))));
@@ -106,7 +106,7 @@ export function renderWeek(el) {
     h('div', { class: 'wk-grid' }, still.names, pager.el),
     still.hint, still.sum,
     ...(p ? [h('div', { class: 'list week-list' },
-      row({ lead: icon('palm-tree', { size: 24 }), title: 'Länger weg', sub: absenceText(p) || 'Tage auf einmal austragen', onClick: () => openSheet('absence', { pid: mine }) }),
+      row({ lead: icon('palm-tree', { size: 24 }), title: 'Länger weg', sub: absenceText(p) || 'Mehrere Tage auf einmal austragen', onClick: () => openSheet('absence', { pid: mine }) }),
       row({ lead: icon('repeat', { size: 24 }), title: 'Dein Rhythmus', sub: rhythmText(p), onClick: () => openSheet('rhythm', { pid: mine }) }))] : []));
   el.append(h('section', { class: 'week' }, page));
 }
@@ -133,8 +133,8 @@ function weekParts(monday) {
     title: name === range ? h('div', {}, h('h1', {}, kw), h('p', {}, range)) : h('div', {}, h('h1', {}, name), h('p', {}, `${range}, ${kw}`)),
     names: h('div', { class: 'wk-names', 'aria-hidden': 'true' }, people.map((x) => h('span', { class: 'wk-name' }, x.id === mine ? 'Du' : x.name)), h('span', { class: 'wk-foot-name' }, 'Dein Teil in €')),
     days: h('div', { class: `wk-days ${days.length > 5 ? 'seven' : ''}` }, days.map((d) => column(d, people, { today, now: nextRideDate(mine) || today, mine, admin }))),
-    hint: freeName ? note(`${freeName}: Nach Plan fährt da niemand. Tippen trägt trotzdem jemanden ein.`)
-      : note(`${admin ? 'Tippen trägt jemanden ein oder aus.' : 'Tippen in deiner Zeile trägt dich ein oder aus.'}${dirsNow().length > 1 ? ' Ein halber Kreis fährt nur hin oder nur zurück mit.' : ''}`),
-    sum: h('div', { class: 'week-sum' }, h('span', {}, h('span', {}, monday > now ? 'Dein Sprit, voraussichtlich' : monday === now ? 'Dein Sprit diese Woche' : 'Dein Sprit in der Woche'), paid ? h('small', {}, paid) : null), h('strong', {}, fmtEuro(w.share))),
+    hint: freeName ? note(`${freeName}: Nach Plan fährt niemand. Tippe auf einen Kreis, um trotzdem ${admin ? 'jemanden' : 'dich'} einzutragen.`)
+      : note(`${admin ? 'Tippe auf einen Kreis, um jemanden ein- oder auszutragen.' : 'Tippe in deiner Zeile auf einen Kreis, um dich ein- oder auszutragen.'}${dirsNow().length > 1 ? ' Ein halber Kreis heißt: nur hin oder nur zurück.' : ''}`),
+    sum: h('div', { class: 'week-sum' }, h('span', {}, h('span', {}, monday > now ? 'Deine Spritkosten (voraussichtlich)' : monday === now ? 'Deine Spritkosten diese Woche' : 'Deine Spritkosten in dieser Woche'), paid ? h('small', {}, paid) : null), h('strong', {}, fmtEuro(w.share))),
   };
 }

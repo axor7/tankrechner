@@ -1,5 +1,5 @@
 // Der Plus-Knopf: „Was gibt’s?“ mit den vier Dingen, die man im Alltag einträgt.
-// Dazu die Seiten „Ich kann nicht“ (absagen) und „Extra-Fahrt“ (ein Tag außer der Reihe).
+// Dazu die Seiten „Ich kann nicht“ (absagen) und „Extrafahrt“ (ein Tag außer der Reihe).
 import { update, rerender, model, personById, activePersons, todayIso } from '../state.js';
 import { addDays, fmtTime, weekdayIndex } from '../calc.js';
 import { absenceOn } from '../model.js';
@@ -35,8 +35,8 @@ registerSheet('add', () => {
     kind: 'bottom', title: 'Was gibt’s?',
     body: h('div', { class: 'tile-grid' },
       tile('calendar-x', 'Ich kann nicht', 'Ein Tag oder länger', 'blue', () => (next ? openSheet('cancel', { date: next }) : openSheet('absence', { pid: mine }))),
-      tile('car', 'Extra-Fahrt', 'Außer der Reihe', '', () => openSheet('extra')),
-      tile('calculator', 'Fahrt ausrechnen', 'Was kostet es?', 'yellow', openTripCalc),
+      tile('car', 'Extrafahrt', 'Außer der Reihe', '', () => openSheet('extra')),
+      tile('calculator', 'Kosten ausrechnen', 'Für jede Fahrt', 'yellow', openTripCalc),
       tile('hand-coins', pays ? 'Bezahlen' : 'Geld bekommen', pays ? 'Deinen Teil abgeben' : 'Zahlung abhaken', '', () => goTo('money'))),
   });
 });
@@ -49,18 +49,20 @@ const off = { date: null, pick: 'all', done: false, before: null };
 function consequence(date, dirs, mine) {
   const m = model();
   const info = m.dayInfo(date);
-  if (off.pick === 'longer') return { text: 'Im nächsten Schritt wählst du die Tage. In der Zeit wirst du nicht eingeplant und zahlst nichts.', who: [] };
+  if (off.pick === 'longer') return { text: 'Im nächsten Schritt wählst du die Tage. In dieser Zeit wirst du nicht eingeplant und zahlst nichts.', who: [] };
   const drives = dirs.filter((d) => info.driver[d] === mine);
-  const time = dirs.length > 1 || dirsNow().length < 2 ? relWhen(date) : `${relWhen(date)} ${dirs[0] === 'hin' ? 'hin' : 'zurück'}`;
+  const oneWay = dirs.length === 1 && dirsNow().length > 1;
+  const ride = !oneWay ? 'Fahrt' : dirs[0] === 'hin' ? 'Hinfahrt' : 'Rückfahrt';
+  const time = oneWay ? `${relWhen(date)} auf der ${ride}` : relWhen(date);
   if (!drives.length) {
     const driver = info.driver[dirs[0]] || info.regular;
     return { text: `${driver && driver !== mine && inGroup() ? `${nameOf(driver)} sieht das sofort in der App. ` : ''}Du wirst ${time} nicht eingeplant und zahlst dafür nichts.`, who: driver && driver !== mine ? [driver] : [] };
   }
   const others = [...new Set(drives.flatMap((d) => info.riders[d] || []))].filter((p) => p !== mine);
-  if (!others.length) return { text: `Du fährst ${time} allein. Die Fahrt fällt dann aus.`, who: [] };
+  if (!others.length) return { text: `Außer dir fährt ${time} niemand mit. Die ${ride} fällt dann aus.`, who: [] };
   const can = activePersons().filter((p) => p.id !== mine && m.canDrive(p) && !absenceOn(p, date)).map((p) => p.id);
-  if (can.length && inGroup()) return { text: `In der App ${can.length > 1 ? 'werden' : 'wird'} ${joinNames(can.map(nameOf))} gefragt, wer ${time} fährt.`, who: can };
-  return { text: `Die Fahrt fällt ${time} aus, bis jemand anderes übernimmt. Sag ${joinNames(others.map(nameOf))} am besten Bescheid.`, who: others };
+  if (can.length && inGroup()) return { text: `${joinNames(can.map(nameOf))} ${can.length > 1 ? 'werden' : 'wird'} in der App gebeten, ${time} einzuspringen.`, who: can };
+  return { text: `Wenn niemand anders übernimmt, fällt die ${ride} ${relWhen(date)} aus. Sag ${joinNames(others.map(nameOf))} am besten Bescheid.`, who: others };
 }
 
 registerSheet('cancel', ({ date }) => {
@@ -76,18 +78,18 @@ registerSheet('cancel', ({ date }) => {
       kind: 'full', tone: 'night',
       body: h('div', { class: 'done-page' }, landscape(),
         h('div', { class: 'done-main' },
-          h('h1', {}, 'Alles klar,', h('br'), off.pick === 'all' ? 'du bist raus.' : 'ist eingetragen.'),
-          h('p', {}, off.pick === 'hin' ? `${cap(relWhen(date))} fährst du nur zurück mit.` : off.pick === 'rueck' ? `${cap(relWhen(date))} fährst du nur hin mit.` : `${longDay(date)} läuft ohne dich.`)),
+          h('h1', {}, 'Alles klar,', h('br'), off.pick === 'all' ? 'du bist raus.' : 'das ist eingetragen.'),
+          h('p', {}, off.pick === 'hin' ? `${cap(relWhen(date))} fährst du nur auf der Rückfahrt mit.` : off.pick === 'rueck' ? `${cap(relWhen(date))} fährst du nur auf der Hinfahrt mit.` : `Am ${longDay(date).replace(', ', ', dem ')}, bist du nicht dabei.`)),
         h('div', { class: 'done-actions' },
           btn('Fertig', { kind: 'yellow', full: true, onClick: closeSheet }),
           btn('Rückgängig', { kind: 'ghost', full: true, onClick: () => attempt(() => { setDay(mine, date, off.before); off.done = false; rerender(); }) }))),
     });
   }
 
-  const start = (d) => { const t = timedStops(date, d)?.stops?.find((s) => s.owners?.includes(mine) || d === 'rueck')?.time; return t != null ? ` um ${fmtTime(t)}` : ''; };
+  const start = (d) => { const t = timedStops(date, d)?.stops?.find((s) => s.owners?.includes(mine) || d === 'rueck')?.time; return t != null ? ` um ${fmtTime(t)} Uhr` : ''; };
   const options = [
-    ['all', `${cap(relWhen(date))}, ganzer Tag`, longDay(date)],
-    ...(mineDirs.length > 1 ? [['hin', 'Nur die Hinfahrt', `Zurück fährst du mit${start('rueck')}`], ['rueck', 'Nur die Rückfahrt', `Hin fährst du mit${start('hin')}`]] : []),
+    ['all', `${cap(relWhen(date))} den ganzen Tag`, longDay(date)],
+    ...(mineDirs.length > 1 ? [['hin', 'Nur die Hinfahrt', `Auf der Rückfahrt${start('rueck')} bist du dabei`], ['rueck', 'Nur die Rückfahrt', `Auf der Hinfahrt${start('hin')} bist du dabei`]] : []),
     ['longer', 'Länger weg', 'Urlaub, Praktikum oder etwas anderes'],
   ];
   if (!options.some(([k]) => k === off.pick)) off.pick = 'all';
@@ -112,7 +114,7 @@ registerSheet('cancel', ({ date }) => {
 });
 onLeave(['cancel'], () => { off.date = null; });
 
-// ---------- Extra-Fahrt ----------
+// ---------- Extrafahrt ----------
 
 const ex = { date: null, way: 'both', who: new Set() };
 onLeave(['extra'], () => { ex.date = null; });
@@ -141,7 +143,7 @@ registerSheet('extra', () => {
   const already = info.driver[dirs[0]];
   const wheel = already || drives;
   const save = () => attempt(() => {
-    if (info.off) throw new Error('Der Tag ist als freier Tag markiert.');
+    if (info.off) throw new Error('Dieser Tag ist als freier Tag markiert.');
     for (const p of ex.who) setDay(p, ex.date, Object.fromEntries(dirs.map((d) => [d, true])));
     if (!already && drives && drives !== info.regular) {
       if (drives === mine) volunteerDrive(mine, [ex.date], true);
@@ -149,7 +151,7 @@ registerSheet('extra', () => {
     }
   }).then((ok) => { if (ok) { const date = ex.date; ex.date = null; toast('Eingetragen', 'ok'); closeSheet(); openSheet('day', { date }); } });
   return sheet({
-    title: 'Extra-Fahrt', sub: 'Gleiche Strecke wie immer, an einem Tag außer der Reihe.',
+    title: 'Extrafahrt', sub: 'Die gleiche Strecke wie immer, nur an einem Tag außer der Reihe.',
     body: [
       field('Wann?', h('input', { type: 'date', value: ex.date, min: todayIso(), onchange: (e) => { if (e.target.value) { ex.date = e.target.value; rerender(); } } }), longDay(ex.date)),
       all.length > 1 ? seg([['both', 'Hin und zurück'], ['hin', 'Nur hin'], ['rueck', 'Nur zurück']], ex.way, (v) => { ex.way = v; rerender(); }) : null,
@@ -157,7 +159,7 @@ registerSheet('extra', () => {
         h('div', { class: 'people-pick' }, people.map((p) => h('button', {
           type: 'button', class: ex.who.has(p.id) ? 'on' : '', 'aria-pressed': String(ex.who.has(p.id)), onclick: () => { ex.who.has(p.id) ? ex.who.delete(p.id) : ex.who.add(p.id); rerender(); },
         }, avatar(p.id, 60), h('span', {}, p.id === mine ? 'Du' : p.name))))) : null,
-      note(wheel ? `Am Steuer: ${wheel === mine ? 'du' : nameOf(wheel)}${weekdayIndex(ex.date) > 4 ? '. Am Wochenende steht der Tag dann auch in der Woche.' : '.'}` : 'Es fehlt noch jemand, der fährt. Wer fahren kann, wird in der App gefragt.'),
+      note(wheel ? `${wheel === mine ? 'Du fährst' : `${nameOf(wheel)} fährt`}.${weekdayIndex(ex.date) > 4 ? ' Das Wochenende erscheint danach auch unter „Woche“.' : ''}` : 'Es fehlt noch ein Fahrer. Wer fahren kann, wird in der App gefragt.'),
     ],
     foot: btn('Eintragen', { kind: 'primary', full: true, disabled: !ex.who.size, onClick: save }),
   });

@@ -39,7 +39,7 @@ export function accountRows() {
   const signOutRow = row({ title: 'Abmelden', tone: 'bad', chevron: false, onClick: askSignOut });
   if (isGuest()) {
     return section(null, list(row({ title: 'Konto anlegen', sub: 'Dein Platz und deine Einträge bleiben', onClick: () => openFlow('register') }), signOutRow),
-      { foot: 'Du bist ohne Konto dabei. Dein Platz ist nur auf diesem Gerät gespeichert. Mit einem Konto kommst du auch von anderen Geräten hinein.' });
+      { foot: 'Du bist ohne Konto dabei. Dein Platz ist nur auf diesem Gerät gespeichert. Mit einem Konto kannst du dich auch auf anderen Geräten anmelden.' });
   }
   return list(
     ways()?.google && !hasGoogle() ? row({ title: 'Mit Google verbinden', sub: 'Danach meldest du dich ohne Passwort an', onClick: once(goToGoogle) }) : null,
