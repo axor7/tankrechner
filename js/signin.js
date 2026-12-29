@@ -11,7 +11,7 @@ export const GOOGLE_CLIENT_ID = '';
 
 const KEY = 'tankrechner:google';
 const MAX_AGE = 15 * 60_000;
-const FAILED = 'Die Anmeldung mit Google hat nicht geklappt. Bitte versuch es noch einmal.';
+const FAILED = 'Die Anmeldung mit Google hat nicht geklappt. Bitte versuche es noch einmal.';
 
 const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
 const sha256 = async (text) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('');

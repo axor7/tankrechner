@@ -2,10 +2,9 @@
 // deshalb merkt sich das Handy die Einstellung selbst (android/…/GlancePlugin.java).
 import { glance } from '../platform.js';
 import { h, icon, list, row, switchRow, seg, btn, note, banner, registerSheet, openSheet, sheet, attempt } from '../kit.js';
-import { update } from '../state.js';
+import { rerender } from '../state.js';
 import { canPush, pushState, switchPush } from '../push.js';
 
-const rerender = () => update(() => {});
 const lead = (ic) => icon(ic, { size: 24 });
 const TIMES = [[15, '15 Min.'], [30, '30 Min.'], [60, '60 Min.']];
 
@@ -34,18 +33,18 @@ registerSheet('notices', () => sheet({
     refused ? banner({ tone: 'warn', ic: 'bell', title: 'Dein Handy lässt keine Mitteilungen von Spritfair zu.', buttons: [btn('Erlauben', { kind: 'primary', small: true, onClick: () => glance().settings(false) })] }) : null,
     list(
       switchRow({ title: 'Vor der Fahrt erinnern', sub: 'Mit Countdown bis zur Abfahrt oder Abholung', checked: phone.minutes > 0, onChange: (on) => remind(on ? 30 : 0) }),
-      phone.minutes && phone.live === 'off' ? row({ title: 'Oben in der Statusleiste zeigen', sub: 'Schalte dafür auf der nächsten Seite Live-Infos ein', onClick: () => glance().settings(true) }) : null,
+      phone.minutes && phone.live === 'off' ? row({ title: 'Oben in der Statusleiste zeigen', sub: 'Schalte dafür auf der nächsten Seite „Live-Infos“ ein.', onClick: () => glance().settings(true) }) : null,
       canPush() ? switchRow({ title: 'Wenn du abgeholt wirst', sub: 'Wenn dein Fahrer losfährt und 10 Minuten bevor er da ist, auch bei geschlossener App', checked: pushState().on, onChange: push }) : null),
     phone.minutes ? h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Wie lange vorher?'), seg(TIMES, phone.minutes, remind)) : null,
-    note('Die Zeiten kommen aus eurem Plan. Sagt jemand ab, ändert sich die Mitteilung, sobald du die App öffnest.'),
+    note('Die Zeiten kommen aus eurem Plan. Sagt jemand ab, ändert sich die Mitteilung erst, wenn du die App öffnest.'),
   ],
 }));
 
 const WIDGETS = [
-  ['ride', 'Nächste Fahrt', 'Klein, mit Uhrzeit'],
-  ['rideWide', 'Nächste Fahrt mit Halten', 'Breit, wer wann einsteigt'],
-  ['week', 'Woche', 'Breit, wer an welchem Tag mitfährt'],
-  ['money', 'Kasse', 'Klein, was du bekommst oder gibst'],
+  ['ride', 'Nächste Fahrt', 'Klein: wann es losgeht'],
+  ['rideWide', 'Nächste Fahrt mit Halten', 'Breit: wer wann einsteigt'],
+  ['week', 'Woche', 'Breit: wer an welchem Tag mitfährt'],
+  ['money', 'Kasse', 'Klein: was du bekommst oder gibst'],
 ];
 registerSheet('widgets', () => sheet({
   title: 'Widgets', sub: phone.canAdd ? 'Tippe an, was auf deinen Startbildschirm soll.' : null,

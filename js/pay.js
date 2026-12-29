@@ -26,18 +26,19 @@ const euro = (v) => new Intl.NumberFormat('de-DE', { style: 'currency', currency
  */
 export function paymentMessage({ fromName, toName, items, paypal }) {
   const total = Math.round(items.reduce((a, x) => a + x.amount, 0) * 100) / 100;
-  const lines = [`Hi ${fromName} 👋`];
+  const inText = (label) => (/^\d/.test(label) ? `die Woche vom ${label}` : label.replace(/^(Diese|Letzte|Nächste)(?= Woche$)/, (x) => x.toLowerCase()));
+  const lines = [`Hi ${fromName}! 👋`];
   if (items.length === 1) {
     const [x] = items;
-    lines.push(`deine Tankkosten für ${x.label}: *${euro(x.amount)}*${x.details ? ` (${x.details})` : ''}`);
+    lines.push(`Deine Tankkosten für ${inText(x.label)}: *${euro(x.amount)}*${x.details ? ` (${x.details})` : ''}`);
   } else {
-    lines.push('deine offenen Tankkosten:');
+    lines.push('Deine offenen Tankkosten:');
     for (const x of items) lines.push(`• ${x.label}: ${euro(x.amount)}${x.details ? ` (${x.details})` : ''}`);
     lines.push(`*Gesamt: ${euro(total)}*`);
   }
   const link = paypalLink(paypal, total);
-  if (link) lines.push('', `Bitte per PayPal an ${toName} – als *„Freunde & Familie“* senden:`, link);
-  else lines.push('', `Bitte an ${toName} überweisen.`);
+  if (link) lines.push('', `Bitte schick das Geld per PayPal an ${toName}, am besten als *„Freunde und Familie“*:`, link);
+  else lines.push('', `Bitte überweise das Geld an ${toName} oder gib es bar.`);
   lines.push('', 'Danke! 🚗⛽');
   return lines.join('\n');
 }

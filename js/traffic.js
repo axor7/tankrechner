@@ -123,12 +123,12 @@ export function isCurrent(times, now = new Date(), days = 14) {
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const pad = (n) => String(n).padStart(2, '0');
 
-/** „Do 08.10. 05:00“ – Jahr nur, wenn es nicht das aktuelle ist; Uhrzeit nur, wenn nicht Mitternacht. */
+/** „Do, 08.10., 05:00 Uhr“ – Jahr nur, wenn es nicht das aktuelle ist; Uhrzeit nur, wenn nicht Mitternacht. */
 export function fmtWhen(d, now = new Date(), { time: withTime = true } = {}) {
   if (!d) return '';
   const year = d.getFullYear() !== now.getFullYear() ? String(d.getFullYear()) : '';
-  const time = withTime && (d.getHours() || d.getMinutes()) ? ` ${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
-  return `${WD[d.getDay()]} ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${year}${time}`;
+  const time = withTime && (d.getHours() || d.getMinutes()) ? `, ${pad(d.getHours())}:${pad(d.getMinutes())} Uhr` : '';
+  return `${WD[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${year}${time}`;
 }
 
 /** „noch 18 Std.“ / „noch 52 Tage“ */
@@ -136,7 +136,7 @@ export function fmtRemaining(until, now = new Date()) {
   if (!until) return '';
   const hours = (until.getTime() - now.getTime()) / 36e5;
   if (hours <= 0) return '';
-  if (hours < 1) return 'noch unter 1 Std.';
+  if (hours < 1) return 'endet in weniger als 1 Std.';
   if (hours < 48) return `noch ${Math.round(hours)} Std.`;
   return `noch ${Math.ceil(hours / 24)} Tage`;
 }
@@ -148,7 +148,11 @@ export function statusText(item, now = new Date()) {
   const what = closed ? 'Gesperrt' : 'Baustelle';
   const until = st.until ? ` bis ${fmtWhen(st.until, now)}` : '';
   const rest = fmtRemaining(st.until, now);
-  if (st.state === 'upcoming') return `${what} ab ${fmtWhen(st.from, now)}${until}`;
+  if (st.state === 'upcoming') {
+    const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if (st.until && st.from.toDateString() === st.until.toDateString()) return `${what} am ${fmtWhen(st.from, now, { time: false })}, ${clock(st.from)} bis ${clock(st.until)} Uhr`;
+    return `${what} ab ${fmtWhen(st.from, now)}${until}`;
+  }
   if (st.state === 'sometimes') return `${closed ? 'Zeitweise gesperrt' : 'Zeitweise Baustelle'}${until}${rest ? ` · ${rest}` : ''}`;
   if (st.state === 'active') return `${what}${until}${rest ? ` · ${rest}` : ''}`;
   return item.times.overallEnd ? `${what} · Maßnahme bis ${fmtWhen(item.times.overallEnd, now, { time: false })}` : what;

@@ -222,5 +222,5 @@ export async function copyText(text, msg = 'Kopiert') {
 
 export async function shareText({ title, text, url }) {
   if (navigator.share) { try { await navigator.share({ title, text, url }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
-  copyText([text, url].filter(Boolean).join('\n'), 'Kopiert – jetzt z. B. in WhatsApp einfügen');
+  copyText([text, url].filter(Boolean).join('\n'), 'Kopiert. Du kannst den Text jetzt zum Beispiel in WhatsApp einfügen.');
 }

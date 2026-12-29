@@ -41,7 +41,7 @@ export function ride(date, dir, mine) {
   if (!riders.includes(mine)) return null;
   if (!driver) { // jemand muss noch einspringen: ohne Uhrzeit und ohne Erinnerung, aber sichtbar
     const over = parseTime(dir === 'hin' ? state.times?.arrive : state.times?.leave);
-    return { id: `${date}|${dir}`, date, dir, role: 'rider', start: null, end: moment(date, over), stops: [], lines: ['Noch niemand', 'am Steuer'], short: 'Noch kein Fahrer' };
+    return { id: `${date}|${dir}`, date, dir, role: 'rider', start: null, end: moment(date, over), stops: [], lines: ['Noch kein', 'Fahrer'], short: 'Noch kein Fahrer' };
   }
   const raw = tripStops(date, dir);
   const stops = raw.filter((s) => s.kind !== 'via').map((s, i, all) => {
@@ -60,18 +60,18 @@ export function ride(date, dir, mine) {
   const start = stops[at]?.at ?? null;
   const town = stops[at]?.place;
   const n = others.length;
-  const guests = n ? `${joinNames(others.map(nameOf))} ${n > 1 ? 'steigen' : 'steigt'} ein` : 'Du fährst allein';
+  const guests = n ? `${joinNames(others.map(nameOf))} ${n > 1 ? 'steigen' : 'steigt'} ein.` : 'Du fährst allein.';
   const back = dir === 'rueck';
   const lines = drives ? (back ? ['Du fährst', 'zurück'] : n ? ['Du fährst,', n > 1 ? `${n} steigen ein` : `${nameOf(others[0])} steigt ein`] : ['Du fährst', 'allein']) : [nameOf(driver), back ? 'fährt zurück' : 'holt dich ab'];
   return {
     id: `${date}|${dir}`, date, dir, role: drives ? 'driver' : 'rider', start, end: stops.at(-1)?.at ?? null, stops,
     lines, short: drives && !back && n ? lines[1] : lines.join(' '), // breites und kleines Widget
     // Mitteilung: die Uhrzeit setzt das Gerät für {zeit} ein. Sie steht vorn, weil zugeklappt nur der Anfang zu sehen ist
-    title: `Um {zeit} ${drives ? `fährst du ${back ? 'zurück' : 'los'}` : back ? `fährt ${nameOf(driver)} zurück` : `holt ${nameOf(driver)} dich ab`}`,
+    title: `Um {zeit} Uhr ${drives ? `fährst du ${back ? 'zurück' : 'los'}` : back ? `fährt ${nameOf(driver)} zurück` : `holt ${nameOf(driver)} dich ab`}`,
     text: drives ? (back ? '' : guests) : back ? `Treffpunkt ${stops[0]?.name || 'am Ziel'}` : town || '',
     nav: drives ? navigationLink(raw) : '',
     home: drives && !back && raw[0]?.lat != null ? { lat: raw[0].lat, lng: raw[0].lng } : null, // hier merkt Departure.java, dass es losgeht
-    here: drives ? '' : `Ich bin da und warte${back || !town ? '' : ` (${town})`}.`,
+    here: drives ? '' : `Ich bin da und warte${back || !town ? '' : ` in ${town}`}.`,
   };
 }
 

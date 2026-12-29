@@ -83,7 +83,7 @@ if (+webView.match(/, (\d+)/)[1] < 98) { // minWebViewVersion in capacitor.confi
 await check('starten', async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await connect(); await until('Willkommen', () => js(`!!document.querySelector('.welcome')`)); const t = await painted(); await sleep(1500); await shot('1-willkommen'); return `${await js(`document.querySelector('.welcome h1').textContent || document.querySelector('.welcome h1 img').alt`)}, ${t}`; }, true);
 await check('Sicherheitsabstände', () => js(`(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)'; document.body.append(d); const c = getComputedStyle(d); const r = 'oben ' + c.paddingTop + ', unten ' + c.paddingBottom + ', Fenster ' + innerWidth + 'x' + innerHeight + ', Bildschirm ' + window.screen.height; d.remove(); return r; })()`));
 await check('Zurück aus Anmelden', async () => { await click('Anmelden'); await sleep(300); await shot('2-anmelden'); await back(); await until('Willkommen', () => js(`!!document.querySelector('.welcome')`), 5000); });
-await check('Beispiel laden', async () => { await click('Beispiel ansehen'); await expect('rides'); await sleep(2500); await shot('3-fahrt'); }, true);
+await check('Beispiel laden', async () => { await click('Beispiel'); await expect('rides'); await sleep(2500); await shot('3-fahrt'); }, true);
 await check('Fenster öffnen, Version', async () => { await tab('Gruppe'); await expect('group'); await shot('4-gruppe'); await click('Einstellungen'); await expect('group+fenster'); await sleep(400); await shot('5-einstellungen'); await click('Daten und Infos'); await sleep(400); await shot('5-daten'); return js(`[...document.querySelectorAll('#sheet .note')].map((x) => x.textContent).find((x) => x.includes('Version'))`); });
 await check('Daten sichern', async () => {
   await click('Daten sichern'); await until('Speichern-Dialog', () => /documentsui/.test(focus()), 15_000); await sleep(1500); await shot('6-speichern');
@@ -170,20 +170,20 @@ await check('Countdown vor der Abfahrt', async () => {
   await home(); const wake = sh('dumpsys alarm').split('\n').filter((l) => l.includes(PKG) && /tag=/.test(l)).length;
   sh('settings put global auto_time 0'); try { adb('root'); await sleep(3000); adb('wait-for-device'); } catch { /* geht auch ohne */ }
   sh(`cmd alarm set-time ${at - 20 * 60_000}`); const off = Math.abs(+sh('date +%s') * 1000 - (at - 20 * 60_000)); if (off > 60_000) throw new Error(`Uhr lässt sich nicht stellen (${off} ms daneben)`);
-  const n = await titled(/^Um \d\d:\d\d fährst du los$/); await sleep(1000); await shot('19-oben'); await shade('20-countdown'); return `${say(n)}, ${wake} Wecker`;
+  const n = await titled(/^Um \d\d:\d\d Uhr fährst du los$/); await sleep(1000); await shot('19-oben'); await shade('20-countdown'); return `${say(n)}, ${wake} Wecker`;
 });
 await check('Losfahren öffnet die Navigation, danach der nächste Halt', async () => {
-  await press('Losfahren'); const n = await titled(/^Um \d\d:\d\d bei Anna$/);
+  await press('Losfahren'); const n = await titled(/^Um \d\d:\d\d Uhr bei Anna$/);
   const f = await until('Navigation', () => { const x = focus(); return !/NotificationShade|launcher/i.test(x) && !x.includes(PKG) && x; }, 20_000);
   await sleep(1500); await shot('21-navigation'); await home(); await shot('22-oben'); await shade('23-unterwegs'); return `${say(n)} → ${f.split(' ').pop()}`;
 });
 await check('Halt abhaken, dann beenden', async () => {
-  await press('Anna ist da'); const n = await titled(/^Um \d\d:\d\d bei Ben$/); await sleep(800); await shot('24-halt'); await press('Beenden');
+  await press('Anna ist da'); const n = await titled(/^Um \d\d:\d\d Uhr bei Ben$/); await sleep(800); await shot('24-halt'); await press('Beenden');
   await until('Mitteilung weg', () => !notice(), 10_000); sh('cmd statusbar collapse'); await front(); await sleep(2500); if (notice()) throw new Error('kam wieder'); return say(n);
 });
 await check('Mitfahrerin: Abholung, Bin da, Ich kann nicht', async () => {
   await js(`import('/js/state.js').then((m) => m.update((s) => { s.ui.me = s.persons.find((p) => p.name === 'Anna').id; }))`); await js(`window.nativeApp.glance.remind(30)`);
-  const n = await titled(/^Um \d\d:\d\d holt Max dich ab$/); await home(); await shade('25-abholung'); await press('Bin da');
+  const n = await titled(/^Um \d\d:\d\d Uhr holt Max dich ab$/); await home(); await shade('25-abholung'); await press('Bin da');
   await until('Teilen-Fenster', () => /chooser|resolver|intentresolver/i.test(focus()), 15_000); await sleep(1000); await shot('26-bin-da'); await back(); await shade(); await press('Ich kann nicht');
   await until('Absagen', () => js(`document.querySelector('#sheet[open] h1')?.textContent === 'Wann kannst du nicht?'`), 15_000); await sleep(800); await shot('27-absagen'); return say(n);
 });
@@ -217,7 +217,7 @@ await check('Zustimmen, losfahren, Navigation kommt nach vorn', async () => {
   await shot('32-noch-ein-schritt'); await click('Weiter'); await until('Einstellungen', () => /permission/i.test(focus())); await sleep(1000);
   if (!tapNode(/text="(Allow all the time|Immer zulassen)"/)) throw new Error('„Immer zulassen“ steht nicht auf der Seite'); await sleep(800); await shot('32-immer-zulassen'); await back();
   await until('Dienst', sharing, 20_000);
-  const f = await outside(); const n = await titled(/^Um \d\d:\d\d bei Anna$/); if (!/erst geteilt, wenn du unterwegs bist/.test(n.text)) throw new Error(n.text);
+  const f = await outside(); const n = await titled(/^Um \d\d:\d\d Uhr bei Anna$/); if (!/erst geteilt, wenn du unterwegs bist/.test(n.text)) throw new Error(n.text);
   await sleep(1500); await shot('33-navigation'); await shade('34-bereit'); sh('cmd statusbar collapse'); return `${say(n)} → ${f}`;
 });
 // Android hält die Seite nach 5 Minuten im Hintergrund an, deshalb länger
@@ -246,10 +246,10 @@ await check('„Beenden“ in der Mitteilung hört sofort auf', async () => {
 });
 await check('App zu, „Losfahren“ in der Mitteilung teilt auch, nach der letzten Abholung ist Schluss', async () => {
   await js('window.nativeApp.glance.remind(30)'); trip = await nextDrive(); await sleep(1500); await home(); sh(`am kill ${PKG}`);
-  await titled(/^Um \d\d:\d\d fährst du los$/); await shade('37-countdown'); await press('Losfahren'); await until('Dienst', sharing, 40_000); const f = await outside(); await sleep(1500); await shot('38-navigation');
+  await titled(/^Um \d\d:\d\d Uhr fährst du los$/); await shade('37-countdown'); await press('Losfahren'); await until('Dienst', sharing, 40_000); const f = await outside(); await sleep(1500); await shot('38-navigation');
   const start = Date.now(); let ended = 0;
   while (!ended && Date.now() - start < 240_000) { trip.car(((Date.now() - start) / 200_000) * trip.last); await sleep(3000); if (!sharing()) ended = Math.round((Date.now() - start) / 1000); }
-  if (!ended) throw new Error('teilt immer noch'); const n = await titled(/^Um \d\d:\d\d am Ziel: /); await shade('39-ziel'); await press('Beenden'); await until('Mitteilung weg', () => !notice(), 10_000); return `${f}, nach ${ended} s von selbst aus, ${say(n)}`;
+  if (!ended) throw new Error('teilt immer noch'); const n = await titled(/^Um \d\d:\d\d Uhr am Ziel: /); await shade('39-ziel'); await press('Beenden'); await until('Mitteilung weg', () => !notice(), 10_000); return `${f}, nach ${ended} s von selbst aus, ${say(n)}`;
 });
 // Android prüft das Verlassen von zu Hause nur alle paar Minuten
 await check('App zu, zu Hause wegfahren: das Teilen geht von selbst los', async () => {
@@ -257,7 +257,7 @@ await check('App zu, zu Hause wegfahren: das Teilen geht von selbst los', async 
   for (let i = 0; i < 12; i++) { trip.car(0); await sleep(5000); } if (sharing()) throw new Error('teilt schon vor der Haustür');
   const start = Date.now(); let on = 0;
   while (!on && Date.now() - start < 480_000) { trip.car(Math.min(trip.last * 0.3, 1 + (Date.now() - start) / 60_000)); await sleep(5000); if (sharing()) on = Math.round((Date.now() - start) / 1000); }
-  if (!on) throw new Error('nach 8 Minuten noch nicht losgegangen'); const n = await titled(/^Um \d\d:\d\d bei /); await shade('40-von-selbst'); await press('Beenden'); await until('Dienst beendet', () => !sharing(), 15_000); return `nach ${on} s, ${say(n)}`;
+  if (!on) throw new Error('nach 8 Minuten noch nicht losgegangen'); const n = await titled(/^Um \d\d:\d\d Uhr bei /); await shade('40-von-selbst'); await press('Beenden'); await until('Dienst beendet', () => !sharing(), 15_000); return `nach ${on} s, ${say(n)}`;
 });
 if (!only || only === part) { sh('settings put global auto_time 1'); sh('cmd statusbar collapse'); await front().catch(() => {}); }
 

@@ -393,9 +393,19 @@ body[data-layout="phone"] .ride .btn.glass { background: linear-gradient(rgb(255
 
 /* ---------- Bereich Woche ---------- */
 
-.week { min-height: calc(100 * var(--vh)); display: flex; flex-direction: column; gap: 14px; padding: calc(var(--safe-t) + 16px) 20px calc(var(--bottom) + 24px); background: var(--week); }
+.week { min-height: calc(100 * var(--vh)); display: flex; flex-direction: column; overflow: hidden; background: var(--week); }
+.week-page { --side: 20px; flex: 1; display: flex; flex-direction: column; gap: 14px; padding: calc(var(--safe-t) + 16px) var(--side) calc(var(--bottom) + 24px); touch-action: pan-y pinch-zoom; }
+/* Blättern (js/swipe.js): Nur die Tage gleiten. Rechts kommen sie vom Rand herein, links verschwinden sie weich neben den Namen. */
+.pages-view { min-width: 0; overflow: hidden; margin: 0 calc(-1 * var(--side)) 0 -6px; padding: 0 var(--side) 0 6px; }
+.pages-view.moving { -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px); mask-image: linear-gradient(90deg, transparent, #000 14px); }
+.pages { position: relative; }
+.pages > .beside { position: absolute; top: 0; width: 100%; }
+.swapped { animation: swap .2s ease-out; }
+@keyframes swap { from { opacity: .3; } }
 .week-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.week-head h1.long { font-size: 26px; padding-top: 5px; }
+.week-head h1 { font-size: min(34px, 9vw); }
+.week-head > div:first-child { min-width: 0; }
+.week-head :is(h1, p) { white-space: nowrap; } /* immer gleich hoch, damit beim Blättern nichts springt */
 .week-head p { color: var(--muted); font-size: 16px; }
 .week-move { display: flex; margin-right: -10px; }
 .wk-grid { display: grid; grid-template-columns: minmax(48px, auto) minmax(0, 1fr); column-gap: 6px; }
@@ -429,7 +439,8 @@ body[data-layout="phone"] .ride .btn.glass { background: linear-gradient(rgb(255
 .is-past .wk-foot, .is-free .wk-foot { font-weight: 600; color: var(--muted); }
 .wk-foot.warn { color: var(--bad); font-size: 14px; }
 .seven .wk-foot { font-size: 14px; }
-.week-sum { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-top: 4px; font-weight: 600; }
+.week .note { min-height: 2.7em; } /* zwei Zeilen, aus demselben Grund */
+.week-sum { min-height: 46px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-top: 4px; font-weight: 600; }
 .week-sum > span { display: flex; flex-direction: column; }
 .week-sum small { color: var(--muted); font-weight: 500; font-size: 15px; }
 .week-sum strong { font-size: 34px; line-height: 1; letter-spacing: -.5px; }
@@ -832,7 +843,7 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: calc(92 * var(-
   .tablet .live-map .leaflet-bottom { bottom: 0; }
   .tablet .live-panel { align-self: center; padding: 0 12px; border-radius: 0; }
   .tablet .live-panel .ride-actions { width: auto; margin-top: 8px; }
-  .tablet .week { padding: 22px 18px calc(var(--bottom) + 20px) 24px; }
+  .tablet .week-page { --side: 18px; padding: 22px var(--side) calc(var(--bottom) + 20px) 24px; }
   .tablet .week-head h1 { font-size: 28px; }
   .tablet .money-hero { padding-top: 22px; }
 }
@@ -853,10 +864,11 @@ dialog.sheet.bottom { inset: auto 0 0; height: auto; max-height: calc(92 * var(-
   .side .ride { position: sticky; top: 0; height: calc(100 * var(--vh)); min-height: 0; overflow-y: auto; padding: calc(var(--safe-t) + 20px) 0 20px; }
   .side .ride.is-live { padding-top: 0; }
   .side .landscape { position: absolute; }
-  .side .week { padding: 24px 28px 20px; }
+  .side .week-page { --side: 28px; padding: 24px var(--side) 20px; }
   .side .wk-names { max-width: 140px; min-width: 90px; }
   /* niedriger, damit die Kasse darunter noch zu sehen ist */
-  .side .week { gap: 10px; min-height: 0; }
+  .side .week { min-height: 0; }
+  .side .week-page { gap: 10px; }
   .side .wk-name, .side .wk-cell { height: 58px; }
   .side .wk-dot { width: min(46px, 100% - 4px); }
   .side .wk-dot.none { width: 12px; }

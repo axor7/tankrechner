@@ -159,9 +159,9 @@ final class RideNotice {
         JSONObject to = stops.optJSONObject(next);
         JSONObject after = next < last ? stops.optJSONObject(next + 1) : null;
         String place = to.optString("place");
-        String then = after == null ? "" : "Danach " + after.optString("name") + " um " + Outlook.clock(after.optLong("at")) + ".";
+        String then = after == null ? "" : "Danach " + after.optString("name") + " um " + Outlook.clock(after.optLong("at")) + " Uhr.";
         notice
-            .setContentTitle("Um " + Outlook.clock(to.optLong("at")) + (next == last ? " am Ziel: " : " bei ") + to.optString("name"))
+            .setContentTitle("Um " + Outlook.clock(to.optLong("at")) + (next == last ? " Uhr am Ziel: " : " Uhr bei ") + to.optString("name"))
             .setContentText(sharing != null ? sharing + " " + then : then.isEmpty() || place.isEmpty() ? place + then : place + ". " + then)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setWhen(to.optLong("at"))

@@ -442,7 +442,7 @@ export function publicHolidayOn(hol, date) {
  */
 export function freeOn(shared, date) {
   const custom = (shared.offPeriods || []).find((p) => !p.deleted && p.from <= date && date <= (p.until || p.from));
-  if (custom) return { name: custom.name || 'Fahrfrei', kind: 'custom', start: custom.from, end: custom.until || custom.from, id: custom.id };
+  if (custom) return { name: custom.name || 'Frei', kind: 'custom', start: custom.from, end: custom.until || custom.from, id: custom.id };
   const pub = publicHolidayOn(shared.holidays, date);
   if (pub) return { ...pub, kind: 'public' };
   const school = holidayOn(shared.holidays, date);
