@@ -2,6 +2,7 @@
 // Last-Modified-Zeitstempel. Daran erkennen wir, welche Version geladen ist und
 // ob inzwischen eine neuere online ist. Die App hat stattdessen eine feste Versionsnummer.
 import { h } from './ui.js';
+import { icon } from './icons.js';
 import { appVersion } from './platform.js';
 
 const pageUrl = () => location.href.split('#')[0];
@@ -37,9 +38,9 @@ async function reloadFresh() {
 function showUpdateBanner() {
   if (document.getElementById('update-banner')) return;
   document.body.append(h('div', { id: 'update-banner', role: 'status' },
-    h('span', {}, '✨ Neue Version verfügbar'),
-    h('button', { type: 'button', class: 'btn btn-small btn-primary', onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Lädt …'; reloadFresh(); } }, 'Jetzt neu laden'),
-    h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Später', onclick: (e) => e.target.closest('#update-banner').remove() }, '✕'),
+    h('span', {}, 'Neue Version verfügbar'),
+    h('button', { type: 'button', class: 'btn yellow small', onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Lädt …'; reloadFresh(); } }, 'Jetzt neu laden'),
+    h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Später', onclick: (e) => e.target.closest('#update-banner').remove() }, icon('x', { size: 22 })),
   ));
 }
 

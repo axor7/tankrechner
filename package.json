@@ -1,6 +1,6 @@
 {
   "name": "tankrechner",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Tankkosten für Fahrgemeinschaften fair aufteilen – Route, Spritpreise, beste Tankzeit.",
   "type": "module",
@@ -23,6 +23,7 @@
     "@supabase/supabase-js": "2.117.2",
     "esbuild": "^0.28.2",
     "leaflet": "1.9.4",
+    "protomaps-leaflet": "5.1.0",
     "qrcode-generator": "1.4.4"
   }
 }
