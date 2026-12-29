@@ -161,7 +161,7 @@ final class RideNotice {
         String place = to.optString("place");
         String then = after == null ? "" : "Danach " + after.optString("name") + " um " + Outlook.clock(after.optLong("at")) + ".";
         notice
-            .setContentTitle((next == last ? "Ziel: " : "Nächster Halt: ") + to.optString("name") + ", " + Outlook.clock(to.optLong("at")))
+            .setContentTitle("Um " + Outlook.clock(to.optLong("at")) + (next == last ? " am Ziel: " : " bei ") + to.optString("name"))
             .setContentText(sharing != null ? sharing + " " + then : then.isEmpty() || place.isEmpty() ? place + then : place + ". " + then)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setWhen(to.optLong("at"))
