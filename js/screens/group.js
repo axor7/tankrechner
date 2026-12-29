@@ -415,7 +415,7 @@ registerSheet('members', () => sheet({
   body: list(...members().map((m) => row({
     lead: m.person_id && personById(m.person_id) ? avatar(m.person_id, 44) : dot('users'),
     title: h('span', {}, m.display_name || 'Unbekannt', m.user_id === myUserId() ? ' (du)' : ''),
-    sub: m.person_id ? `Platz „${nameOf(m.person_id)}“` : 'hat noch keinen Platz',
+    sub: personById(m.person_id) ? `Platz „${nameOf(m.person_id)}“` : 'hat noch keinen Platz',
     trail: h('span', { class: 'row-inline' },
       h('label', { class: 'mini-switch' }, 'Admin', h('input', { type: 'checkbox', class: 'switch', checked: m.role === 'admin', onchange: (e) => attempt(() => setRole(m.user_id, e.target.checked ? 'admin' : 'member')) })),
       m.user_id !== myUserId() ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Entfernen', onclick: () => { if (confirm(`${m.display_name} aus der Gruppe entfernen? Der Platz bleibt erhalten.`)) attempt(() => removeMember(m.user_id)); } }, icon('x', { size: 22 })) : null),
@@ -434,7 +434,7 @@ const logText = (action) => String(action || '').replace(/: krank (?=\d)/, ': ab
 /** „Ben hat die Gruppe verlassen“ ist ein ganzer Satz, alles andere eine Notiz: Dann steht der Name unten beim Zeitpunkt. */
 function logRow({ actor, action, at }) {
   const text = logText(action);
-  const who = actor || '?';
+  const who = !actor || actor === 'Mitfahrer' ? 'Ein Mitfahrer' : actor; // ohne Konto und noch ohne Namen
   const when = new Date(at).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   return /^(hat|ist) /.test(text) ? row({ title: h('span', {}, h('strong', {}, who), ' ', text), sub: when }) : row({ title: text, sub: `${who}, ${when}` });
 }
