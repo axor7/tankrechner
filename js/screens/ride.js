@@ -191,7 +191,7 @@ function clocks(date, dirs, dir, mine, info, pick) {
 /** „Losfahren“ öffnet die Navigation. Wer dem Teilen zustimmt, startet damit auch den eigenen Standort für die Mitfahrer. */
 function leaveBtn(date, dir, mine, go) {
   if (!canShare(date, dir) || consent(mine) === false) return btn('Losfahren', { kind: 'yellow', ic: 'navigation', href: go, onClick: () => glance()?.depart(`${date}|${dir}`) });
-  return btn(h('span', { class: 'btn-lines' }, 'Losfahren', h('small', {}, goesAlone() ? 'geht auch von selbst' : 'mit Standort')), { kind: 'yellow', ic: 'navigation', onClick: () => (consent(mine) ? leave(date, go) : openSheet('live-consent', { date, go })) });
+  return btn(h('span', { class: 'btn-lines' }, 'Losfahren', h('small', {}, goesAlone() ? 'auch von selbst' : 'mit Standort')), { kind: 'yellow', ic: 'navigation', onClick: () => (consent(mine) ? leave(date, go) : openSheet('live-consent', { date, go })) });
 }
 
 /** Unterwegs: echte statt geplanter Zeiten an die Halte schreiben. Gibt die Nummer des Halts zurück, zu dem das Auto gerade fährt. */
