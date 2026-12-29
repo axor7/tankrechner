@@ -45,7 +45,7 @@ let pendingAccount = {};  // meine Angaben, die noch nicht beim Server sind
 
 const onStatus = (kind) => (s, error) => {
   syncStatus[kind] = s;
-  if (error?.denied || (error && error.message !== NO_NET && hasUnsent())) toast(`Deine Änderung konnte nicht gespeichert werden: ${error.message}`, 'error');
+  if (error?.denied || (error && error.message !== NO_NET && hasUnsent())) toast(`Deine Änderung wurde nicht gespeichert. ${error.message}`, 'error');
   document.dispatchEvent(new CustomEvent('sync-status'));
 };
 
@@ -261,6 +261,7 @@ async function reloadProfiles() {
     const wanted = profilesToLoad(versions, [...here.values()], new Set(mem.map((m) => m.user_id)), { userId: user.id, version: profileSync.version });
     const loaded = new Map((wanted.length ? await cloud.loadProfiles(gid, wanted) : []).map((r) => [r.userId, r]));
     if (meta.groupId !== gid) return; // inzwischen gewechselt
+    if (!mem.some((m) => m.user_id === user.id)) { await refreshGroupDetails(); return; } // entfernt worden
     const rows = versions.map((v) => loaded.get(v.userId) || { ...v, data: here.get(v.userId)?.data || {} });
     const membersChanged = !same(mem, memberList);
     memberList = mem;
@@ -370,7 +371,7 @@ export async function claimNew(name) {
   meta.personId = pid;
   store(META_KEY, meta);
   await nameLikeSeat(name);
-  log(`ist als „${name}“ neu dabei`);
+  log(name === myName() ? 'ist neu dabei' : `ist als „${name}“ neu dabei`);
   await reloadProfiles();
   changed();
 }
@@ -447,7 +448,8 @@ async function refreshGroupDetails() {
     const mine = groups.find((x) => x.id === gid);
     if (mine) { meta.groupName = mine.name; meta.personId = mine.personId; meta.role = mine.role; store(META_KEY, meta); }
   } catch (e) {
-    if (meta.groupId === gid && /0 rows|JSON object requested/i.test(e.message)) {
+    const left = e.code === 'PGRST116' && await cloud.myGroups().catch(() => null); // keine Zeile: Ich sehe die Gruppe nicht mehr
+    if (left && meta.groupId === gid && !left.some((x) => x.id === gid)) {
       toast('Du bist nicht mehr Mitglied dieser Gruppe.', 'error');
       await groupGone(gid);
     }
@@ -562,7 +564,7 @@ export async function leaveGroup(gid = meta.groupId) {
 /** Gruppe für alle löschen (Admins). */
 export async function deleteGroup(gid = meta.groupId) {
   if (!gid || gid === LOCAL) return;
-  if (!(await cloud.deleteGroup(gid))) throw new Error('Löschen dürfen nur Admins.');
+  if (!(await cloud.deleteGroup(gid))) throw new Error('Die Gruppe können nur Admins löschen.');
   await groupGone(gid);
 }
 
@@ -638,15 +640,15 @@ async function doJoin(join) {
   forgetJoin();
   groups = await cloud.myGroups();
   const mine = groups.find((x) => x.id === g.id);
-  if (inGroup() && meta.groupId === g.id) toast(`Du bist schon in der Gruppe „${g.name}“.`);
-  else await switchGroup({ id: g.id, name: g.name, personId: mine?.personId || null, role: mine?.role || 'member' });
+  const already = inGroup() && meta.groupId === g.id;
+  if (!already) await switchGroup({ id: g.id, name: g.name, personId: mine?.personId || null, role: mine?.role || 'member' });
   if (pid && !meta.personId && !claims().has(pid)) {
     claimOffer = pid;
     try { sessionStorage.setItem('tankrechner:claim', pid); } catch { /* egal */ }
   }
-  if (!mine?.personId) log('ist der Gruppe beigetreten');
+  if (!already && !mine?.personId) log('ist der Gruppe beigetreten');
   update((s) => { s.ui.welcomeDone = true; s.ui.screen = 'rides'; });
-  toast(`Willkommen in der Gruppe „${g.name}“!`, 'ok');
+  toast(already ? `Du bist schon in der Gruppe „${g.name}“.` : `Willkommen in der Gruppe „${g.name}“!`, 'ok');
   changed();
 }
 

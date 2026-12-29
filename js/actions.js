@@ -18,7 +18,7 @@ export function me() {
 }
 
 const isMe = (pid) => inGroup() && pid === myPersonId();
-const deny = () => { throw new Error('Das darf nur ein Admin ändern.'); };
+const deny = () => { throw new Error('Das können nur Admins ändern.'); };
 
 /** Beginn dieser Woche (ms) – für Angaben, die sich merken, was in der Vorwoche galt. */
 const weekStart = () => new Date(`${mondayOf(todayIso())}T00:00:00`).getTime();
@@ -44,16 +44,22 @@ function sharedPerson(s, pid) {
 
 // ---------- Tage ----------
 
+/** „dabei“, „nicht dabei“, „nur bei der Rückfahrt dabei“ */
+export function dayWords({ hin, rueck }) {
+  if (hin !== undefined && rueck !== undefined && !hin !== !rueck) return `nur bei der ${hin ? 'Hinfahrt' : 'Rückfahrt'} dabei`;
+  const part = rueck === undefined ? 'bei der Hinfahrt ' : hin === undefined ? 'bei der Rückfahrt ' : '';
+  return `${part}${hin ?? rueck ? '' : 'nicht '}dabei`;
+}
+
 /** An einem Tag an-/abmelden: patch = { hin?: bool, rueck?: bool } */
 export function setDay(pid, date, patch) {
   const at = Date.now();
-  const what = Object.entries(patch).map(([dir, v]) => `${DIR[dir]} ${v ? 'ja' : 'nein'}`).join(', ');
   if (isMe(pid)) {
     updateProfile((d) => { d.days ||= {}; d.days[date] = { ...(d.days[date] || {}), ...patch, at }; });
   } else if (isAdmin()) {
     update((s) => { const day = (s.days[date] ||= {}); day.people ||= {}; day.people[pid] = { ...(day.people[pid] || {}), ...patch, at }; });
   } else deny();
-  log(`${nameOf(pid)} am ${dayText(date)}: ${what}`);
+  log(`${nameOf(pid)} ist am ${dayText(date)} ${dayWords(patch)}`);
 }
 
 /** Admin: Tag frei (z. B. Feiertag) */

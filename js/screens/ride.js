@@ -131,7 +131,7 @@ function alerts(mine) {
         text: `${datesText(g.dates)}${abs ? `, ${REASONS[abs.reason] || 'Abwesend'}` : ''}`,
         buttons: [
           btn('Nein', { small: true, onClick: () => update((s) => { s.ui.dismissedGaps = [...(s.ui.dismissedGaps || []), key]; }) }),
-          btn('Ja, ich fahre', { kind: 'primary', small: true, onClick: () => attempt(() => { volunteerDrive(mine, g.dates, true); toast('Danke! Du fährst an diesen Tagen.', 'ok'); }) }),
+          btn('Ja, ich fahre', { kind: 'primary', small: true, onClick: () => attempt(() => { volunteerDrive(mine, g.dates, true); toast(`Danke! Du fährst an ${g.dates.length > 1 ? 'diesen Tagen' : 'diesem Tag'}.`, 'ok'); }) }),
         ],
       }));
     }
