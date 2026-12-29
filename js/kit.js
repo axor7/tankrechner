@@ -27,6 +27,8 @@ export function section(title, content, { action, foot } = {}) {
     foot ? h('p', { class: 'sec-foot' }, foot) : null);
 }
 
+/** Symbol links in einer Zeile */
+export const lead = (ic) => icon(ic, { size: 24 });
 /** Gruppierte Liste (Zeilen untereinander in einer Karte). */
 export const list = (...rows) => h('div', { class: 'list' }, ...rows);
 

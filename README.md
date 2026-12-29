@@ -1,75 +1,50 @@
 # ⛽ Spritfair – Fahrgemeinschaft fair teilen
 
-Eine Website für Fahrgemeinschaften: Strecke mit Zwischenstopps planen, aktuelle Spritpreise an der Strecke holen, die beste Tankzeit sehen und die Kosten **fair** auf wechselnde Mitfahrer aufteilen.
+Eine Website und Android-App für Fahrgemeinschaften: Strecke mit Zwischenstopps planen, aktuelle Spritpreise holen und die Kosten **fair** auf wechselnde Mitfahrer aufteilen.
 
 ## Funktionen
 
-Das Motiv ist die Straße aus dem Logo: Eine Fahrt ist eine Straße mit Halten, eine Woche besteht aus Straßen für jeden Tag, Geld läuft auf Spuren zu einer Person, der gelbe Ring ist immer das Ziel. Jeder Bereich hat seine Fläche (Fahrt blau, Woche hellblau, Kasse gelb, Gruppe weiß), hell und dunkel nach dem Gerät oder fest gewählt (Gruppe, Einstellungen, Aussehen).
+| Bereich | Frage | Inhalt |
+|---|---|---|
+| **Fahrt** | Wann geht es los? | Die nächste Fahrt als Straße: Uhrzeiten, Halte, dein Anteil. Fahrer: „Losfahren“ (Google Maps mit allen Halten) und „Bin da“. Alle: „Ich kann nicht“. Hinweise nur, wenn man etwas tun kann |
+| **Woche** | Wer fährt wann mit? | Ein Kreis je Person und Tag. Antippen trägt ein oder aus, ein halber Kreis fährt nur eine Richtung |
+| **Kasse** | Wer gibt wem was? | Offene Beträge je Person: Wochen auswählen, bezahlen, melden, bestätigen, erinnern. Bei PayPal wird der Betrag kopiert, weil die PayPal-App ihn aus dem Link oft nicht übernimmt |
+| **Gruppe** | Wer und wie? | Karte, Mitfahrer, Einladen, Einstellungen (Zahnrad). Name der Gruppe antippen: wechseln, neu anlegen, beitreten |
+| **+** | Was gibt’s? | Ich kann nicht, Extrafahrt, Kosten ausrechnen, Geld bekommen |
 
-Handy: vier Bereiche unten, in der Mitte **+** zum Eintragen · Tablet hoch: „Übersicht“ (Fahrt, Woche und Kasse zusammen), Leiste unten · Tablet quer und Computer: Übersicht mit Leiste links. Alles Weitere öffnet sich als ganze Seite (auf großen Bildschirmen als Fenster); „Zurück“ führt immer dorthin, wo man herkam.
+Auf dem Handy liegen die Bereiche unten. Große Bildschirme zeigen Fahrt, Woche und Kasse zusammen als „Übersicht“. Der eigene Kreis oben rechts öffnet das Profil, „Strecke“ (über „Gruppe“) die große Karte.
 
 **Farben und Maße** stehen nur als Variablen oben in `css/app.css` (hell und dunkel). Karte, Linien und Statusleiste holen sie sich über `js/look.js`. Ein weiteres Aussehen ist also ein weiterer Block mit denselben Variablen; `tests/look.test.js` prüft, dass die Schrift darauf lesbar ist. Tippflächen sind mindestens 48 px hoch, Hauptknöpfe 56 px, Schrift nie unter 13 px.
 
-### Aufbau: vier Bereiche und ein Plus
-
-| Bereich | Frage | Inhalt |
-|---|---|---|
-| **Fahrt** | Wann geht es los? | Die nächste Fahrt als Straße: Uhrzeit, Halte, wer wo einsteigt, dein Anteil; Hin/Zurück umschalten. Fahrer: **Losfahren** (öffnet Google Maps mit allen Halten) und **Bin da** (Nachricht an den nächsten Mitfahrer). Alle: **Ich kann nicht**. Hinweise nur, wenn man etwas tun kann (Fahrer fällt aus, Sperrung auf eurer Strecke, Umleitung). Tag antippen = alles zu diesem Tag |
-| **Woche** | Wer fährt wann mit? | Ein Kreis je Person und Tag, Antippen trägt ein oder aus, ein halber Kreis fährt nur hin oder nur zurück; vorige und nächste Wochen mit den Pfeilen oder durch Wischen, dein Teil je Tag, „Länger weg“, „Dein Rhythmus“ |
-| **Kasse** | Wer gibt wem was? | Ein Betrag, darunter die Spuren der Personen. Antippen → einzelne Wochen auswählen, bar / PayPal (der Betrag wird dabei kopiert, weil die PayPal-App ihn aus dem Link oft nicht übernimmt) / Überweisung, **Ich habe bezahlt** / **Als bezahlt markieren**, Erinnerungstext; gemeldete Zahlungen bestätigen; „Bezahlt und erledigt“ |
-| **Gruppe** | Wer und wie? | Karte mit der Strecke, Mitfahrer (antippen = Rhythmus, Abwesenheit, Auto, einladen), Spritpreis, Ferien und Feiertage; Zahnrad = **Einstellungen**: Wer fährt, Uhrzeiten, Abholreihenfolge, Ferien und Feiertage, Spritpreis, Autos, Aufteilung, Rechte, Verlauf, Daten und Infos. Name der Gruppe antippen = wechseln, neu, beitreten |
-| **+** | Was gibt’s? | Ich kann nicht, Extrafahrt, Kosten ausrechnen, Geld bekommen |
-
-Das eigene Profil (Tage, Rhythmus, Länger weg, Auto, PayPal, Adresse, Name, Konto) öffnet der eigene Kreis oben rechts.
-
-**Strecke** (aus „Gruppe“) ist die Seite mit der großen Karte: Hin-/Rückfahrt, Halte in Reihenfolge (Admins: „Ändern“ für Ziel, Start und Reihenfolge), **Eigener Weg** (Admins: „Weg ändern“ → auf der Karte auf die gewünschte Straße tippen → „Hier entlangfahren“; Wegpunkte gelten ab heute je Richtung, lassen sich verschieben und löschen; ein Tipp wird auf die nächste richtige Straße gesetzt und nach ihr benannt. Strecken mit eigenen Wegpunkten rechnet Valhalla, weil OSRM z. B. Straßen mit Gewichtsgrenze unter 2 t auslässt und dann kurz vor dem Wegpunkt wendet), Sperrungen mit Umleitungen, Baustellen.
-
-**Weg einer einzelnen Fahrt** (Seite eines Tages, Admins): „Weg für diese Fahrt ändern“ → auf der kleinen Karte tippen → „Hier entlangfahren (nur diese Fahrt)“ – auch rückwirkend; eigene Punkte verschieben oder löschen, allgemeine Wegpunkte mit „Auslassen“ für diesen Tag aussetzen. Kosten und km werden neu berechnet.
-
-### Allein anfangen, später gemeinsam
-
-- **Platzhalter:** Mitfahrer legt man nur mit Namen an (Rhythmus wie der Fahrer, änderbar). Wer die App nicht hat, für den trägt der Fahrer Fahrten ein und hakt Zahlungen ab – auch ganz ohne Konto, nur auf dem eigenen Gerät.
-- **Einladen:** Gruppenlink, kurzer **Code** zum Abtippen (z. B. `K7M-4Q2`) und **QR-Code**. Wer so beitritt, wählt bei **„Wer bist du?“** seinen Platz aus. Auf Wunsch gibt es einen **persönlichen Link** für genau einen Platz – dann fragt die App nur noch „Bist du Max?“.
-- **Übernehmen:** Mit „Ja, das bin ich“ gehört der Platz der Person; alles Bisherige (Fahrten, Abrechnung, abgehakte Zahlungen) bleibt. Der Fahrer sieht unter „Gruppe“ „Max ist jetzt mit der App dabei“ mit **Passt** oder **Rückgängig** (entfernt das Konto, der Platz ist wieder frei).
-- Der Fahrer darf auch nach der Übernahme Fahrten für andere ändern; die Person sieht es.
-
-### Konto und mehrere Gruppen
-
-- **Meine Angaben** (Name, Adresse, Auto mit Name, Verbrauch, Kraftstoff, Verschleiß und festem Preis, PayPal) gehören zum Konto. Was man unter „Ich“ oder bei der Einrichtung einträgt, merkt sich das Konto automatisch; bestehende Angaben aus einer Gruppe werden einmalig übernommen. Ändern auch unter Gruppe → Konto.
-- **Neue Gruppe:** Name eingeben, dann läuft die Einrichtung wie beim ersten Mal – nur mit den Angaben aus dem Konto vorausgefüllt. Die neue Gruppe startet leer: Es werden nie Daten aus einer anderen Gruppe übernommen. „Zurück“ im ersten Schritt bricht ab und löscht die Gruppe wieder.
-- **Beitreten** (Link, Code, QR): Name, Abholadresse und PayPal kommen aus dem Konto; nur der Rhythmus wird noch gefragt.
-- **Wechseln:** Titel auf „Gruppe“ (Computer: unten in der Seitenleiste) → Gruppe antippen. Offene Änderungen werden vorher gespeichert; was noch im Hintergrund für die alte Gruppe lief, wird verworfen.
-- **Verlassen / Löschen:** unten auf „Gruppe“ oder unter „Deine Gruppen“ → „Bearbeiten“. Man bleibt angemeldet und landet in der vorigen Gruppe. Ist man der letzte Admin, wird jemand anderes Admin; ist man allein, wird die Gruppe gelöscht. Ohne Gruppe erscheint „Hallo …“ mit „Neue Gruppe erstellen“ und „Beitreten“.
-- **Auf diesem Gerät:** Wer ohne Konto angefangen hat, behält diese Gruppe nach dem Anmelden (in der Liste „Auf diesem Gerät“) und kann sie mit „Gemeinsam nutzen“ hochladen.
-
 ### Wer fährt wann?
 
-Drei Bausteine – gleich für Schüler, Azubis und Arbeitnehmer, für Mitfahrer und Fahrer:
-- **Rhythmus:** *Immer* (feste Wochentage, hin/zurück), *Bestimmte Wochen* (jede 2. Woche, z. B. Wechselschicht – oder Wochen antippen, z. B. Blockunterricht), *Nach Absprache* (kein fester Plan, jede Fahrt einzeln).
-- **Abwesend:** Urlaub oder anderer Grund, von–bis. „Krank“ gibt es bewusst nicht (Gesundheitsangabe), alte Einträge damit erscheinen als „Abwesend“. Wer abwesend ist, zahlt nichts. Ist der Fahrer abwesend, fallen seine Fahrten aus – wer fahren kann, wird unter „Fahrt“ gefragt: **„Übernimmst du?“**. Mit eigenem Auto rechnet die App an diesen Tagen mit dessen Verbrauch und Kraftstoff.
-- **Freie Tage der Gruppe:** Schulferien und gesetzliche Feiertage (OpenHolidays) als Schalter, dazu eigene Zeiträume (z. B. Betriebsferien). Startwerte je Gruppenart: Schule/Ausbildung = Ferien + Feiertage, Arbeit = nur Feiertage. Das Bundesland erkennt die App aus dem Ziel; es lässt sich unter „Fahrfrei“ ändern. Ein neues Bundesland gilt ab heute, vergangene Wochen bleiben gleich.
+- **Rhythmus:** *Immer* (feste Wochentage), *Bestimmte Wochen* (jede 2. Woche oder einzeln gewählte, z. B. Blockunterricht) oder *Nach Absprache* (jede Fahrt einzeln).
+- **Abwesend:** Urlaub oder anderer Grund, von–bis. „Krank“ gibt es bewusst nicht (Gesundheitsangabe), alte Einträge damit erscheinen als „Abwesend“. Wer abwesend ist, zahlt nichts. Ist der Fahrer abwesend, fallen seine Fahrten aus, bis jemand übernimmt.
+- **Freie Tage der Gruppe:** Schulferien, gesetzliche Feiertage und eigene Zeiträume. Startwerte: Schule/Ausbildung = Ferien und Feiertage, Arbeit = nur Feiertage. Das Bundesland erkennt die App aus dem Ziel. Ein neues Bundesland gilt ab heute, vergangene Wochen bleiben gleich.
+- **Reihenfolge** (die jüngere Angabe gewinnt): einzeln eingetragener Tag · Abwesenheit · freier Tag · Rhythmus. Trägt sich jemand in den Ferien für einen Tag ein, fährt er.
+- **Fahrer:** immer dieselbe Person, je Wochentag oder wochenweise abwechselnd (gilt ab heute). Fahrer sind in der Regel Admins und ändern die Daten der Gruppe und die Fahrten aller; Mitfahrer ändern ihre eigenen.
 
-Reihenfolge (die jüngere Angabe gewinnt): einzeln eingetragener Tag · Abwesenheit · fahrfreie Zeit · Rhythmus. Trägt sich jemand in den Ferien für einen Tag ein, fährt er.
+### Plätze, Einladung, Konto
 
-**Wer fährt?** Immer dieselbe Person, je Wochentag oder wochenweise abwechselnd (gilt ab heute). Fahrer (in der Regel Admins) ändern die Daten der Gruppe und die Fahrten aller; Mitfahrer ihre eigenen.
+- **Platzhalter:** Mitfahrer legt man nur mit Namen an. Für Leute ohne App trägt der Fahrer Fahrten ein und hakt Zahlungen ab, auch ganz ohne Konto.
+- **Einladen** geht über Gruppenlink, kurzen Code (z. B. `K7M-4Q2`), QR-Code oder einen persönlichen Link für genau einen Platz. Wer beitritt, wählt seinen Platz; alles Bisherige darin bleibt. Der Fahrer kann das rückgängig machen.
+- **Meine Angaben** (Name, Adresse, Auto, PayPal) gehören zum Konto und füllen neue Gruppen vor. Eine neue Gruppe übernimmt nie Daten aus einer anderen.
+- **Verlassen:** Ist man der letzte Admin, wird jemand anderes Admin; ist man allein, wird die Gruppe gelöscht. Wer ohne Konto angefangen hat, behält diese Gruppe unter „Auf diesem Gerät“ und kann sie mit „Gemeinsam nutzen“ hochladen.
 
-### Einrichten
+### Strecke, Umleitungen, Sperrungen
 
-Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, etwas anderes) · Ziel mit Ankunfts- und Rückfahrzeit · Name und Startadresse · Auto · Rhythmus · Mitfahrer (Namen). Mitfahrer: „Bist du Max?“ bzw. „Wer bist du?“ · Abholadresse · Rhythmus (vorausgefüllt) – fehlt nichts, geht es direkt los. Automatisch: Bundesland für Ferien/Feiertage, beste Abholreihenfolge, Abholzeiten, Rückfahrt umgekehrt.
-
-### Unterwegs
-
-- **Sperrungen umfahren:** Führt eure Route durch eine gemeldete Sperrung (Autobahn GmbH), steht oben unter „Fahrt“ ein roter Hinweis (nur für Admins und nur, wenn eure Route wirklich hindurchführt – geprüft wird Strecke und Fahrtrichtung). Auf „Strecke“: **„Umleitung wählen“** (Valhalla meidet die Sperrung, jede Variante wird als komplette Fahrt nachgerechnet) → Vorschlag antippen, Zeitraum prüfen → „Diese Umleitung fahren“. Später: Zeitraum ändern, „Normale Strecke“ oder ganz löschen. Mitfahrer sehen nur „Rückfahrt mit Umleitung über …“.
-- **Wie aktuell?** Auf „Strecke“ steht „Sperrungen & Baustellen: Stand 14:32 Uhr · Aktualisieren“ (orange, wenn älter als 30 Minuten). Bei offener App wird von selbst alle 15 Minuten neu geladen und sofort, wenn man in die App zurückkommt (Admins immer, alle anderen auf „Strecke“). Klappt das Laden nicht, steht das rot da (und für Admins oben unter „Fahrt“) – nach einem Fehler wird schon nach 2 Minuten erneut versucht. Bei geschlossener App wird nichts geprüft.
-- **Kosten ausrechnen** (über das Plus): Strecke als Linie – Von (vorausgefüllt mit der eigenen Adresse), optional Zwischenhalte, Nach, Tauschen; zuletzt benutzte Ziele zum Antippen; hin und zurück, teilen durch n Personen, **Verschleiß ein/aus** (eigener ct/km-Wert möglich) → Ergebnis-Karte mit Betrag (pro Person), Strecke, Fahrzeit, Liter, Sprit/Verschleiß/Gesamt und **Teilen** (z. B. in WhatsApp). An der Abrechnung und der Einstellung der Gruppe ändert sich nichts.
+- **Eigener Weg** (Admins): „Weg ändern“, auf die gewünschte Straße tippen, „Hier entlangfahren“. Auf „Strecke“ gilt der Wegpunkt ab heute je Richtung, auf der Seite eines Tages nur für diese Fahrt, auch rückwirkend. Solche Strecken rechnet Valhalla, weil OSRM z. B. Straßen mit Gewichtsgrenze unter 2 t auslässt und dann kurz vor dem Wegpunkt wendet.
+- **Sperrungen** (Autobahn GmbH): Ein roter Hinweis erscheint nur für Admins und nur, wenn eure Route in dieser Richtung wirklich hindurchführt. Unter „Umleitung wählen“ meidet Valhalla die Sperrung, und jede Variante wird als ganze Fahrt nachgerechnet.
+- **Aktualisieren:** Bei offener App alle 15 Minuten und beim Zurückkommen, nach einem Fehler schon nach 2 Minuten. Admins laden immer, alle anderen nur auf „Strecke“.
+- **Kosten ausrechnen** (über das Plus) ändert nichts an der Abrechnung und den Einstellungen der Gruppe.
 
 ### Wie die App rechnet
 
 - Route je Fahrt: Start des Fahrers → Abholadressen der Mitfahrer dieses Tages (in Abholreihenfolge) → Ziel; wer nicht mitfährt, wird nicht angefahren
-- Abholreihenfolge je Fahrer: Der Hauptfahrer fährt die normale Reihenfolge (von Hand oder die kürzeste). Springt jemand ein, gilt seine eigene – automatisch die kürzeste ab seinem Startort (der Hauptfahrer wird, wenn er mitfährt, unterwegs abgeholt), auf Wunsch von Hand festgelegt unter Abholreihenfolge → „Wenn fährt“. Zurück wird umgekehrt abgesetzt. Ältere, abgeschlossene Wochen bleiben bei der damaligen Reihenfolge
+- Abholreihenfolge je Fahrer: Beim Hauptfahrer gilt die normale (von Hand oder die kürzeste). Springt jemand ein, gilt die kürzeste ab seinem Startort oder seine von Hand festgelegte. Zurück wird umgekehrt abgesetzt. Abgeschlossene Wochen bleiben bei der damaligen Reihenfolge
 - Jede Teilstrecke wird unter denen geteilt, die dort im Auto sitzen → man zahlt ab der eigenen Adresse
 - Jede Woche wird nur unter denen aufgeteilt, die in dieser Woche wirklich mitgefahren sind
-- Auto: immer das des Fahrers dieser Fahrt – Verbrauch, Kraftstoff, Verschleiß (ct/km) und auf Wunsch ein fester Spritpreis kommen aus seinem Profil („Ich → Mein Auto“); ohne festen Preis gilt der automatische Preis für diesen Kraftstoff (Tankstellen an der Strecke bzw. Preis der Gruppe). Wer fahren kann, aber kein Auto eingetragen hat, fährt rechnerisch mit dem Auto des Hauptfahrers
+- Auto: immer das des Fahrers dieser Fahrt, mit Verbrauch, Kraftstoff, Verschleiß (ct/km) und auf Wunsch festem Spritpreis. Ohne festen Preis gilt der automatische für diesen Kraftstoff. Wer fährt, aber kein Auto eingetragen hat, fährt rechnerisch mit dem Auto des Hauptfahrers
 - Kosten je km = Verbrauch × Spritpreis + Verschleiß (z. B. 5,1 l × 1,649 €/l = 8,4 ct + 6 ct = 14,4 ct/km); Änderungen am Auto gelten für die laufende und alle kommenden Wochen
 - Umleitungen und eigene Wegpunkte („Hier entlangfahren“) sind zusätzliche Punkte der Route (je Richtung, mit Zeitraum oder nur für einen Tag); den Umweg zahlen die, die auf diesem Stück im Auto sitzen – bewusst auch rückwirkend für den gewählten Zeitraum
 - Nichts sonst wirkt rückwirkend: Rhythmus, Fahrer-Plan, Ferien/Feiertage an/aus und Entfernen gelten ab heute; Rückfahrt an/aus, Adressen, Autos und Preise ab der laufenden Woche; geplante Fahrten werden erst ab dem Tag fällig
@@ -86,29 +61,19 @@ Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, e
 
 ## Fahrgemeinschaft mit Login
 
-Technik: [Supabase](https://supabase.com) (Anmeldung, Datenbank, Live-Updates). Die Rechte werden auf dem Server durchgesetzt:
-gemeinsame Daten ändern nur Admins (in der Regel die Fahrer); Mitfahrer schreiben nur ihr eigenes Profil (Adresse, Rhythmus, Tage, Abwesenheiten, „ich fahre“ als Vertretung, eigenes Auto, „bezahlt“); den Verlauf lesen nur Admins.
+Technik: [Supabase](https://supabase.com) (Anmeldung, Datenbank, Live-Updates). Die Rechte setzt der Server durch: Gemeinsame Daten ändern nur Admins, Mitfahrer nur ihr eigenes Profil, den Verlauf lesen nur Admins. Jeder Platz gehört nur einem Konto, und eine Gruppe hat immer einen Admin. Nach dem Entfernen eines Mitglieds gilt der alte Einladungscode nicht mehr.
 
-Einrichtung einmalig: `supabase/setup.sql` im SQL Editor ausführen (bei Nachfrage „Run without RLS“ – das Skript schaltet RLS selbst ein)
-und unter Authentication → Email „Confirm email“ ausschalten (der eingebaute Mailversand erreicht nur Mitglieder des Supabase-Teams).
-Nach einem Update das Skript einfach erneut ausführen (es ist gefahrlos wiederholbar) – seit Etappe 1 nötig für die **kurzen Einladungscodes**
-(6 Zeichen ohne Verwechsler); vorher funktionieren die alten, langen Codes weiter. Neue Codes gibt es danach über Gruppe → Hinzufügen → „Neuen Code erstellen“.
-Seit der Kontoverwaltung dürfen nach dem erneuten Ausführen **alle Admins** eine Gruppe löschen (vorher nur, wer sie erstellt hat).
-Seit dem 28.12.2026 sorgt der Server außerdem dafür, dass
-- jeder Platz nur einem Konto gehört (niemand kann den Platz eines anderen übernehmen),
-- nach dem Entfernen eines Mitglieds der alte Einladungscode nicht mehr gilt,
-- eine Gruppe erhalten bleibt, wenn das Konto des Erstellers gelöscht wird, und immer jemand Admin ist,
-- im Verlauf der echte Name steht.
-
-Auch dafür das Skript einmal erneut ausführen. App und Skript vertragen sich in beliebiger Reihenfolge.
+Einrichtung:
+1. `supabase/setup.sql` im SQL Editor ausführen (bei Nachfrage „Run without RLS“, das Skript schaltet RLS selbst ein). Nach jeder Änderung daran erneut ausführen. Das ist gefahrlos wiederholbar, und App und Skript vertragen sich in beliebiger Reihenfolge.
+2. Unter Authentication → Email „Confirm email“ ausschalten, solange kein eigener Mailversand eingerichtet ist (der eingebaute erreicht nur Mitglieder des Supabase-Teams).
 
 **Ohne Netz:** Die App zeigt den letzten Stand vom Gerät. Änderungen bleiben als Entwurf auf dem Gerät, bis der Server sie hat – auch wenn die App vorher geschlossen wird – und werden von selbst gesendet. Haben zwei Geräte gleichzeitig etwas geändert, führt `js/merge.js` beides zusammen.
 
-**Wenig Datenverkehr** (die kostenlose Stufe von Supabase endet zuerst dort, bei 5 GB im Monat): Beim Öffnen fragt die App nur nach der Versionsnummer der Gruppe und lädt die Daten nur, wenn sie sich geändert haben; dasselbe gilt für jedes Profil. Live-Updates schicken nur Versionsnummer oder Zeitstempel, nie ganze Daten, und werden 20 Sekunden nach dem Weglegen der App beendet. Steht die Live-Verbindung, schaut die App zusätzlich alle 3 Minuten nach, sonst alle 30 Sekunden. Routen werden ohne überflüssige Kartenpunkte gespeichert (Abweichung höchstens 5 m, Kilometer und Zeiten bleiben unverändert). Wer Daten in `state.js` ergänzt, die in der Gruppe geteilt werden, trägt sie in `SHARED_KEYS` ein: Dann laden alle Geräte einmal neu.
+**Wenig Datenverkehr** (die kostenlose Stufe von Supabase endet zuerst dort, bei 5 GB im Monat): Beim Öffnen fragt die App nur nach der Versionsnummer der Gruppe und lädt die Daten nur, wenn sie sich geändert haben; dasselbe gilt für jedes Profil. Live-Updates schicken nur Versionsnummer oder Zeitstempel, nie ganze Daten, und werden 20 Sekunden nach dem Weglegen der App beendet. Steht die Live-Verbindung, schaut die App zusätzlich alle 3 Minuten nach, sonst alle 30 Sekunden. Routen werden ohne überflüssige Kartenpunkte gespeichert (Abweichung höchstens 5 m). Wer Daten in `state.js` ergänzt, die in der Gruppe geteilt werden, trägt sie in `SHARED_KEYS` ein: Dann laden alle Geräte einmal neu.
 
 Die Angaben des Kontos (Name, Adresse, Auto, PayPal) liegen in den Nutzerdaten von Supabase Auth – dafür ist keine Tabelle nötig.
 
-**Wege zur Anmeldung** (Logik in `js/signin.js`, `js/account.js`, `js/cloud.js`, Anzeige in `js/screens/signin.js`). Neben E-Mail und Passwort gibt es zwei weitere. Jeder Knopf erscheint von selbst, sobald er in Supabase unter [Authentication → Sign In / Providers](https://supabase.com/dashboard/project/_/auth/providers) eingeschaltet ist, vorher nirgends:
+**Wege zur Anmeldung:** Neben E-Mail und Passwort gibt es zwei weitere. Jeder Knopf erscheint von selbst, sobald er in Supabase unter [Authentication → Sign In / Providers](https://supabase.com/dashboard/project/_/auth/providers) eingeschaltet ist, vorher nirgends:
 
 - **Ohne Konto mitfahren** (nur mit Einladung): „Allow anonymous sign-ins“ einschalten. Der Server legt eine Anmeldung ohne E-Mail an, die nur auf dem Gerät liegt. Legt die Person später ein Konto an, bleibt die Kennung dieselbe, also auch Platz und Einträge. Gruppen gründen geht nur mit Konto. Abmelden ohne Konto gibt den Platz frei und entfernt Name, Adresse, PayPal-Name und Auto aus der Anmeldung.
   Achtung beim Aufräumen: Wer ohne Konto mitfährt, steht in `auth.users` mit `is_anonymous = true`. Nie pauschal nach Alter löschen, sondern höchstens Einträge ohne Zeile in `group_members`.
@@ -234,7 +199,9 @@ js/slim.js            Routen klein speichern: überflüssige Kartenpunkte weglas
 js/detours.js         Umleitungen: Sperrung meiden (Valhalla), nachrechnen (OSRM), aussortieren (getestet)
 js/traffic.js         Sperrungen & Baustellen (Autobahn GmbH): Zeiten, Strecke und Fahrtrichtung zuordnen (getestet)
 js/platform.js        Unterschiede zwischen Website und App (Links, Zurück-Taste, Datei speichern, Version)
-js/qr.js, address.js, map.js, api.js, state.js, icons.js, ui.js, version.js, example.js, fueltimes.js
+js/swipe.js           Woche: seitlich blättern
+js/ui.js              Kleine Helfer für alle: Beträge, Zahlen, Datum, Wochentage, „Hinfahrt“, Meldungen
+js/qr.js, address.js, map.js, api.js, state.js, icons.js, version.js, example.js, fueltimes.js
 app/native.js         Nur in der App: Teilen, Kopieren, Zurück-Taste, Datei speichern (über Capacitor)
 scripts/build-app.js  Baut www/ für die App (Website + Bibliotheken als Dateien)
 android/              Android-Projekt (App-Symbol, Berechtigungen, Speichern-Dialog)

@@ -2,16 +2,16 @@
 // Nur zum Ausrechnen, an der Abrechnung ändert sich nichts. Eingaben bleiben auf diesem Gerät.
 import { state, update, rerender, personById, priceForFuel } from '../state.js';
 import { carOf } from '../model.js';
-import { FUELS, singleTripCost } from '../calc.js';
+import { FUELS, singleTripCost, pointKey, routeKey } from '../calc.js';
 import { fetchRoute } from '../api.js';
 import { me } from '../actions.js';
 import { addressInput } from '../address.js';
 import { h, icon, row, list, field, btn, section, registerSheet, openSheet, sheet, shareText } from '../kit.js';
 import { ring } from '../road.js';
 import { shortLabel } from '../plan.js';
-import { fmtEuro, fmtKm, fmtL, fmtDuration, fmtPrice } from '../ui.js';
+import { fmtEuro, fmtKm, fmtL, fmtDuration, fmtPrice, comma } from '../ui.js';
 
-// extra: Nebenkosten einrechnen (null = wie in der Gruppe) · extraPerKm: eigener Wert in ct/km (null = Wert des Autos)
+// extra: Verschleiß einrechnen (null = wie in der Gruppe) · extraPerKm: eigener Wert in ct/km (null = Wert des Autos)
 // recent: zuletzt ausgerechnete Ziele (zum schnellen Wiederholen)
 const blank = () => ({ start: null, dest: null, stops: [], roundTrip: false, people: 1, consumption: null, price: null, extra: null, extraPerKm: null, edit: false, recent: [] });
 const get = () => ({ ...blank(), ...(state.ui.single || {}) });
@@ -26,14 +26,13 @@ const myAddress = () => {
 };
 const startPoint = (sg) => (sg.start?.lat != null ? sg.start : myAddress());
 const points = (sg) => [startPoint(sg), ...sg.stops.filter((x) => x?.lat != null), sg.dest].filter((x) => x?.lat != null);
-const keyOf = (pts) => pts.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join(';');
 const place = (a) => shortLabel(a?.label) || 'Ziel';
 
 let result = null; // { key, loading, error, distance, duration }
 async function ensureRoute(sg) {
   const pts = points(sg);
   if (!sg.dest?.lat || pts.length < 2) { result = null; return; }
-  const key = keyOf(pts);
+  const key = routeKey(pts);
   if (result?.key === key) return;
   result = { key, loading: true };
   try {
@@ -42,7 +41,7 @@ async function ensureRoute(sg) {
     // Ziel merken (höchstens 4, neuestes zuerst)
     set((s) => {
       const d = { label: sg.dest.label, lat: sg.dest.lat, lng: sg.dest.lng };
-      s.recent = [d, ...(s.recent || []).filter((x) => keyOf([x]) !== keyOf([d]))].slice(0, 4);
+      s.recent = [d, ...(s.recent || []).filter((x) => pointKey(x) !== pointKey(d))].slice(0, 4);
     });
   } catch (e) {
     if (result?.key === key) result = { key, error: true };
@@ -70,7 +69,7 @@ function routeInputs(sg) {
 /** Zuletzt benutzte Ziele als Chips (nur solange noch kein Ziel gewählt ist). */
 function recentChips(sg) {
   const from = startPoint(sg);
-  const list2 = (sg.recent || []).filter((r) => r?.lat != null && !(from && keyOf([r]) === keyOf([from]))); // nicht dahin, wo man schon ist
+  const list2 = (sg.recent || []).filter((r) => r?.lat != null && !(from && pointKey(r) === pointKey(from))); // nicht dahin, wo man schon ist
   if (sg.dest || !list2.length) return null;
   return h('div', { class: 'chips' },
     h('span', { class: 'field-label' }, 'Zuletzt'),
@@ -110,7 +109,6 @@ registerSheet('calc', () => {
   }) : null;
   const num = (v, step, onChange) => h('input', { type: 'number', min: 0, step, inputmode: 'decimal', value: v, onchange: (e) => e.target.value !== '' && onChange(Number(e.target.value.replace(',', '.'))) });
   const pill = (label, on, onClick) => h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), onclick: onClick }, label);
-  const dec = (v) => String(v).replace('.', ',');
   const maxPeople = Math.max(6, sg.people);
   const box = !sg.dest ? null
     : !result || result.loading ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke wird berechnet …'))
@@ -127,7 +125,7 @@ registerSheet('calc', () => {
       h('div', { class: 'pills light' },
         pill('Hin und zurück', sg.roundTrip, () => set((s) => { s.roundTrip = !s.roundTrip; })),
         extraPerKm > 0 ? pill('Mit Verschleiß', withExtra, () => set((s) => { s.extra = !withExtra; })) : null),
-      list(row({ title: 'Verbrauch und Preis', sub: `${dec(consumption)} l auf 100 km, ${fmtPrice(price)} pro Liter${withExtra ? `, ${dec(extraPerKm)} ct/km Verschleiß` : ''}`, chevron: false,
+      list(row({ title: 'Verbrauch und Preis', sub: `${comma(consumption)} l auf 100 km, ${fmtPrice(price)} pro Liter${withExtra ? `, ${comma(extraPerKm)} ct/km Verschleiß` : ''}`, chevron: false,
         trail: icon(sg.edit ? 'chevron-down' : 'chevron-right', { size: 20 }), onClick: () => set((s) => { s.edit = !s.edit; }) })),
       sg.edit ? h('div', { class: 'stack' },
         h('div', { class: 'two' },

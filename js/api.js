@@ -15,6 +15,27 @@ function bearingsParam(stops) {
   return `bearings=${stops.map((s) => (s.bearing != null ? `${Math.round(((s.bearing % 360) + 360) % 360)},60` : '')).join(';')}&`;
 }
 
+/** Anfrage an OSRM. service: 'route' | 'trip' */
+async function osrm(service, stops, query) {
+  const coords = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
+  const data = await getJSON(`${OSRM}/${service}/v1/driving/${coords}?${query}`);
+  if (data.code !== 'Ok') throw new Error(data.message || data.code);
+  return data;
+}
+
+/** Anfrage an Valhalla (fürs Auto). path: 'route' | 'locate' */
+async function valhalla(path, body) {
+  const res = await fetch(`${VALHALLA}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, costing: 'auto' }) });
+  return res.json();
+}
+
+/** Route von Valhalla → { trip, alternates? } */
+async function valhallaTrips(body) {
+  const data = await valhalla('route', { ...body, units: 'kilometers', language: 'de-DE' });
+  if (!data.trip) throw new Error(data.error || 'Valhalla: keine Strecke');
+  return data;
+}
+
 async function getJSON(url, signal) {
   const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -136,17 +157,14 @@ const STREETS_ONLY = { min_road_class: 'residential' }; // keine Einfahrten, Par
 
 /** Valhalla-Route über Stopps: eigene Wegpunkte ohne Wenden (break_through) und nur auf richtigen Straßen. */
 async function valhallaTrip(stops, directions = false) {
-  const body = {
+  const data = await valhallaTrips({
     locations: stops.map((s) => ({
       lat: s.lat, lon: s.lng, type: s.wp ? 'break_through' : 'break',
       ...(s.wp ? { search_filter: STREETS_ONLY } : {}),
       ...(s.bearing != null ? { heading: Math.round(s.bearing), heading_tolerance: 60 } : {}),
     })),
-    costing: 'auto', units: 'kilometers', language: 'de-DE', directions_type: directions ? 'maneuvers' : 'none',
-  };
-  const res = await fetch(`${VALHALLA}/route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json();
-  if (!data.trip) throw new Error(data.error || `Valhalla: HTTP ${res.status}`);
+    directions_type: directions ? 'maneuvers' : 'none',
+  });
   return data.trip;
 }
 
@@ -172,20 +190,14 @@ async function valhallaStops(stops) {
  * So landet ein Wegpunkt auf der gemeinten Straße statt in einer Einfahrt daneben.
  */
 export async function snapToStreet(lat, lng) {
-  const res = await fetch(`${VALHALLA}/locate`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ locations: [{ lat, lon: lng, search_filter: STREETS_ONLY }], costing: 'auto', verbose: true }),
-  });
-  const data = await res.json();
+  const data = await valhalla('locate', { locations: [{ lat, lon: lng, search_filter: STREETS_ONLY }], verbose: true });
   const e = data?.[0]?.edges?.find((x) => x.correlated_lat != null);
   if (!e || e.distance > 150) return null;
   return { lat: e.correlated_lat, lng: e.correlated_lon, name: (e.edge_info?.names || []).find((n) => !/^[A-Z]{1,2} ?\d/.test(n)) || e.edge_info?.names?.[0] || null };
 }
 
 async function osrmRoute(stops, { steps = false } = {}) {
-  const coords = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
-  const data = await getJSON(`${OSRM}/route/v1/driving/${coords}?${bearingsParam(stops)}overview=full&geometries=geojson&steps=${steps}&alternatives=false`);
-  if (data.code !== 'Ok') throw new Error(data.message || data.code);
+  const data = await osrm('route', stops, `${bearingsParam(stops)}overview=full&geometries=geojson&steps=${steps}&alternatives=false`);
   const snapped = data.waypoints.map((w) => [w.location[1], w.location[0]]);
   return data.routes.slice(0, 1).map((r) => {
     const line = r.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
@@ -219,9 +231,7 @@ async function computeRouteInfo(stops, note) {
       return { distance: t.summary.length * 1000, duration: t.summary.time, refs: [...refs] };
     } catch { note.keep = false; /* weiter mit OSRM */ }
   }
-  const coords = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
-  const data = await getJSON(`${OSRM}/route/v1/driving/${coords}?${bearingsParam(stops)}overview=false&steps=true&alternatives=false`);
-  if (data.code !== 'Ok') throw new Error(data.message || data.code);
+  const data = await osrm('route', stops, `${bearingsParam(stops)}overview=false&steps=true&alternatives=false`);
   const r = data.routes[0];
   const refs = new Set();
   for (const leg of r.legs) for (const st of leg.steps || []) if (st.ref) refs.add(st.ref);
@@ -254,16 +264,13 @@ function decodePolyline6(str) {
  * → [{ coords, distance (m), duration (s), refs: { Straße: Meter } }] (erste = beste)
  */
 export async function valhallaRoute(stops, { alternates = 0, avoid = {} } = {}) {
-  const body = {
+  const data = await valhallaTrips({
     locations: stops.map((s) => ({ lat: s.lat, lon: s.lng, ...(s.bearing != null ? { heading: Math.round(s.bearing), heading_tolerance: 60 } : {}) })),
-    costing: 'auto', units: 'kilometers', language: 'de-DE', directions_type: 'maneuvers',
+    directions_type: 'maneuvers',
     ...(alternates && stops.length === 2 ? { alternates } : {}),
     ...(avoid.polygons?.length ? { exclude_polygons: avoid.polygons } : {}),
     ...(avoid.locations?.length ? { exclude_locations: avoid.locations.map((p) => ({ lat: p.lat, lon: p.lng })) } : {}),
-  };
-  const res = await fetch(`${VALHALLA}/route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json();
-  if (!data.trip) throw new Error(data.error || `Valhalla: HTTP ${res.status}`);
+  });
   return [data.trip, ...(data.alternates || []).map((a) => a.trip)].map((t) => {
     const refs = {};
     for (const l of t.legs) for (const m of l.maneuvers || []) for (const n of m.street_names || []) refs[n] = (refs[n] || 0) + m.length * 1000;
@@ -277,30 +284,27 @@ export async function valhallaRoute(stops, { alternates = 0, avoid = {} } = {}) 
  */
 export async function optimizeOrder(points) {
   if (points.length <= 3) return points.slice(1, -1).map((_, i) => i);
-  const coords = points.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
-  const data = await getJSON(`${OSRM}/trip/v1/driving/${coords}?source=first&destination=last&roundtrip=false&overview=false`);
-  if (data.code !== 'Ok') throw new Error(data.message || data.code);
+  const data = await osrm('trip', points, 'source=first&destination=last&roundtrip=false&overview=false');
   // waypoint_index = Position des Punkts in der besten Reihenfolge
   const pos = data.waypoints.map((w, i) => ({ i, at: w.waypoint_index }));
   return pos.slice(1, -1).sort((a, b) => a.at - b.at).map((x) => x.i - 1);
 }
 
-/** Schulferien eines Bundeslands (OpenHolidays API) → [{ start, end, name }] (Daten als JJJJ-MM-TT, beide einschließlich). */
-export async function fetchSchoolHolidays(region, from, to) {
+/** OpenHolidays API → [{ start, end, name }] (Daten als JJJJ-MM-TT, beide einschließlich). */
+async function fetchHolidays(kind, fallbackName, region, from, to, keep = () => true) {
   const params = new URLSearchParams({ countryIsoCode: 'DE', subdivisionCode: region, languageIsoCode: 'DE', validFrom: from, validTo: to });
-  const data = await getJSON(`https://openholidaysapi.org/SchoolHolidays?${params}`);
-  return data.map((x) => ({ start: x.startDate, end: x.endDate, name: x.name?.find((n) => n.language === 'DE')?.text || x.name?.[0]?.text || 'Ferien' }))
+  const data = await getJSON(`https://openholidaysapi.org/${kind}?${params}`);
+  return data.filter(keep)
+    .map((x) => ({ start: x.startDate, end: x.endDate, name: x.name?.find((n) => n.language === 'DE')?.text || x.name?.[0]?.text || fallbackName }))
     .sort((a, b) => a.start.localeCompare(b.start));
 }
 
-/** Gesetzliche Feiertage eines Bundeslands (bundesweite + landesweite) → [{ start, end, name }] */
-export async function fetchPublicHolidays(region, from, to) {
-  const params = new URLSearchParams({ countryIsoCode: 'DE', subdivisionCode: region, languageIsoCode: 'DE', validFrom: from, validTo: to });
-  const data = await getJSON(`https://openholidaysapi.org/PublicHolidays?${params}`);
-  return data.filter((x) => x.nationwide || (x.subdivisions || []).some((sd) => sd.code === region))
-    .map((x) => ({ start: x.startDate, end: x.endDate, name: x.name?.find((n) => n.language === 'DE')?.text || x.name?.[0]?.text || 'Feiertag' }))
-    .sort((a, b) => a.start.localeCompare(b.start));
-}
+/** Schulferien eines Bundeslands */
+export const fetchSchoolHolidays = (region, from, to) => fetchHolidays('SchoolHolidays', 'Ferien', region, from, to);
+
+/** Gesetzliche Feiertage eines Bundeslands (bundesweite + landesweite) */
+export const fetchPublicHolidays = (region, from, to) => fetchHolidays('PublicHolidays', 'Feiertag', region, from, to,
+  (x) => x.nationwide || (x.subdivisions || []).some((sd) => sd.code === region));
 
 /** Tankstellen im Umkreis (max. 25 km). */
 export async function fetchStations(lat, lng, rad, apiKey) {

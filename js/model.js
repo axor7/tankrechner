@@ -7,7 +7,7 @@
 //   • gemeinsame Daten (nur Admins ändern): Personen, Ziel, Auto, Tage (Admin-Änderungen), Zahlungen …
 //   • Mitglieder-Profile (jeder nur sein eigenes): Adresse, Regelplan, eigene Tage, „bezahlt“-Meldungen
 // Bei Widersprüchen gewinnt die jüngere Änderung (Zeitstempel `at`).
-import { weekdayIndex, mondayOf, addDays, weekDates, toISODate, DIRECTIONS, FUELS, tripPeople } from './calc.js';
+import { weekdayIndex, mondayOf, addDays, weekDates, toISODate, DIRECTIONS, FUELS, tripPeople, pointKey } from './calc.js';
 
 /** Archivierte Personen (gelöscht, aber mit vergangenen Fahrten) werden in Listen ausgeblendet. */
 export const isActive = (p) => !p?.archived;
@@ -464,7 +464,7 @@ export function tripSnap(week, trip, routes = {}, names = {}, date = null) {
   const stopOf = new Map(); // Koordinaten → Stopp (mehrere Personen an einer Adresse)
   const stops = [];
   const add = (pid, addr, name) => {
-    const k = `${addr.lat.toFixed(5)},${addr.lng.toFixed(5)}`;
+    const k = pointKey(addr);
     if (stopOf.has(k)) { if (pid) stopOf.get(k).owners.push(pid); return; }
     const st = { id: pid ? `p:${pid}` : 'dest', name, lat: addr.lat, lng: addr.lng, owners: pid ? [pid] : [] };
     stopOf.set(k, st);

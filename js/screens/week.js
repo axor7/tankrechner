@@ -9,10 +9,9 @@ import { me, setDay } from '../actions.js';
 import { dirsNow, dirsOn, debtItems } from '../derived.js';
 import { h, icon, row, note, roundBtn, initials, personColor, openSheet, attempt } from '../kit.js';
 import { rhythmText, absenceText, longDay, weekdayShort, nextRideDate, REASONS } from '../plan.js';
-import { fmtEuro } from '../ui.js';
+import { fmtEuro, comma, MONTHS } from '../ui.js';
 import { swipePages } from '../swipe.js';
 
-const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const day = (iso) => Number(iso.slice(8, 10));
 const month = (iso) => MONTHS[Number(iso.slice(5, 7)) - 1];
 /** „11. bis 15. Januar“, „28. Dezember bis 3. Januar“ */
@@ -62,7 +61,7 @@ function column(d, people, { today, now, mine, admin }) {
   const share = dirs.reduce((a, dir) => a + (d.trips[dir]?.result.shares[mine] || 0), 0);
   const noDriver = any && d.date >= today && dirs.some((dir) => d.info.riders[dir]?.length && !d.info.driver[dir]);
   const free = !any && (d.info.off || d.info.free);
-  const foot = noDriver ? 'Fahrer?' : share > 0.004 ? share.toFixed(2).replace('.', ',') : free ? 'frei' : '–';
+  const foot = noDriver ? 'Fahrer?' : share > 0.004 ? comma(share.toFixed(2)) : free ? 'frei' : '–';
   return h('section', { class: `wk-day ${d.date === now ? 'is-now' : ''} ${d.date < today ? 'is-past' : ''} ${free ? 'is-free' : ''}` },
     h('button', { type: 'button', class: 'wk-head', 'aria-label': `${longDay(d.date)} öffnen`, onclick: () => openSheet('day', { date: d.date }) }, h('span', {}, weekdayShort(d.date)), h('strong', {}, String(day(d.date)))),
     h('div', { class: 'wk-lane' }, people.map((p) => cell(p, d, today, mine, admin))),
