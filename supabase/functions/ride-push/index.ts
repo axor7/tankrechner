@@ -38,9 +38,9 @@ async function seal(key: string, note: Note): Promise<string> {
 }
 
 /** Nach 10 Minuten ist die Nachricht überholt, dann soll sie nicht mehr ankommen. */
-async function send({ fid, key }: Device, note: Note): Promise<Response> {
+async function send({ fid, key }: Device, note: Note, bearer: string): Promise<Response> {
   return await fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
-    method: 'POST', headers: { Authorization: `Bearer ${await access()}`, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ message: { fid, data: { box: await seal(key, note) }, android: { priority: 'HIGH', ttl: '600s' } } }),
   });
 }
@@ -49,20 +49,24 @@ const short = (x: unknown, max: number) => typeof x === 'string' && x.length > 0
 
 export default {
   fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
-    const { group, notes } = await req.json().catch(() => ({}));
+    const { group, notes } = (await req.json().catch(() => null)) ?? {};
     const fine = short(group, 36) && Array.isArray(notes) && notes.length > 0 && notes.length <= 8 && notes.every((n: Note) => short(n?.to, 80) && short(n.title, 80) && short(n.text, 160));
     if (!fine) return Response.json({ error: 'Anfrage unvollständig' }, { status: 400 });
 
+    const bearer = await access(); // vor der Bremse, damit ein neuer Versuch möglich bleibt
     // Prüft, dass beide in der Gruppe sind, und bremst: höchstens alle 20 Sekunden eine Nachricht je Gerät
     const { data, error } = await ctx.supabaseAdmin.rpc('push_targets', { p_sender: ctx.userClaims!.id, p_group: group, p_people: notes.map((n: Note) => n.to) });
     if (error) throw error;
     const devices: Device[] = data;
-    const results = await Promise.all(devices.map(async (d) => ({ fid: d.fid, status: (await send(d, notes.find((n: Note) => n.to === d.person_id))).status })));
+    const results = await Promise.all(devices.map(async (d) => ({ fid: d.fid, status: (await send(d, notes.find((n: Note) => n.to === d.person_id), bearer)).status })));
 
     const gone = results.filter((r) => r.status === 404).map((r) => r.fid); // App gelöscht oder Mitteilungen ausgeschaltet
     if (gone.length) await ctx.supabaseAdmin.from('push_devices').delete().in('fid', gone);
     const failed = results.filter((r) => r.status !== 200 && r.status !== 404);
-    if (failed.length) console.error('Firebase', failed.map((r) => r.status)); // ohne Kennungen, die Protokolle sind kein Speicher für Personen
+    if (failed.length) {
+      console.error('Firebase', failed.map((r) => r.status)); // ohne Kennungen, die Protokolle sind kein Speicher für Personen
+      await ctx.supabaseAdmin.from('push_devices').update({ pushed_at: null }).in('fid', failed.map((r) => r.fid)); // das Handy am Steuer versucht es gleich noch einmal
+    }
     return Response.json({ sent: results.length - gone.length - failed.length }, { status: failed.length ? 502 : 200 });
   }),
 };

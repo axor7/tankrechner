@@ -15,7 +15,7 @@ public class Timetable extends BroadcastReceiver {
 
     private static final String WIDGETS = "widgets";
     private static final String NOTICE = "notice";
-    private static final String DEPARTURE = "departure";
+    static final String DEPARTURE = "departure";
     static final String GONE = "gone";
     static final String PASS = "pass";
 
@@ -58,7 +58,7 @@ public class Timetable extends BroadcastReceiver {
     }
 
     /** next: 0 = nie */
-    private static void wake(Context context, String action, long next) {
+    static void wake(Context context, String action, long next) {
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         PendingIntent wake = intent(context, action, null);
         if (next == 0) alarms.cancel(wake);

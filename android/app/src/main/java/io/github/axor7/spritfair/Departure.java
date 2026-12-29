@@ -26,11 +26,16 @@ public class Departure extends BroadcastReceiver {
     private static final String ID = "home";
     private static final float RADIUS = 150; // m, kleiner empfiehlt Google nicht
     private static final long AROUND = 60 * Outlook.MINUTE; // so lange vor und nach der geplanten Abfahrt
+    private static final long AGAIN = 10 * Outlook.MINUTE; // so bald noch einmal, wenn Android gerade nicht achtgeben kann
 
     /** Geht es ohne Tippen? */
     static boolean possible(Context context) {
+        return permitted(context) && LocationShareService.problem(context) == null;
+    }
+
+    private static boolean permitted(Context context) {
         String always = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? Manifest.permission.ACCESS_BACKGROUND_LOCATION : Manifest.permission.ACCESS_FINE_LOCATION;
-        return LiveRidePlugin.allowed(context) && LocationShareService.granted(context, always) && LocationShareService.problem(context) == null;
+        return LiveRidePlugin.allowed(context) && LocationShareService.granted(context, always);
     }
 
     /** Die nächste eigene Hinfahrt, die noch nicht geteilt wurde und deren Zeitfenster noch nicht vorbei ist. */
@@ -47,7 +52,7 @@ public class Departure extends BroadcastReceiver {
     /** Achtgeben oder damit aufhören, je nach Uhrzeit. Gibt zurück, wann das nächste Mal nachzusehen ist (0 = nie). */
     @SuppressLint("MissingPermission") // geprüft in possible()
     static long refresh(Context context, long now) {
-        JSONObject ride = possible(context) ? next(context, now) : null;
+        JSONObject ride = permitted(context) ? next(context, now) : null;
         long from = ride == null ? 0 : ride.optLong("start") - AROUND;
         SharedPreferences prefs = Outlook.prefs(context);
         if (ride == null || now < from) {
@@ -66,8 +71,10 @@ public class Departure extends BroadcastReceiver {
             .setExpirationDuration(until - now)
             .build();
         // Kein Auslöser beim Anmelden: Wer woanders übernachtet hat, ist nicht gerade losgefahren
-        LocationServices.getGeofencingClient(context).addGeofences(new GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(fence).build(), intent(context));
-        prefs.edit().putString("fence", key).apply();
+        LocationServices.getGeofencingClient(context)
+            .addGeofences(new GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(fence).build(), intent(context))
+            .addOnSuccessListener((done) -> prefs.edit().putString("fence", key).apply())
+            .addOnFailureListener((e) -> Timetable.wake(context, Timetable.DEPARTURE, System.currentTimeMillis() + AGAIN)); // Standort ist gerade aus
         return until;
     }
 

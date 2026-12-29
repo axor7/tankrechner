@@ -53,7 +53,7 @@ create index if not exists push_devices_user on public.push_devices (user_id);
 -- Niemand liest oder ändert die Tabelle direkt, nur über die Funktionen darunter
 alter table public.push_devices enable row level security;
 revoke all on public.push_devices from public, anon, authenticated;
-grant select, delete on public.push_devices to service_role;
+grant select, delete, update (pushed_at) on public.push_devices to service_role;
 
 -- Dieses Handy anmelden. Gehörte es vorher zu einem anderen Konto, zählt ab jetzt das neue. Höchstens 5 Handys je Konto.
 create or replace function public.push_on(p_fid text, p_key text) returns void

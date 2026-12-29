@@ -195,7 +195,7 @@ public class LocationShareService extends Service implements DrivePage.Host {
 
     @Override
     public void onDestroy() {
-        finish("system"); // von Android beendet, sonst schon erledigt
+        if (running == this) finish("system"); // von Android beendet, sonst schon erledigt
     }
 
     @Override
