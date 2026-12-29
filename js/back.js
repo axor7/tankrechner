@@ -1,4 +1,4 @@
-// Zurück-Taste und Zurück-Wischen im Browser: schließt erst das Fenster, dann die Unterseite, dann geht es zu „Fahrten“ –
+// Zurück-Taste und Zurück-Wischen im Browser: geht erst eine Seite zurück, dann aus der Unterseite, dann zu „Fahrt“ –
 // sonst wäre man mit einem Mal aus der App. Dafür liegt ein Eintrag mehr im Verlauf, sobald etwas offen ist.
 
 /**

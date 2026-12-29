@@ -178,9 +178,3 @@ export function weekSummary(monday, mine) {
     free: !trips && workdays.every((d) => d.info.free || d.info.off) ? (workdays.find((d) => d.info.free)?.info.free?.name || 'Fahrfrei') : null,
   };
 }
-
-/** Montage der angezeigten Wochen: ab dieser (oder früher) Woche, count Stück. */
-export function weekMondays(count, past = 0) {
-  const start = addDays(mondayOf(todayIso()), -7 * past);
-  return Array.from({ length: count + past }, (_, k) => addDays(start, 7 * k));
-}

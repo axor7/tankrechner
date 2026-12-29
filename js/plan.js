@@ -21,14 +21,6 @@ export function longDay(iso) {
   return `${WD_LONG[weekdayIndex(iso)]}, ${d}. ${MONTHS[m - 1]}`;
 }
 
-/** „Heute“, „Morgen“ oder „Freitag, 9. Oktober“ */
-export function relDay(iso) {
-  const t0 = todayIso();
-  if (iso === t0) return 'Heute';
-  if (iso === addDays(t0, 1)) return 'Morgen';
-  return longDay(iso);
-}
-
 /** „12.–24.10.“ bzw. „09.10.“ */
 export function span(from, until) {
   if (!until || until === from) return fmtDate(from);
@@ -47,15 +39,15 @@ export function daysText(arr) {
   return run && idx.length > 2 ? `${WD[idx[0]]}–${WD[idx[idx.length - 1]]}` : idx.map((i) => WD[i]).join(', ');
 }
 
-/** Rhythmus in Worten: „Mo–Fr“, „Jede 2. Woche · Mo–Fr“, „Nach Absprache“, „hin Mo–Fr · zurück Mo–Mi“ */
+/** Rhythmus in Worten: „Mo–Fr“, „Jede 2. Woche, Mo–Fr“, „Nach Absprache“, „hin Mo–Fr, zurück Mo–Mi“ */
 export function rhythmText(p) {
   if (!p?.plan?.length) return 'Noch nicht festgelegt';
   const v = planFor(p, todayIso());
   if (v.mode === 'flex') return 'Nach Absprache';
   const a = daysText(v.hin);
   const b = daysText(v.rueck);
-  const days = state.roundTrip === false || a === b ? a : `hin ${a} · zurück ${b}`;
-  if (v.mode === 'weeks') return `${v.weeks?.length ? `${v.weeks.length} ausgewählte Wochen` : `Jede ${v.every || 2}. Woche`} · ${days}`;
+  const days = state.roundTrip === false || a === b ? a : `hin ${a}, zurück ${b}`;
+  if (v.mode === 'weeks') return `${v.weeks?.length ? `${v.weeks.length} ausgewählte Wochen` : `Jede ${v.every || 2}. Woche`}, ${days}`;
   return days;
 }
 

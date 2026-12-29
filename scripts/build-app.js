@@ -29,6 +29,8 @@ await cp(path('node_modules/leaflet/dist/leaflet.css'), path('www/vendor/leaflet
 await cp(path('node_modules/leaflet/dist/images'), path('www/vendor/images'), { recursive: true });
 await useLocal('index.html', 'leaflet', 'dist/leaflet.css', 'vendor/leaflet.css');
 await useLocal('index.html', 'leaflet', 'dist/leaflet.js', 'vendor/leaflet.js');
+await cp(path('node_modules/protomaps-leaflet/dist/protomaps-leaflet.js'), path('www/vendor/protomaps-leaflet.js'));
+await useLocal('index.html', 'protomaps-leaflet', 'dist/protomaps-leaflet.js', 'vendor/protomaps-leaflet.js');
 
 for (const [file, pkg, out] of [['js/cloud.js', '@supabase/supabase-js', 'supabase.js'], ['js/qr.js', 'qrcode-generator', 'qrcode.js']]) {
   await bundle({ entryPoints: [pkg], format: 'esm', outfile: `www/vendor/${out}` });

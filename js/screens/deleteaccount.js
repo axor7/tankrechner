@@ -2,7 +2,7 @@
 import { update } from '../state.js';
 import { myEmail, isGuest, signOut, localHasData } from '../account.js';
 import { deleteTexts, DELETE_WARNING, needsPassword, reallyDelete, deleteAccount } from '../deleteaccount.js';
-import { h, section, btn, note, field, registerSheet, sheet, closeSheet, attempt, toast } from '../kit.js';
+import { h, section, btn, note, field, registerSheet, onLeave, sheet, closeSheet, attempt, toast } from '../kit.js';
 
 /** Wer ohne Konto mitfährt, hat keins, das man löschen könnte – wohl aber Daten. */
 export const deleteLabel = () => (isGuest() ? 'Meine Daten löschen' : 'Konto löschen');
@@ -35,4 +35,4 @@ registerSheet('delete-account', () => sheet({
   ],
   foot: btn(form.busy ? 'Wird gelöscht …' : isGuest() ? 'Alles endgültig löschen' : 'Konto endgültig löschen', { kind: 'danger', full: true, disabled: form.busy, onClick: submit }),
 }));
-document.addEventListener('sheet-closed', () => { form.password = ''; });
+onLeave(['delete-account'], () => { form.password = ''; });

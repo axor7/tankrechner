@@ -15,16 +15,15 @@ const once = (fn) => () => {
   attempt(fn).finally(() => { busy = false; });
 };
 
-/** Über dem Formular für E-Mail und Passwort: „Ohne Konto mitfahren“ (mit Einladung) und „Weiter mit Google“. */
+/** Die einfachen Wege vor E-Mail und Passwort: „Ohne Konto mitfahren“ (mit Einladung) und „Weiter mit Google“. */
 export function signInWays() {
   const w = ways() || {};
   const guest = w.guest && hasPendingJoin() && (!isLoggedIn() || isGuest());
   if (!guest && !w.google) return null;
   return h('div', { class: 'stack' },
     guest ? btn('Ohne Konto mitfahren', { kind: 'primary', full: true, onClick: once(async () => { await continueAsGuest(); leaveSignIn(); }) }) : null,
-    guest ? h('p', { class: 'field-hint' }, 'Ein Konto kannst du später jederzeit anlegen. Dein Platz bleibt.') : null,
-    w.google ? h('button', { type: 'button', class: 'btn google full', onclick: once(goToGoogle) }, googleMark(), 'Weiter mit Google') : null,
-    h('p', { class: 'or' }, 'oder mit E-Mail'));
+    guest ? h('p', { class: 'note' }, 'Ein Konto kannst du später jederzeit anlegen. Dein Platz bleibt.') : null,
+    w.google ? h('button', { type: 'button', class: 'btn google full', onclick: once(goToGoogle) }, googleMark(), 'Weiter mit Google') : null);
 }
 
 /** Abmelden – ohne Konto erst nach einer Warnung, weil der Platz danach frei ist. */

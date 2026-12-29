@@ -32,6 +32,8 @@ const num1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1, minimumF
 export const fmtEuro = (v) => euro.format(v || 0);
 export const fmtKm = (v) => `${num1.format(v || 0)} km`;
 export const fmtL = (v) => `${num1.format(v || 0)} l`;
+/** „Anna, Ben und Clara“ */
+export const joinNames = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} und ${xs.at(-1)}` : xs[0] || '');
 export const fmtPrice = (v) => (v > 0 ? `${v.toFixed(3).replace('.', ',')} €` : '–');
 
 export function fmtDuration(sec) {
@@ -59,7 +61,9 @@ export function debounce(fn, ms) {
 let toastTimer;
 export function toast(msg, kind = 'info') {
   let el = document.getElementById('toast');
-  if (!el) { el = h('div', { id: 'toast' }); document.body.append(el); }
+  if (!el) { el = h('div', { id: 'toast', role: 'status', popover: 'manual' }); document.body.append(el); }
+  try { el.hidePopover(); } catch { /* war nicht offen */ }
+  try { el.showPopover(); } catch { /* ältere Browser: liegt dann unter offenen Fenstern */ } // über offene Fenster legen
   el.textContent = msg;
   el.className = `show ${kind}`;
   clearTimeout(toastTimer);

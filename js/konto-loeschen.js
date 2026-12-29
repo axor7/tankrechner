@@ -2,11 +2,13 @@
 import { handleAuthRedirect, requestPasswordReset, signInOptions, signInWithGoogle, storedUser } from './cloud.js';
 import { deleteTexts, DELETE_WARNING, needsPassword, reallyDelete, deleteAccount } from './deleteaccount.js';
 import { GOOGLE_CLIENT_ID, googleStart, googleReturn } from './signin.js';
+import { legalPages } from './legal.js';
 import { h, googleMark, toast } from './ui.js';
 
 const root = document.getElementById('page');
 const title = root.querySelector('h1');
-const show = (...children) => root.replaceChildren(title, ...children.flat().filter(Boolean));
+const legal = legalPages().map(([name, url]) => h('a', { class: 'link-btn', href: url }, name));
+const show = (...children) => root.replaceChildren(title, ...children.flat(), ...legal);
 const text = (t) => h('p', { class: 'flow-text' }, t);
 const input = (label, props) => h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), h('input', { required: true, ...props }));
 const link = (label, onclick) => h('button', { type: 'button', class: 'link-btn', onclick }, label);
@@ -29,7 +31,7 @@ function form(user, fields, credentials) {
     busy(submit, 'Wird gelöscht …', async () => {
       await deleteAccount(credentials());
       show(text(`${user?.is_anonymous ? 'Deine Daten sind' : 'Dein Konto ist'} gelöscht. Du musst nichts weiter tun.`));
-      toast('Gelöscht.', 'ok');
+      document.getElementById('toast')?.remove(); // ein früheres „Passwort falsch“
     });
   } }, fields, h('p', { class: 'note' }, DELETE_WARNING), submit);
 }
@@ -47,10 +49,10 @@ function signIn() {
   const email = input('E-Mail', { type: 'email', autocomplete: 'email', value: user?.email || '' });
   const password = input('Passwort', { type: 'password', autocomplete: 'current-password' });
   const value = (el) => el.querySelector('input').value;
-  const ways = h('div', { class: 'stack' });
+  const fields = form({}, [email, password], () => ({ email: value(email).trim(), password: value(password) }));
   show(
     text('Melde dich hier mit deinem Spritfair-Konto an, um es zu löschen. Die App brauchst du dafür nicht.'),
-    texts({}), ways, form({}, [email, password], () => ({ email: value(email).trim(), password: value(password) })),
+    texts({}), fields,
     link('Passwort vergessen?', ({ currentTarget: button }) => {
       if (!email.querySelector('input').reportValidity()) return;
       busy(button, 'Einen Moment …', async () => {
@@ -59,9 +61,8 @@ function signIn() {
       });
     }),
   );
-  if (GOOGLE_CLIENT_ID) signInOptions().then(({ google }) => google && ways.replaceChildren(
-    h('button', { type: 'button', class: 'btn google full', onclick: ({ currentTarget: button }) => busy(button, 'Einen Moment …', async () => location.assign(await googleStart())) }, googleMark(), 'Weiter mit Google'),
-    h('p', { class: 'or' }, 'oder mit E-Mail'))).catch(() => {}); // ohne Netz geht hier ohnehin nichts
+  if (GOOGLE_CLIENT_ID) signInOptions().then(({ google }) => google && fields.prepend(
+    h('button', { type: 'button', class: 'btn google full', onclick: ({ currentTarget: button }) => busy(button, 'Einen Moment …', async () => location.assign(await googleStart())) }, googleMark(), 'Weiter mit Google'))).catch(() => {}); // ohne Netz geht hier ohnehin nichts
 }
 
 /** Zurück von Google. Gab es zu dem Google-Konto noch keins, hat die Anmeldung gerade ein leeres angelegt: gleich wieder weg damit. */
