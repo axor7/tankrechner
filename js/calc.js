@@ -21,7 +21,7 @@ export function legCost(km, snap) {
 /**
  * Einzelfahrt: Verbrauch und Kosten für eine Strecke.
  * km/minutes: eine Richtung · roundTrip: Rückweg gleich lang · people: Kosten geteilt durch so viele Personen
- * extraPerKm in Cent (Nebenkosten), includeExtra: Nebenkosten mitrechnen?
+ * extraPerKm in Cent (Verschleiß), includeExtra: Verschleiß mitrechnen?
  */
 export function singleTripCost({ km, minutes = 0, consumption, price, extraPerKm = 0, includeExtra = true, roundTrip = false, people = 1 }) {
   const factor = roundTrip ? 2 : 1;
@@ -79,8 +79,10 @@ export function haversine(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/** Schlüssel für einen Ort (auf etwa 1 m genau). */
+export const pointKey = (p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
 /** Eindeutiger Schlüssel für eine Stoppfolge (zum Zwischenspeichern berechneter Routen). */
-export const routeKey = (stops) => stops.map((s) => `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`).join(';');
+export const routeKey = (stops) => stops.map(pointKey).join(';');
 
 /** Reihenfolge aller Stopps für eine Richtung (Rückfahrt: eigene Reihenfolge, sonst umgekehrt). */
 export function orderedStops(snap, direction) {
@@ -205,7 +207,7 @@ export function stopTimes(legs, direction, { arrive, leave } = {}, stopMin = 1) 
  * opts.mode: 'segment' (jede Teilstrecke wird unter den dort Mitfahrenden geteilt)
  *            'equal'   (Gesamtkosten gleich auf alle Mitfahrenden der Fahrt)
  * opts.driverPays: zahlt der Fahrer seinen Anteil selbst mit?
- * opts.includeExtra: Nebenkosten (ct/km) mit abrechnen? (Standard: ja)
+ * opts.includeExtra: Verschleiß (ct/km) mit abrechnen? (Standard: ja)
  * direction: 'hin' | 'rueck' (wichtig, wenn Adressen Personen zugeordnet sind)
  */
 export function calcTrip(trip, snap, opts = {}, direction = 'hin') {
@@ -219,7 +221,7 @@ export function calcTrip(trip, snap, opts = {}, direction = 'hin') {
   let total = 0;
   let fuelCost = 0;
   let extraCost = 0;
-  let extraExcluded = 0; // Nebenkosten, die ausgeschaltet sind (nur zur Anzeige)
+  let extraExcluded = 0; // Verschleiß, der ausgeschaltet ist (nur zur Anzeige)
   let liters = 0;
   let dist = 0;
   const legDetails = [];

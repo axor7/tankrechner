@@ -11,14 +11,15 @@ import { addressInput } from '../address.js';
 import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, dot, roundBtn, attempt, toast, registerSheet, openSheet, sheet } from '../kit.js';
 import { ring, landscape } from '../road.js';
 import { nameOf, shortLabel } from '../plan.js';
-import { fmtKm, fmtDuration, fmtDate, joinNames } from '../ui.js';
+import { fmtKm, fmtDuration, fmtDate, joinNames, comma, DIR } from '../ui.js';
+import { dirsNow } from '../derived.js';
+import { routeColor } from '../colors.js';
 
-const DIR = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
 const ui = { edit: false, pending: null, showAll: false, pickVia: false };
 let hooks = { focusIncident: () => {}, fitLines: () => {}, fitRoute: () => {} };
 export function setRouteHooks(h2) { hooks = { ...hooks, ...h2 }; }
 
-const plus = (v, unit) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(unit === 'km' ? 1 : 0).replace('.', ',')} ${unit}`;
+const plus = (v, unit) => `${v >= 0 ? '+' : '−'}${comma(Math.abs(v).toFixed(unit === 'km' ? 1 : 0))} ${unit}`;
 
 /** Aktive (oder kommende) Umleitungen dieser Richtung, sortiert. */
 const savedDetours = (dir) => (state.detours || []).filter((d) => d.kind !== 'via' && (d.dir === dir || d.dir === 'both') && d.use !== false && (!d.until || d.until >= todayIso()))
@@ -69,13 +70,12 @@ function closureCard(dir, x, admin) {
   // Gefundene Ausweichrouten
   if (admin && mineSg && !mineSg.loading) {
     if (mineSg.error || !mineSg.list.length) body.push(note(mineSg.error ? 'Die Suche hat gerade nicht geklappt.' : 'Keine Umleitung gefunden.'));
-    const COLORS = ['#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ca8a04'];
     body.push(list(...mineSg.list.map((s, k) => {
       const key = `${dir}:${k}`;
       const open = ui.pending?.key === key;
       return h('div', {},
         row({
-          lead: h('span', { class: 'num-dot', style: { background: COLORS[k % COLORS.length] } }, String(k + 1)),
+          lead: h('span', { class: 'num-dot', style: { background: routeColor(k) } }, String(k + 1)),
           title: `Über ${s.place}`, sub: `${plus(s.extraKm, 'km')}, ${plus(s.extraMin, 'min')} (${fmtKm(s.km)}, ${fmtDuration(s.min * 60)})`, chevron: false,
           onClick: () => { ui.pending = { key, from: x.zone.from && x.zone.from < todayIso() ? x.zone.from : todayIso(), until: x.zone.until && x.zone.until >= todayIso() ? x.zone.until : null, fallback: x.zone.until }; hooks.fitLines([s.coords]); rerender(); },
         }),
@@ -206,7 +206,7 @@ registerSheet('order', ({ dir: wanted, driver: wantedDriver } = {}) => {
   const subs = substitutes();
   const driver = subs.some((p) => p.id === wantedDriver) ? wantedDriver : main;
   const sub = driver !== main;
-  const dirs = state.roundTrip !== false && !sub ? ['hin', 'rueck'] : ['hin'];
+  const dirs = sub ? ['hin'] : dirsNow();
   const dir = dirs.includes(wanted) ? wanted : 'hin';
   const drv = personById(driver);
   const ready = personById(main)?.address?.lat && state.destination?.lat;

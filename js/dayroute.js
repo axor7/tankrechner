@@ -8,6 +8,7 @@ import { tripResult, dirsOn, weekOf } from './derived.js';
 import { fetchRoute, reverseGeocode, snapToStreet } from './api.js';
 import { isAdmin } from './account.js';
 import { billedLegs } from './slim.js';
+import { shortLabel } from './plan.js';
 
 /** Ort aus einer Adresse: „Hauptstr. 5, 75015 Bretten“ → „Bretten“. */
 export function placeName(label) {
@@ -93,7 +94,7 @@ function describeStops(res, dir, driver) {
     const label = s.id === 'dest' ? dest?.label : pid ? personById(pid)?.address?.label : null;
     return {
       ...s, kind, time: times ? times[i] : null, people: kind === 'start' || kind === 'end' ? [driver, ...others] : others,
-      place: s.via ? (s.name || 'Umleitung') : s.id === 'dest' ? (String(dest?.label || '').split(',')[0] || 'Ziel') : placeName(label) || s.name,
+      place: s.via ? (s.name || 'Umleitung') : s.id === 'dest' ? (shortLabel(dest?.label) || 'Ziel') : placeName(label) || s.name,
       town: s.id === 'dest' ? placeName(dest?.label) : placeName(label) || s.name,
     };
   });

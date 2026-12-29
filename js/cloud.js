@@ -65,8 +65,11 @@ function explain(error) {
   if (/^Einladung ungültig/.test(m)) return 'Einladung ungültig. Bitte lass dir eine neue schicken.';
   if (/^Nur Admins( können das ändern)?$/.test(m)) return 'Das können nur Admins ändern.';
   if (/^(Nur Admins|Es muss mindestens)/.test(m)) return `${m}.`;
+  if (/row-level security|permission denied/i.test(m)) return 'Das darfst du hier nicht ändern.';
   if (/Failed to fetch|NetworkError|Load failed|dynamically imported module/i.test(m)) return NO_NET;
-  return m;
+  if (error?.code === 'P0001') return m; // eigene Meldung aus setup.sql, schon auf Deutsch
+  console.warn('Server:', m);
+  return 'Das klappt gerade nicht. Bitte versuche es später noch einmal.';
 }
 
 async function run(promise) {
