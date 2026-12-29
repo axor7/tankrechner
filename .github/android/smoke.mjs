@@ -1,9 +1,11 @@
 // Tippt die Test-APK auf einem laufenden Emulator durch und legt Bildschirmfotos ab: node smoke.mjs <apk> <ordner> [widgets | standort]
 // widgets: nur Widgets und Mitteilungen prüfen · standort: nur den Standort beim Fahren, braucht eine APK mit LIVE=1
+// Ohne Hardware-Beschleunigung ist das virtuelle Handy viel langsamer. Dann wartet SLOW=6 sechsmal so lange auf jede Antwort.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const [apk, out, only] = process.argv.slice(2);
+const SLOW = +process.env.SLOW || 1;
 const PKG = 'io.github.axor7.spritfair';
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 64e6 }).toString().trim();
 const sh = (cmd) => adb('shell', cmd);
@@ -13,13 +15,13 @@ mkdirSync(out, { recursive: true });
 async function shot(name) {
   const start = Date.now();
   let png;
-  do { png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }); writeFileSync(`${out}/${name}.png`, png); if (png.length > 28_000) break; await sleep(500); } while (Date.now() - start < 20_000);
+  do { png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }); writeFileSync(`${out}/${name}.png`, png); if (png.length > 28_000) break; await sleep(500); } while (Date.now() - start < 20_000 * SLOW);
   if (png.length <= 28_000) throw new Error(`${name}: Bild bleibt leer`);
   if (Date.now() - start > 1500) console.log(`      ${name}: erst nach ${Date.now() - start} ms gezeichnet`);
 }
 const focus = () => sh('dumpsys window').match(/mCurrentFocus=.*/)?.[0] || '';
 async function until(label, fn, ms = 30_000) {
-  const end = Date.now() + ms;
+  const end = Date.now() + ms * SLOW;
   let last;
   while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch (e) { last = e.message; } await sleep(400); }
   throw new Error(`${label}: Zeit abgelaufen (${last})`);
@@ -42,7 +44,7 @@ async function js(expression, wait = true) {
   const id = ++seq;
   const answer = new Promise((r) => { waiting.set(id, r); });
   ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: wait, returnByValue: true, userGesture: true } }));
-  const { result } = await Promise.race([answer, sleep(20_000).then(() => ({ result: { exceptionDetails: { text: 'keine Antwort' } } }))]);
+  const { result } = await Promise.race([answer, sleep(20_000 * SLOW).then(() => ({ result: { exceptionDetails: { text: 'keine Antwort' } } }))]);
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
   return result.result.value;
 }
