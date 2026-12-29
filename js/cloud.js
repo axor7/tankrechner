@@ -1,7 +1,7 @@
 // Supabase: Anmeldung, Fahrgemeinschaften, Speichern und Live-Updates.
 // Die Bibliothek wird erst geladen, wenn sie gebraucht wird – ohne Anmeldung bleibt alles lokal.
 
-import { publicUrl, post } from './platform.js';
+import { publicUrl, post, liveNative } from './platform.js';
 
 // Öffentliche Projektdaten (der "publishable" Key ist dafür gedacht, im Browser zu stehen;
 // geschützt wird über die Zugriffsregeln in supabase/setup.sql).
@@ -13,7 +13,25 @@ const AUTH_KEY = 'tankrechner-auth';
 export const NO_NET = 'Keine Verbindung zum Server.';
 
 /** Beim Schließen der App lässt der Browser nur Anfragen mit keepalive zu Ende laufen (höchstens 64 KB). */
-const appFetch = (url, options = {}) => fetch(url, document.hidden && String(options.body || '').length < 60_000 ? { ...options, keepalive: true } : options);
+const appFetch = (url, options = {}) => (document.hidden && liveNative() && url.includes('/auth/v1/token') ? refreshHidden(url, options)
+  : fetch(url, document.hidden && String(options.body || '').length < 60_000 ? { ...options, keepalive: true } : options));
+
+/**
+ * Anmeldung erneuern, während der Standort geteilt wird und die Navigation vorne ist. Die Seite ist dann angehalten, Anfragen
+ * und Zeitgeber laufen nicht. Deshalb über das Gerät, und nach einem Funkloch neu beim nächsten Standort oder wenn die App wieder vorne ist.
+ */
+let again = () => {};
+async function refreshHidden(url, options) {
+  while (document.hidden) {
+    try {
+      const { status, data } = await post(url, Object.fromEntries(new Headers(options.headers)), JSON.parse(options.body));
+      if (status < 500) return { ok: status < 300, status, headers: new Headers(), json: async () => data };
+    } catch { /* kein Netz */ }
+    await new Promise((r) => { again = r; });
+  }
+  return fetch(url, options);
+}
+globalThis.document?.addEventListener('visibilitychange', () => again());
 
 let clientPromise = null;
 let loadTries = 0;
@@ -281,15 +299,16 @@ const rideTopic = (groupId, driver, rider) => `ride/${groupId}/${driver}/${rider
 
 /** Nachrichten an die Mitfahrer: list: [{ to, event, state, pos }]. Fehler, wenn sie nicht hinausgehen. */
 export async function sendRide(groupId, driver, list) {
+  again();
   const sb = await client();
   const { data } = await sb.auth.getSession();
   if (!data.session) throw new Error('Bitte melde dich neu an.');
   const messages = list.map(({ to, ...payload }) => ({ topic: rideTopic(groupId, driver, to), event: 'ride', payload, private: true }));
-  const status = await post(`${SUPABASE_URL}/realtime/v1/api/broadcast`, { apikey: SUPABASE_KEY, Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' }, { messages });
+  const { status } = await post(`${SUPABASE_URL}/realtime/v1/api/broadcast`, { apikey: SUPABASE_KEY, Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' }, { messages });
   if (status !== 202) throw new Error(`Standort nicht gesendet (${status})`);
 }
 
-/** Vor der Fahrt die Anmeldung erneuern: Sie gilt eine Stunde, und unterwegs ist die App nicht zu sehen. */
+/** Vor der Fahrt die Anmeldung erneuern: Sie gilt eine Stunde, das reicht meistens bis zur letzten Abholung. */
 export async function freshSession() {
   const sb = await client();
   await sb.auth.refreshSession();

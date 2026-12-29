@@ -4,7 +4,7 @@
   "webDir": "www",
   "appendUserAgent": "Spritfair (io.github.axor7.spritfair)",
   "server": { "errorPath": "veraltet.html" },
-  "android": { "minWebViewVersion": 98 },
+  "android": { "minWebViewVersion": 98, "useLegacyBridge": true },
   "plugins": {
     "SystemBars": { "initialViewportFitValueHint": "cover" }
   }

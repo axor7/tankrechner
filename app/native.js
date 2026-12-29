@@ -30,8 +30,10 @@ window.nativeApp = {
     stop: () => LiveRide.stop(),
     on: (event, fn) => LiveRide.addListener(event, fn),
   },
-  // Senden am Gerät vorbei an der Seite: Android bremst Anfragen der Seite, sobald eine andere App vorne ist (z. B. Google Maps)
-  post: async (url, headers, data) => (await CapacitorHttp.post({ url, headers, data })).status,
+  // Senden über das Gerät statt über die Seite, gibt { status, data } zurück. Ist länger eine andere App vorne (z. B. Google Maps),
+  // hält Android die Seite an: keine Anfragen, keine Zeitgeber. Was vom Gerät kommt, läuft dann nur noch dank „useLegacyBridge“
+  // in capacitor.config.json, der Standardweg von Capacitor steht nach 5 Minuten still.
+  post: (url, headers, data) => CapacitorHttp.post({ url, headers, data, connectTimeout: 10_000, readTimeout: 10_000 }),
   glance: {
     set: (outlook) => Glance.set({ outlook }), // JSON aus js/glance.js
     // state, remind: → { minutes, allowed, live: 'on' | 'off' | 'none', canAdd }

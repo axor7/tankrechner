@@ -211,26 +211,27 @@ await check('Zustimmen, losfahren, Navigation kommt nach vorn', async () => {
   await front(); await connect();
   await js(`Promise.all([import('/js/state.js'), import('/js/example.js')]).then(([s, e]) => { localStorage.removeItem('tankrechner:standort'); s.replaceState(e.loadExample()); s.update((x) => { x.ui.screen = 'rides'; }); })`);
   trip = await nextDrive(); await js(`import('/js/state.js').then((m) => m.update((s) => { s.ui.rideDir = { key: m.todayIso(), dir: 'hin' }; }))`); await sleep(1500); await shot('30-fahrt');
-  await js(`(() => { window.__pos = []; window.__net = []; window.nativeApp.live.on('location', async (p) => { const at = Date.now(); window.__pos.push(at); if (window.__pos.length % 3) return; try { window.__net.push([await window.nativeApp.post('https://axor7.github.io/tankrechner/', { 'Content-Type': 'application/json' }, {}), Date.now() - at]); } catch (e) { window.__net.push([e.message, 0]); } }); })()`);
+  await js(`(() => { window.__pos = []; window.__net = []; document.addEventListener('freeze', () => { window.__still = Date.now(); }); window.nativeApp.live.on('location', async (p) => { const at = Date.now(); window.__pos.push(at); if (window.__pos.length % 3) return; try { window.__net.push([(await window.nativeApp.post('https://axor7.github.io/tankrechner/', { 'Content-Type': 'application/json' }, {})).status, Date.now() - at]); } catch (e) { window.__net.push([e.message, 0]); } }); })()`);
   await click('mit Standort'); await sleep(700); await shot('31-zustimmen'); await click('Ja, teilen');
   await until('Dienst', async () => { if (/permission/i.test(focus())) { await shot('32-erlaubnis'); tapNode(/text="(While using the app|Bei Nutzung der App|Allow|Zulassen)"/); await sleep(1200); } return sharing(); }, 40_000);
   const f = await outside(); const n = await titled(/^Um \d\d:\d\d bei Anna$/); if (!/erst geteilt, wenn du unterwegs bist/.test(n.text)) throw new Error(n.text);
   await sleep(1500); await shot('33-navigation'); await shade('34-bereit'); sh('cmd statusbar collapse'); return `${say(n)} → ${f}`;
 });
-await check('Teilen läuft 5 Minuten im Hintergrund weiter, auch bei ausgeschaltetem Bildschirm', async () => {
+// Android hält die Seite nach 5 Minuten im Hintergrund an, deshalb länger
+await check('Teilen läuft 8 Minuten im Hintergrund weiter, auch bei ausgeschaltetem Bildschirm', async () => {
   const start = Date.now(); let seen = null;
   const far = trip.last * 0.45; // so weit, dass noch jemand einsteigt
-  for (let s = 0; s <= 300; s = (Date.now() - start) / 1000) {
-    trip.car((s / 300) * far);
+  for (let s = 0; s <= 480; s = (Date.now() - start) / 1000) {
+    trip.car((s / 480) * far);
     const n = notice(); if (!seen && /sieht, wo du bist|sehen, wo du bist/.test(n?.text || '')) { seen = n; await shade('35-gesehen'); sh('cmd statusbar collapse'); }
-    if (s > 200 && /Awake/.test(sh('dumpsys power').match(/mWakefulness=\w+/)?.[0])) sh('input keyevent 223');
+    if (s > 390 && /Awake/.test(sh('dumpsys power').match(/mWakefulness=\w+/)?.[0])) sh('input keyevent 223');
     await sleep(5000);
   }
   sh('input keyevent 224'); sh('wm dismiss-keyguard'); await sleep(1000);
   if (!sharing()) throw new Error('Dienst ist weg');
-  const { pos, net } = await js('({ pos: window.__pos, net: window.__net })');
+  const { pos, net, still } = await js('({ pos: window.__pos, net: window.__net, still: window.__still })');
   const gap = Math.max(...pos.slice(1).map((t, i) => t - pos[i])) / 1000; const bad = net.filter(([x]) => typeof x !== 'number');
-  const r = `${pos.length} Orte, größte Lücke ${Math.round(gap)} s, ${net.length} Anfragen (Antwort ${net[0]?.[0]}, längste ${Math.max(0, ...net.map((x) => x[1]))} ms)${seen ? `, ${say(seen)}` : ''}`;
+  const r = `${pos.length} Orte, größte Lücke ${Math.round(gap)} s, ${net.length} Anfragen (Antwort ${net[0]?.[0]}, längste ${Math.max(0, ...net.map((x) => x[1]))} ms), ${still ? `Seite angehalten, danach noch ${pos.filter((t) => t > still).length} Orte` : 'Seite nie angehalten'}${seen ? `, ${say(seen)}` : ''}`;
   if (gap > 45 || bad.length || !net.length || !seen) throw new Error(`${r} ${bad.length ? bad[0][0] : ''}`); return r;
 });
 await check('„Beenden“ in der Mitteilung hört sofort auf', async () => {
