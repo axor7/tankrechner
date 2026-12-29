@@ -33,7 +33,7 @@ public class LocationShareService extends Service implements DrivePage.Host {
     interface Listener {
         /** Was die App gerade zeigen soll: { date, driver, title, text, stops } */
         void onView(JSONObject view);
-        /** reason: „done“ (alle eingestiegen), „stopped“ (beendet), „system“ (von Android), sonst siehe js/live.js */
+        /** reason: „done“ (alle eingestiegen), „stopped“ (beendet), „waited“ (nicht losgefahren), „system“ (von Android), sonst siehe js/live.js */
         void onStopped(String reason);
     }
 
@@ -189,6 +189,7 @@ public class LocationShareService extends Service implements DrivePage.Host {
         running = null;
         page.destroy();
         page = null;
+        if (reason.equals("waited")) Departure.shared(this, ""); // war nur kurz vor der Tür, die Fahrt kommt noch
         Timetable.planNotice(this); // ab hier gilt wieder der Plan
         if (listener != null) listener.onStopped(reason);
     }

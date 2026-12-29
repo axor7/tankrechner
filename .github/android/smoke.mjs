@@ -26,11 +26,12 @@ async function until(label, fn, ms = 30_000) {
 }
 
 let ws; let seq = 0; const waiting = new Map();
-async function connect() {
+/** driving: mit der unsichtbaren Seite reden, die eine Fahrt begleitet (app/fahrt.html), sonst mit der App. */
+async function connect(driving = false) {
   ws?.close();
   await until('WebView', async () => {
     adb('forward', 'tcp:9222', `localabstract:webview_devtools_remote_${sh(`pidof ${PKG}`)}`);
-    const page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find((x) => x.type === 'page');
+    const page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find((x) => x.type === 'page' && x.url.includes('/fahrt.html') === driving);
     ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
     ws.onmessage = (m) => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d); };
@@ -201,9 +202,9 @@ async function nextDrive() {
   const at = await js(`import('/js/glance.js').then((m) => m.outlook().rides.find((r) => r.dir === 'hin' && r.start > Date.now() + 36e5).start)`);
   sh(`cmd alarm set-time ${at - 20 * 60_000}`); if (Math.abs(+sh('date +%s') * 1000 - (at - 20 * 60_000)) > 60_000) throw new Error('Uhr lässt sich nicht stellen');
   sh('cmd location set-location-enabled true');
-  const way = await until('Strecke', () => js(`Promise.all([import('/js/liveride.js'), import('/js/live.js'), import('/js/state.js')]).then(([r, l, s]) => { const ride = r.rideOf(s.todayIso()); if (!ride?.exact) return null; const where = l.simulate(ride); return Array.from({ length: 1200 }, (_, i) => where(i / 10)).map((p) => [p.lat, p.lng]); })`), 30_000);
+  const way = await until('Strecke', () => js(`Promise.all([import('/js/drive.js'), import('/js/live.js'), import('/js/state.js')]).then(([r, l, s]) => { const ride = r.rideOf(s.todayIso()); if (!ride?.exact) return null; const where = l.simulate(ride); return Array.from({ length: 1200 }, (_, i) => where(i / 10)).map((p) => [p.lat, p.lng]); })`), 30_000);
   const last = way.findIndex(([a, b]) => a === way.at(-1)[0] && b === way.at(-1)[1]) / 10;
-  const car = (min) => { const [lat, lng] = way[Math.min(way.length - 1, Math.max(0, Math.round(min * 10)))]; adb('emu', 'geo', 'fix', lng.toFixed(6), lat.toFixed(6)); };
+  const car = (min) => { const [lat, lng] = way[Math.min(way.length - 1, Math.max(0, Math.round(min * 10)))]; adb('emu', 'geo', 'fix', lng.toFixed(6), lat.toFixed(6), '100', '8', min > 0 ? '35' : '0'); }; // zuletzt das Tempo in Knoten
   car(0); return { car, last };
 }
 let trip;
@@ -211,14 +212,19 @@ await check('Zustimmen, losfahren, Navigation kommt nach vorn', async () => {
   await front(); await connect();
   await js(`Promise.all([import('/js/state.js'), import('/js/example.js')]).then(([s, e]) => { localStorage.removeItem('tankrechner:standort'); s.replaceState(e.loadExample()); s.update((x) => { x.ui.screen = 'rides'; }); })`);
   trip = await nextDrive(); await js(`import('/js/state.js').then((m) => m.update((s) => { s.ui.rideDir = { key: m.todayIso(), dir: 'hin' }; }))`); await sleep(1500); await shot('30-fahrt');
-  await js(`(() => { window.__pos = []; window.__net = []; document.addEventListener('freeze', () => { window.__still = Date.now(); }); window.nativeApp.live.on('location', async (p) => { const at = Date.now(); window.__pos.push(at); if (window.__pos.length % 3) return; try { window.__net.push([(await window.nativeApp.post('https://axor7.github.io/tankrechner/', { 'Content-Type': 'application/json' }, {})).status, Date.now() - at]); } catch (e) { window.__net.push([e.message, 0]); } }); })()`);
   await click('mit Standort'); await sleep(700); await shot('31-zustimmen'); await click('Ja, teilen');
-  await until('Dienst', async () => { if (/permission/i.test(focus())) { await shot('32-erlaubnis'); tapNode(/text="(While using the app|Bei Nutzung der App|Allow|Zulassen)"/); await sleep(1200); } return sharing(); }, 40_000);
+  await until('Noch ein Schritt', async () => { if (/permission/i.test(focus())) { await shot('32-erlaubnis'); tapNode(/text="(While using the app|Bei Nutzung der App|Allow|Zulassen)"/); await sleep(1200); } return js(`document.querySelector('#sheet[open] h1')?.textContent === 'Noch ein Schritt'`); }, 40_000);
+  await shot('32-noch-ein-schritt'); await click('Weiter'); await until('Einstellungen', () => /permission/i.test(focus())); await sleep(1000);
+  if (!tapNode(/text="(Allow all the time|Immer zulassen)"/)) throw new Error('„Immer zulassen“ steht nicht auf der Seite'); await sleep(800); await shot('32-immer-zulassen'); await back();
+  await until('Dienst', sharing, 20_000);
   const f = await outside(); const n = await titled(/^Um \d\d:\d\d bei Anna$/); if (!/erst geteilt, wenn du unterwegs bist/.test(n.text)) throw new Error(n.text);
   await sleep(1500); await shot('33-navigation'); await shade('34-bereit'); sh('cmd statusbar collapse'); return `${say(n)} → ${f}`;
 });
 // Android hält die Seite nach 5 Minuten im Hintergrund an, deshalb länger
 await check('Teilen läuft 8 Minuten im Hintergrund weiter, auch bei ausgeschaltetem Bildschirm', async () => {
+  await connect(true); await until('Seite bereit', () => js('!!window.drive'));
+  await js(`(() => { window.__pos = []; window.__tick = []; window.__net = []; document.addEventListener('freeze', () => { window.__still = Date.now(); }); const { step } = drive;
+    drive.step = (p) => { const at = Date.now(); (p ? window.__pos : window.__tick).push(at); step(p); if (p && window.__pos.length % 3 === 0) fetch('https://axor7.github.io/tankrechner/', { cache: 'no-store' }).then((r) => window.__net.push([r.status, Date.now() - at]), (e) => window.__net.push([e.message, 0])); }; })()`);
   const start = Date.now(); let seen = null;
   const far = trip.last * 0.45; // so weit, dass noch jemand einsteigt
   for (let s = 0; s <= 480; s = (Date.now() - start) / 1000) {
@@ -229,13 +235,13 @@ await check('Teilen läuft 8 Minuten im Hintergrund weiter, auch bei ausgeschalt
   }
   sh('input keyevent 224'); sh('wm dismiss-keyguard'); await sleep(1000);
   if (!sharing()) throw new Error('Dienst ist weg');
-  const { pos, net, still } = await js('({ pos: window.__pos, net: window.__net, still: window.__still })');
-  const gap = Math.max(...pos.slice(1).map((t, i) => t - pos[i])) / 1000; const bad = net.filter(([x]) => typeof x !== 'number');
-  const r = `${pos.length} Orte, größte Lücke ${Math.round(gap)} s, ${net.length} Anfragen (Antwort ${net[0]?.[0]}, längste ${Math.max(0, ...net.map((x) => x[1]))} ms), ${still ? `Seite angehalten, danach noch ${pos.filter((t) => t > still).length} Orte` : 'Seite nie angehalten'}${seen ? `, ${say(seen)}` : ''}`;
-  if (gap > 45 || bad.length || !net.length || !seen) throw new Error(`${r} ${bad.length ? bad[0][0] : ''}`); return r;
+  await connect(true); const { pos, tick, net, still } = await js('({ pos: window.__pos, tick: window.__tick, net: window.__net, still: window.__still })'); await connect();
+  const hole = (list) => Math.max(...list.slice(1).map((t, i) => t - list[i])) / 1000; const gap = hole(pos); const pause = hole(tick); const bad = net.filter(([x]) => typeof x !== 'number');
+  const r = `${pos.length} Orte, größte Lücke ${Math.round(gap)} s, Zeitgeber höchstens ${pause.toFixed(1)} s still, ${net.length} Anfragen (Antwort ${net[0]?.[0]}, längste ${Math.max(0, ...net.map((x) => x[1]))} ms), Seite ${still ? '' : 'nie '}angehalten${seen ? `, ${say(seen)}` : ''}`;
+  if (gap > 45 || pause > 10 || still || bad.length || !net.length || !seen) throw new Error(`${r} ${bad.length ? bad[0][0] : ''}`); return r;
 });
 await check('„Beenden“ in der Mitteilung hört sofort auf', async () => {
-  await home(); await shade('36-unterwegs'); await press('Beenden'); await until('Dienst beendet', () => !sharing(), 10_000); await until('Mitteilung weg', () => !notice(), 10_000);
+  await home(); await shade('36-unterwegs'); await press('Beenden'); await until('Dienst beendet', () => !sharing(), 15_000); await until('Mitteilung weg', () => !notice(), 10_000);
   sh('cmd statusbar collapse'); await front(); const v = await js(`Promise.all([import('/js/liveride.js'), import('/js/state.js'), import('/js/actions.js')]).then(([r, s, a]) => r.liveView(s.todayIso(), 'hin', a.me()))`); if (v) throw new Error(`Seite teilt noch: ${v.title}`);
 });
 await check('App zu, „Losfahren“ in der Mitteilung teilt auch, nach der letzten Abholung ist Schluss', async () => {
@@ -244,6 +250,14 @@ await check('App zu, „Losfahren“ in der Mitteilung teilt auch, nach der letz
   const start = Date.now(); let ended = 0;
   while (!ended && Date.now() - start < 240_000) { trip.car(((Date.now() - start) / 200_000) * trip.last); await sleep(3000); if (!sharing()) ended = Math.round((Date.now() - start) / 1000); }
   if (!ended) throw new Error('teilt immer noch'); const n = await titled(/^Um \d\d:\d\d am Ziel: /); await shade('39-ziel'); await press('Beenden'); await until('Mitteilung weg', () => !notice(), 10_000); return `${f}, nach ${ended} s von selbst aus, ${say(n)}`;
+});
+// Android prüft das Verlassen von zuhause nur alle paar Minuten
+await check('App zu, zuhause wegfahren: das Teilen geht von selbst los', async () => {
+  await front(); await connect(); trip = await nextDrive(); await sleep(20_000); await home(); sh(`am kill ${PKG}`); await until('App zu', () => { try { return !sh(`pidof ${PKG}`); } catch { return true; } }, 10_000);
+  for (let i = 0; i < 12; i++) { trip.car(0); await sleep(5000); } if (sharing()) throw new Error('teilt schon vor der Haustür');
+  const start = Date.now(); let on = 0;
+  while (!on && Date.now() - start < 480_000) { trip.car(Math.min(trip.last * 0.3, 1 + (Date.now() - start) / 60_000)); await sleep(5000); if (sharing()) on = Math.round((Date.now() - start) / 1000); }
+  if (!on) throw new Error('nach 8 Minuten noch nicht losgegangen'); const n = await titled(/^Um \d\d:\d\d bei /); await shade('40-von-selbst'); await press('Beenden'); await until('Dienst beendet', () => !sharing(), 15_000); return `nach ${on} s, ${say(n)}`;
 });
 if (!only || only === part) { sh('settings put global auto_time 1'); sh('cmd statusbar collapse'); await front().catch(() => {}); }
 

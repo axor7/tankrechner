@@ -65,13 +65,20 @@ Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, e
 
 ### Standort beim Fahren (noch ausgeschaltet)
 
-- **Ablauf:** Wer fährt, stimmt einmal zu und tippt dann wie immer auf „Losfahren“ (in der App oder in der Mitteilung). Danach muss beim Fahren niemand mehr tippen. Die Mitfahrer erfahren „Max ist losgefahren“, sobald sich das Auto wirklich bewegt (150 m), sehen es **ab 10 Minuten vor ihrer eigenen Abholung** auf der Karte und bekommen im selben Moment „Max ist in 10 Minuten da“. Wer beim Losfahren schon so nah dran ist, bekommt nur eine Mitteilung. Nur auf der Hinfahrt, nur am selben Tag.
-- **Schluss:** nach der letzten Abholung von selbst, sofort über „Beenden“ in der Mitteilung oder „Standort beenden“ in der App, beim Wegwischen der App und spätestens nach 3 Stunden. Ohne sichtbare Mitteilung wird nicht geteilt.
-- **Technik:** `LocationShareService.java` (Vordergrunddienst, Erlaubnis „während der Nutzung“) gibt den Standort an die Seite. `js/live.js` rechnet auf diesem Handy die Ankunftszeiten aus und entscheidet, wer was bekommt. `js/liveride.js` verschickt es über Supabase Realtime, je Person in einem eigenen Kanal. Gespeichert wird nichts, auch nicht in den Gruppendaten. Gesendet wird höchstens alle 12 Sekunden und nur bei Bewegung.
-- **Im Hintergrund:** Nach 5 Minuten hinter einer anderen App hält Android die Seite an: keine Zeitgeber, keine Anfragen der Seite. Deshalb steht in `capacitor.config.json` `useLegacyBridge` (sonst kämen keine Standorte mehr an), gesendet wird über das Gerät, und auch die Anmeldung erneuert sich darüber (`refreshHidden` in `js/cloud.js`). Alles, was beim Fahren passiert, muss ohne `setTimeout` und `fetch` auskommen.
+- **Ablauf:** Wer fährt, stimmt einmal zu und wählt „Immer zulassen“. Ab dann muss niemand mehr tippen: Das Handy merkt an eigenen Fahrtagen, rund um die geplante Abfahrt, dass die Person zuhause wegfährt. Android sieht nur alle paar Minuten nach, es kann also etwas dauern. Ohne „Immer zulassen“ (oder schneller) geht es mit „Losfahren“ in der App oder in der Mitteilung.
+- **Mitfahrer** erfahren „Max ist losgefahren“, sobald sich das Auto wirklich bewegt (150 m weg und schneller als zu Fuß), sehen es **ab 10 Minuten vor ihrer eigenen Abholung** auf der Karte und bekommen im selben Moment „Max ist in 10 Minuten da“. Wer beim Losfahren schon so nah dran ist, bekommt nur eine Mitteilung. Nur auf der Hinfahrt, nur am selben Tag. Ist die App zu, kommen beide Mitteilungen über Firebase, wenn man sie unter „Mitteilungen“ einschaltet.
+- **Schluss:** nach der letzten Abholung von selbst, sofort über „Beenden“ in der Mitteilung oder „Standort beenden“ in der App und spätestens nach 3 Stunden. Die App wegzuwischen beendet es nicht. Ohne sichtbare Mitteilung wird nicht geteilt. Wer beendet, wird am selben Tag nicht noch einmal von selbst geteilt.
+- **Technik:** `Departure.java` meldet das Verlassen von zuhause (Geofence, 150 m, eine Stunde vor bis eine Stunde nach der Abfahrt) und startet `LocationShareService.java` (Vordergrunddienst mit Mitteilung). Der öffnet `app/fahrt.html` in einer unsichtbaren WebView (`DrivePage.java`). Die hängt nie in einem Fenster, deshalb hält Android sie im Hintergrund nicht an, anders als die App selbst (nach 5 Minuten). Dort rechnet `js/drive.js` mit `js/live.js` auf diesem Handy aus, wer was bekommt, und `js/fahrt.js` verschickt es über Supabase Realtime, je Person in einem eigenen Kanal. Gespeichert wird nichts, auch nicht in den Gruppendaten. Gesendet wird höchstens alle 12 Sekunden und nur bei Bewegung. `js/liveride.js` zeigt nur an.
+- **Mitteilungen bei geschlossener App:** `js/push.js` meldet das Handy an (Tabelle `push_devices`), `supabase/functions/ride-push` verschickt über Firebase Cloud Messaging, `PushService.java` zeigt an. Der Text ist verschlüsselt, Google sieht nur die Kennung des Handys. Ein Standort geht nie über Firebase.
 - **Ansehen:** Website mit `?live=test` öffnen, unter „Fahrt“ gibt es dann eine Testfahrt im Zeitraffer. In der App: mit `LIVE=1 npm run android:sync` bauen. In beiden Fällen verlässt nichts das Gerät. Auf dem virtuellen Handy prüfen: `node .github/android/smoke.mjs <apk> <ordner> standort`.
-- **Einschalten:** (1) `supabase/live.sql` einspielen, (2) Datenschutzerklärung ergänzen, (3) Rechte und Dienst aus `android/app/src/debug/AndroidManifest.xml` nach `src/main` verschieben, (4) in der Play Console den Vordergrunddienst und den genauen Standort begründen, mit Video, (5) `ON = true` in `js/liveride.js`.
-- **Noch offen:** Mitteilungen an Mitfahrer, deren App zu ist. Dafür braucht es Firebase Cloud Messaging und eine kleine Funktion auf dem Server.
+- **Einschalten:**
+  1. `supabase/live.sql` einspielen
+  2. Firebase-Projekt ohne Analytics anlegen, Android-App `io.github.axor7.spritfair` hinzufügen, `google-services.json` nach `android/app/` legen (steht in `.gitignore`)
+  3. In Firebase unter Dienstkonten einen privaten Schlüssel erzeugen und den Inhalt in Supabase als Secret `FIREBASE_SERVICE_ACCOUNT` eintragen (nie ins Repository), dann `supabase/functions/ride-push` veröffentlichen
+  4. Datenschutzerklärung ergänzen (Standort im Hintergrund, Firebase) und in der App verlinken
+  5. Rechte, Dienst und `Departure` aus `android/app/src/debug/AndroidManifest.xml` nach `src/main` verschieben
+  6. In der Play Console den Standort im Hintergrund, den Vordergrunddienst und den genauen Standort begründen, mit Video. Lehnt Google den Hintergrund ab, bleibt „Losfahren“ zum Tippen
+  7. `ON = true` in `js/drive.js`
 
 ### Wie die App rechnet
 
@@ -209,7 +216,11 @@ js/kit.js             Bausteine: Abschnitt, Liste, Zeile, Schalter, Segmente, Kn
 js/road.js            Die Straße: Fahrt, Fortschritt, Spuren in der Kasse, Ziel-Ring, Landschaft
 js/glance.js          Ausblick für Widgets und Mitteilungen der Android-App (getestet)
 js/live.js            Standort beim Fahren: Ankunft je Halt, wer wann was erfährt, Testfahrt (getestet)
-js/liveride.js        Standort beim Fahren: Schalter, Zustimmung, teilen, zuhören (getestet)
+js/drive.js           Standort beim Fahren: der Schalter, eine Fahrt am Steuer begleiten (getestet)
+js/fahrt.js           Standort beim Fahren: läuft in der unsichtbaren Seite app/fahrt.html und verschickt
+js/lesend.js          Lädt dort zuerst: die unsichtbare Seite darf den Stand auf dem Gerät nur lesen
+js/liveride.js        Standort beim Fahren: Zustimmung, Anzeige, zuhören, Testfahrt (getestet)
+js/push.js            Mitteilungen bei geschlossener App ein- und ausschalten (nur Android)
 js/navigate.js        Link zu Google Maps mit allen Halten (getestet)
 js/basemap.js         Schlichte Karte (OpenFreeMap) für alle Karten
 js/legal.js           Adressen von Impressum und Datenschutz; leer = keine Links
@@ -252,6 +263,7 @@ js/traffic.js         Sperrungen & Baustellen (Autobahn GmbH): Zeiten, Strecke u
 js/platform.js        Unterschiede zwischen Website und App (Links, Zurück-Taste, Datei speichern, Version)
 js/qr.js, address.js, map.js, api.js, state.js, icons.js, ui.js, version.js, example.js, fueltimes.js
 app/native.js         Nur in der App: Teilen, Kopieren, Zurück-Taste, Datei speichern (über Capacitor)
+app/fahrt.html        Nur in der App: unsichtbare Seite, die eine Fahrt begleitet
 scripts/build-app.js  Baut www/ für die App (Website + Bibliotheken als Dateien)
 android/              Android-Projekt (App-Symbol, Berechtigungen, Speichern-Dialog)
 icons/                App-Zeichen für den Startbildschirm des iPhones
