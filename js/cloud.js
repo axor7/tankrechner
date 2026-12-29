@@ -46,21 +46,25 @@ export function storedUser() {
 // Fehlermeldungen von Supabase verständlich machen. Was in Supabase einzustellen ist, steht im README.
 function explain(error) {
   const m = error?.message || String(error);
-  if (/Invalid login credentials/i.test(m)) return 'E-Mail oder Passwort falsch.';
-  if (/Unable to exchange|Unacceptable audience|Provider .*not enabled|nonce/i.test(m)) return 'Anmelden mit Google klappt gerade nicht. Nimm bitte deine E-Mail.';
-  if (/Anonymous sign-ins are disabled/i.test(m)) return 'Ohne Konto geht es gerade nicht. Bitte leg ein Konto an.';
+  if (/Invalid login credentials/i.test(m)) return 'Die E-Mail-Adresse oder das Passwort ist falsch.';
+  if (/Unable to exchange|Unacceptable audience|Provider .*not enabled|nonce/i.test(m)) return 'Die Anmeldung mit Google klappt gerade nicht. Bitte nimm deine E-Mail-Adresse.';
+  if (/Anonymous sign-ins are disabled/i.test(m)) return 'Das Mitfahren ohne Konto klappt gerade nicht. Bitte lege ein Konto an.';
   if (/Identity is already linked/i.test(m)) return 'Dieses Google-Konto gehört schon zu einem anderen Konto.';
-  if (/Manual linking is disabled/i.test(m)) return 'Google lässt sich gerade nicht verbinden.';
-  if (/already (been )?registered/i.test(m)) return 'Für diese E-Mail gibt es schon ein Konto. Bitte melde dich an.';
+  if (/Manual linking is disabled/i.test(m)) return 'Dein Google-Konto lässt sich gerade nicht verbinden.';
+  if (/already (been )?registered/i.test(m)) return 'Zu dieser E-Mail-Adresse gibt es schon ein Konto. Bitte melde dich an.';
   if (/Password should be at least/i.test(m)) return 'Das Passwort muss mindestens 6 Zeichen haben.';
-  if (/Email not confirmed/i.test(m)) return 'Deine E-Mail ist noch nicht bestätigt. Öffne bitte den Link in der Mail, die wir dir geschickt haben.';
+  if (/Email not confirmed/i.test(m)) return 'Deine E-Mail-Adresse ist noch nicht bestätigt. Bitte öffne den Link in der E-Mail, die wir dir geschickt haben.';
   if (/email rate limit/i.test(m)) return 'Gerade wurden zu viele E-Mails verschickt. Bitte versuche es später noch einmal.';
-  if (/rate limit|only request this after/i.test(m)) return 'Zu viele Versuche. Bitte warte kurz.';
+  if (/rate limit|only request this after/i.test(m)) return 'Das waren zu viele Versuche. Bitte warte kurz.';
   if (/should be different from the old/i.test(m)) return 'Das neue Passwort muss sich vom alten unterscheiden.';
   if (/Error sending recovery email|sending .*email/i.test(m)) return 'Die E-Mail konnte nicht verschickt werden. Bitte versuche es später noch einmal.';
-  if (/Auth session missing/i.test(m)) return 'Der Link ist abgelaufen. Tippe bitte noch einmal auf „Passwort vergessen“.';
+  if (/Auth session missing/i.test(m)) return 'Der Link ist abgelaufen. Bitte tippe noch einmal auf „Passwort vergessen?“.';
   if (/relation .* does not exist|Could not find the (table|function)/i.test(m)) return 'Das klappt gerade nicht. Bitte versuche es später noch einmal.';
-  if (/group_members_person_once/.test(m)) return 'Diesen Platz hat schon jemand anderes.';
+  if (/group_members_person_once/.test(m)) return 'Diesen Platz hat schon jemand anders.';
+  if (/^Nicht angemeldet/.test(m)) return 'Bitte melde dich an.';
+  if (/^Einladung ungültig/.test(m)) return 'Einladung ungültig. Bitte lass dir eine neue schicken.';
+  if (/^Nur Admins( können das ändern)?$/.test(m)) return 'Das können nur Admins ändern.';
+  if (/^(Nur Admins|Es muss mindestens)/.test(m)) return `${m}.`;
   if (/Failed to fetch|NetworkError|Load failed|dynamically imported module/i.test(m)) return NO_NET;
   return m;
 }
@@ -105,7 +109,7 @@ export async function onAuthChange(fn) {
 export async function signUp(email, password, name) {
   const sb = await client();
   const data = await run(sb.auth.signUp({ email, password, options: { data: { name } } }));
-  if (!data.session) throw new Error('Fast fertig: Öffne den Link in der Mail, die wir dir geschickt haben. Danach kannst du dich anmelden.');
+  if (!data.session) throw new Error('Fast geschafft! Öffne den Link in der E-Mail, die wir dir geschickt haben. Danach kannst du dich anmelden.');
   return data.user;
 }
 
@@ -158,7 +162,7 @@ export async function handleAuthRedirect(hash) {
   const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
   if (q.get('error_description') || q.get('error_code')) {
     const expired = /expired|invalid/i.test(`${q.get('error_code')} ${q.get('error_description')}`);
-    return { error: expired ? 'Der Link ist abgelaufen oder wurde schon benutzt. Tippe bitte noch einmal auf „Passwort vergessen“.' : q.get('error_description') };
+    return { error: expired ? 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte tippe noch einmal auf „Passwort vergessen?“.' : q.get('error_description') };
   }
   if (q.get('type') !== 'recovery' || !q.get('access_token') || !q.get('refresh_token')) return null;
   const sb = await client();

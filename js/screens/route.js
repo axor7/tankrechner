@@ -11,7 +11,7 @@ import { addressInput } from '../address.js';
 import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, dot, roundBtn, attempt, toast, registerSheet, openSheet, sheet } from '../kit.js';
 import { ring, landscape } from '../road.js';
 import { nameOf, shortLabel } from '../plan.js';
-import { fmtKm, fmtDuration, fmtDate } from '../ui.js';
+import { fmtKm, fmtDuration, fmtDate, joinNames } from '../ui.js';
 
 const DIR = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
 const ui = { edit: false, pending: null, showAll: false, pickVia: false };
@@ -32,7 +32,7 @@ function dateRange(r, onChange) {
       field('Gilt ab', h('input', { type: 'date', value: r.from, onchange: (e) => e.target.value && onChange({ ...r, from: e.target.value }) })),
       r.until ? field('Gilt bis', h('input', { type: 'date', value: r.until, min: r.from, onchange: (e) => e.target.value && onChange({ ...r, until: e.target.value }) })) : field('Gilt bis', h('span', { class: 'fake-input' }, 'offen'))),
     list(switchRow({ title: 'Ohne Enddatum', checked: !r.until, onChange: (v) => onChange({ ...r, until: v ? null : (r.fallback && r.fallback >= r.from ? r.fallback : r.from) }) })),
-    r.from < todayIso() ? note(`Gilt rückwirkend ab ${fmtDate(r.from)}. Diese Fahrten werden neu berechnet.`) : null);
+    r.from < todayIso() ? note(`Das gilt rückwirkend ab ${fmtDate(r.from)} Alle Fahrten seitdem werden neu berechnet.`) : null);
 }
 
 // ---------- Sperrung & Umleitung ----------
@@ -56,11 +56,11 @@ function closureCard(dir, x, admin) {
             btn('Abbrechen', { kind: 'plain', full: true, onClick: () => { ui.pending = null; rerender(); } })))
         : h('div', { class: 'two' },
           btn('Zeitraum', { kind: 'tinted', full: true, onClick: () => { ui.pending = { edit: current.id, from: current.from, until: current.until, fallback: current.expectedUntil || x.zone.until }; rerender(); } }),
-          btn('Wieder normal', { kind: 'plain', full: true, onClick: () => { if (confirm('Ab heute wieder die normale Strecke fahren? Bisherige Fahrten behalten die Umleitung.')) attempt(() => { normalRouteFromToday(dir); refreshRoute(); }); } })));
+          btn('Normale Strecke', { kind: 'plain', full: true, onClick: () => { if (confirm('Ab heute wieder die normale Strecke fahren? Bei bisherigen Fahrten bleibt die Umleitung.')) attempt(() => { normalRouteFromToday(dir); refreshRoute(); }); } })));
       body.push(h('button', { type: 'button', class: 'link-btn danger', onclick: () => { if (confirm(`Umleitung über ${current.place} löschen? Sie gilt dann auch rückwirkend nicht mehr.`)) attempt(() => { deleteDetour(current.id); refreshRoute(); }); } }, 'Umleitung ganz löschen'));
     }
   } else if (x.passes) {
-    body.push(note('Eure Route führt durch die Sperrung.'));
+    body.push(note('Eure Strecke führt durch die Sperrung.'));
     if (admin) {
       if (mineSg?.loading) body.push(note(`Umleitungen werden gesucht … ${mineSg.total ? `${Math.round((mineSg.done / mineSg.total) * 100)} %` : ''}`));
       else if (!mineSg) body.push(btn('Umleitung wählen', { kind: 'primary', full: true, ic: 'route', onClick: () => findDetours(dir, x.zone) }));
@@ -76,11 +76,11 @@ function closureCard(dir, x, admin) {
       return h('div', {},
         row({
           lead: h('span', { class: 'num-dot', style: { background: COLORS[k % COLORS.length] } }, String(k + 1)),
-          title: `über ${s.place}`, sub: `${plus(s.extraKm, 'km')}, ${plus(s.extraMin, 'min')} (${fmtKm(s.km)}, ${fmtDuration(s.min * 60)})`, chevron: false,
+          title: `Über ${s.place}`, sub: `${plus(s.extraKm, 'km')}, ${plus(s.extraMin, 'min')} (${fmtKm(s.km)}, ${fmtDuration(s.min * 60)})`, chevron: false,
           onClick: () => { ui.pending = { key, from: x.zone.from && x.zone.from < todayIso() ? x.zone.from : todayIso(), until: x.zone.until && x.zone.until >= todayIso() ? x.zone.until : null, fallback: x.zone.until }; hooks.fitLines([s.coords]); rerender(); },
         }),
         open ? h('div', { class: 'inset' }, dateRange(ui.pending, (r) => { ui.pending = { ...ui.pending, ...r }; rerender(); }),
-          btn('Diese Route fahren', {
+          btn('Diese Umleitung fahren', {
             kind: 'primary', full: true,
             onClick: () => attempt(() => {
               applyDetour({ dir, lat: s.lat, lng: s.lng, bearing: s.bearing, label: s.label, place: s.place, note: 'Umfahrung der Sperrung', from: ui.pending.from, until: ui.pending.until, expectedUntil: x.zone.until });
@@ -139,7 +139,7 @@ function moveStop(dir, k, d, driver = state.defaultDriver) {
       `Reihenfolge, wenn ${nameOf(driver)} fährt: ${o.map(nameOf).join(' → ')}`));
     return;
   }
-  attempt(() => adminSet((s) => { if (dir === 'rueck') s.returnOrder = o; else s.order = o; }, `${DIR[dir]}: ${o.map(nameOf).join(' → ')}`));
+  attempt(() => adminSet((s) => { if (dir === 'rueck') s.returnOrder = o; else s.order = o; }, `Reihenfolge auf der ${DIR[dir]}: ${o.map(nameOf).join(' → ')}`));
   refreshRoute();
 }
 
@@ -150,13 +150,16 @@ function resetOrder(dir, driver = state.defaultDriver) {
     refreshDriverOrders();
     return;
   }
-  attempt(() => adminSet((s) => { if (dir === 'hin') s.order = null; else s.returnOrder = null; }, `${DIR[dir]}: Reihenfolge automatisch`));
+  attempt(() => adminSet((s) => { if (dir === 'hin') s.order = null; else s.returnOrder = null; }, `Reihenfolge auf der ${DIR[dir]}: automatisch`));
   refreshRoute(true);
 }
 
 const arrows = (dir, k, n, driver) => h('span', { class: 'row-inline' },
   h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Früher', disabled: k === 0, onclick: () => moveStop(dir, k, -1, driver) }, icon('arrow-up', { size: 22 })),
   h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Später', disabled: k === n - 1, onclick: () => moveStop(dir, k, 1, driver) }, icon('arrow-down', { size: 22 })));
+
+/** „Ben hat keine Adresse eingetragen und steigt beim Fahrer ein.“ */
+const noAddrText = (people) => `${joinNames(people.map((p) => p.name))} ${people.length > 1 ? 'haben' : 'hat'} keine Adresse eingetragen und ${people.length > 1 ? 'steigen' : 'steigt'} beim Fahrer ein.`;
 
 /** Liste der Halte in Fahrtrichtung, wenn driverId fährt; mit Pfeilen, wenn editable. */
 function stopList(dir, editable, driverId = state.defaultDriver) {
@@ -178,12 +181,12 @@ function stopsSection(dir, admin) {
   const noAddr = persons.filter((p) => p.id !== state.defaultDriver && !p.address?.lat);
   return section('Halte', h('div', { class: 'stack' },
     stopList(dir, admin && ui.edit),
-    noAddr.length ? note(`Ohne Adresse (steigen beim Fahrer zu): ${noAddr.map((p) => p.name).join(', ')}`) : null,
+    noAddr.length ? note(noAddrText(noAddr)) : null,
     admin && ui.edit ? h('div', { class: 'stack' },
       field('Ziel', addressInput({ value: state.destination, near: driver?.address, focusKey: 'route-dest', onSelect: (a) => a && attempt(() => adminSet((s) => { s.destination = a; }, `Ziel: ${a.label}`)) })),
       field(`Start (${driver?.name || 'Fahrer'})`, addressInput({ value: driver?.address, allowLocate: true, focusKey: 'route-start', onSelect: (a) => a && attempt(() => setAddress(state.defaultDriver, a)) })),
       orderManual(dir)
-        ? btn(dir === 'hin' ? 'Beste Reihenfolge berechnen' : 'Wie Hinfahrt, umgekehrt', { kind: 'tinted', full: true, ic: 'sparkles', onClick: () => resetOrder(dir) }) : null) : null),
+        ? btn(dir === 'hin' ? 'Beste Reihenfolge berechnen' : 'Umgekehrt wie auf der Hinfahrt', { kind: 'tinted', full: true, ic: 'sparkles', onClick: () => resetOrder(dir) }) : null) : null),
   { action: admin ? h('button', { type: 'button', class: 'link-btn', onclick: () => { ui.edit = !ui.edit; rerender(); } }, ui.edit ? 'Fertig' : 'Ändern') : null });
 }
 
@@ -213,8 +216,8 @@ registerSheet('order', ({ dir: wanted, driver: wantedDriver } = {}) => {
   const r = ready && seq.length > 1 ? fullDistance(dir, driver) : null;
   const from = placeName(drv?.address?.label);
   const status = orderManual(dir, driver) ? 'Von Hand festgelegt.'
-    : !orderComputed(driver) ? (admin ? 'Beste Reihenfolge wird berechnet. Bis dahin gilt die normale.' : 'Die beste Reihenfolge ist noch nicht berechnet. Bis dahin gilt die normale.')
-      : sub ? `Automatisch: kürzeste Strecke ab ${from || drv.name}.` : dir === 'hin' ? 'Automatisch: kürzeste Strecke.' : 'Automatisch: Hinfahrt umgekehrt.';
+    : !orderComputed(driver) ? (admin ? 'Die beste Reihenfolge wird gerade berechnet. Bis dahin gilt die normale.' : 'Die beste Reihenfolge ist noch nicht berechnet. Bis dahin gilt die normale.')
+      : sub ? `Automatisch: kürzeste Strecke ab ${from || drv.name}.` : dir === 'hin' ? 'Automatisch: kürzeste Strecke.' : 'Automatisch: umgekehrt wie auf der Hinfahrt.';
   return sheet({
     title: dir === 'hin' ? 'Wer steigt wann ein?' : 'Wer steigt wann aus?',
     sub: sub ? `Gilt immer, wenn ${drv.name} einspringt, in dieser und allen kommenden Wochen.` : 'Gilt für diese und alle kommenden Wochen. Wer an einem Tag nicht mitfährt, wird übersprungen.',
@@ -225,20 +228,20 @@ registerSheet('order', ({ dir: wanted, driver: wantedDriver } = {}) => {
           [personById(main), ...subs].filter(Boolean).map((p) => h('option', { value: p.id, selected: p.id === driver }, p.id === main ? `${p.name} (normal)` : `${p.name} (Vertretung)`))),
       })) : null,
       dirs.length > 1 ? seg([['hin', 'Hinfahrt'], ['rueck', 'Rückfahrt']], dir, (v) => openSheet('order', { dir: v, driver })) : null,
-      !ready ? note('Erst Ziel und Startadresse festlegen (unter „Strecke“).')
-        : seq.length < 2 ? note(seq.length ? 'Es gibt nur einen Halt.' : 'Noch niemand mit Abholadresse.')
+      !ready ? note('Zuerst müssen das Ziel und die Startadresse unter „Strecke“ festgelegt werden.')
+        : seq.length < 2 ? note(seq.length ? 'Es gibt nur einen Halt.' : 'Noch hat niemand eine Abholadresse eingetragen.')
           : stopList(dir, admin, driver),
       ready && seq.length > 1 ? note([status, r?.distance ? `Ganze Strecke, wenn alle mitfahren: ${fmtKm(r.distance / 1000)}, ${fmtDuration(r.duration)}.` : null].filter(Boolean).join(' ')) : null,
-      sub && ready ? note('Zurück wird in umgekehrter Reihenfolge abgesetzt.') : null,
+      sub && ready ? note('Auf der Rückfahrt steigen alle in umgekehrter Reihenfolge aus.') : null,
       admin && ready && seq.length > 1 && orderManual(dir, driver)
-        ? btn(dir === 'hin' ? 'Beste Reihenfolge berechnen' : 'Wie Hinfahrt, umgekehrt', { kind: 'tinted', full: true, ic: 'sparkles', onClick: () => resetOrder(dir, driver) }) : null,
-      noAddr.length ? note(`Ohne Adresse (steigen beim Fahrer zu): ${noAddr.map((p) => p.name).join(', ')}`) : null,
-      !admin ? note('Ändern können nur Admins der Gruppe (in der Regel der Fahrer).') : null,
+        ? btn(dir === 'hin' ? 'Beste Reihenfolge berechnen' : 'Umgekehrt wie auf der Hinfahrt', { kind: 'tinted', full: true, ic: 'sparkles', onClick: () => resetOrder(dir, driver) }) : null,
+      noAddr.length ? note(noAddrText(noAddr)) : null,
+      !admin ? note('Die Reihenfolge können nur Admins der Gruppe ändern. Das ist meistens der Fahrer.') : null,
     ],
   });
 });
 
-// ---------- Eigener Weg: Wegpunkte („hier lang fahren“) ----------
+// ---------- Eigener Weg: Wegpunkte („Hier entlangfahren“) ----------
 
 /** Wegpunkte dieser Richtung, die heute oder später gelten (einzelne Fahrten stehen im Tag-Fenster). */
 const groupWaypoints = (dir) => (state.detours || []).filter((d) => d.kind === 'via' && d.use !== false && (d.dir === dir || d.dir === 'both')
@@ -252,7 +255,7 @@ export const pickingVia = () => ui.pickVia && isAdmin();
 export async function addGroupWaypoint(latlng) {
   const dir = routeDir();
   const p = await snapPoint(latlng);
-  attempt(() => { addWaypoint({ dir, lat: p.lat, lng: p.lng, place: p.place, from: todayIso() }); refreshRoute(); toast(`${DIR[dir]} geht ab heute über ${p.place}`, 'ok'); });
+  attempt(() => { addWaypoint({ dir, lat: p.lat, lng: p.lng, place: p.place, from: todayIso() }); refreshRoute(); toast(`Die ${DIR[dir]} führt ab heute über ${p.place}.`, 'ok'); });
 }
 
 /** Wegpunkt auf der Karte verschoben. */
@@ -273,15 +276,15 @@ function waypointsSection(dir, admin) {
   if (!wps.length && !admin) return null;
   const when = (d) => (d.until ? `${d.from ? `${fmtDate(d.from)}–` : 'bis '}${fmtDate(d.until)}` : d.from && d.from > todayIso() ? `ab ${fmtDate(d.from)}` : d.from ? `seit ${fmtDate(d.from)}` : 'immer');
   return section('Eigener Weg', h('div', { class: 'stack' },
-    ui.pickVia ? note(`Tippe auf der Karte auf die Straße, über die ihr fahren wollt, dann auf „Hier lang fahren“. Die Punkte lassen sich verschieben. Das gilt ab heute für die ${DIR[dir]}. Einzelne Fahrten änderst du auf der Seite des Tages.`) : null,
+    ui.pickVia ? note(`Tippe auf der Karte auf die Straße, über die ihr fahren wollt, und dann auf „Hier entlangfahren“. Die Punkte kannst du verschieben. Das gilt ab heute für die ${DIR[dir]}. Einzelne Fahrten änderst du auf der Seite des jeweiligen Tages.`) : null,
     wps.length ? list(...wps.map((d) => row({
       lead: dot('map-pin', 44),
       title: `Über ${d.place}`, sub: when(d),
       trail: admin ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Wegpunkt löschen', onclick: () => {
         const past = d.from && d.from < todayIso();
-        if (!past || confirm(`Wegpunkt über ${d.place} löschen? Er gilt dann auch für die bisherigen Fahrten nicht mehr, sie werden neu berechnet.`)) attempt(() => { deleteDetour(d.id); refreshRoute(); });
+        if (!past || confirm(`Wegpunkt über ${d.place} löschen? Er gilt dann auch für die bisherigen Fahrten nicht mehr. Sie werden neu berechnet.`)) attempt(() => { deleteDetour(d.id); refreshRoute(); });
       } }, icon('trash-2', { size: 22 })) : null,
-    }))) : !ui.pickVia ? note('Die App nimmt den schnellsten Weg. Fahrt ihr anders, zum Beispiel über eine Nebenstraße, legst du es mit „Weg ändern“ auf der Karte fest.') : null),
+    }))) : !ui.pickVia ? note('Die App nimmt den schnellsten Weg. Wenn ihr anders fahrt, zum Beispiel über eine Nebenstraße, kannst du das mit „Weg ändern“ auf der Karte festlegen.') : null),
   { action: admin && ui.pickVia ? h('button', { type: 'button', class: 'link-btn', onclick: togglePick }, 'Fertig') : null });
 }
 
@@ -298,8 +301,8 @@ function incidents(dir) {
       lead: dot(it.kind === 'short' ? 'traffic-cone' : 'construction', 44, 'warn'),
       title: cleanTitle(it), sub: `${it.road}, ${statusText(it)}`, onClick: () => hooks.focusIncident(it), chevron: false,
     }))),
-    items.length > 3 ? h('button', { type: 'button', class: 'link-btn', onclick: () => { ui.showAll = !ui.showAll; rerender(); } }, ui.showAll ? 'Weniger' : `Alle ${items.length} zeigen`) : null),
-  { foot: 'Nur Autobahnen (Autobahn GmbH des Bundes).' });
+    items.length > 3 ? h('button', { type: 'button', class: 'link-btn', onclick: () => { ui.showAll = !ui.showAll; rerender(); } }, ui.showAll ? 'Weniger zeigen' : `Alle ${items.length} zeigen`) : null),
+  { foot: 'Hier siehst du nur Baustellen auf Autobahnen (Quelle: Autobahn GmbH des Bundes).' });
 }
 
 /** Wie aktuell sind Sperrungen & Baustellen? Mit „Aktualisieren“ – und deutlich, wenn das Laden nicht geklappt hat. */
@@ -307,9 +310,9 @@ export function trafficStatus() {
   const t = getTraffic();
   const st = trafficStamp(t.at);
   const text = t.loading ? 'Sperrungen und Baustellen werden geladen …'
-    : t.error ? `Sperrungen und Baustellen nicht geprüft: ${t.error}${st ? ` (${st.text} Uhr)` : ''}.`
+    : t.error ? `Sperrungen und Baustellen konnten nicht geprüft werden. ${t.error}${st ? ` Stand: ${st.text} Uhr.` : ''}`
       : st ? `Sperrungen und Baustellen: Stand ${st.text} Uhr${st.stale ? ', nicht mehr aktuell' : ''}`
-        : 'Sperrungen und Baustellen noch nicht geladen';
+        : 'Sperrungen und Baustellen sind noch nicht geladen.';
   return h('p', { class: `traffic-status${t.error ? ' bad' : st?.stale ? ' stale' : ''}` },
     icon(t.error ? 'circle-alert' : t.loading ? 'refresh-cw' : 'clock', { size: 20 }),
     h('span', { class: 'ts-text' }, text),
@@ -340,12 +343,12 @@ export function renderRoute(el) {
   const driver = personById(state.defaultDriver);
   if (!hasRoute()) {
     el.append(h('section', { class: 'route is-empty' },
-      h('div', { class: 'route-hero' }, landscape(), roundBtn('arrow-left', 'Zurück zur Gruppe', back, { cls: 'back glass' }), h('h1', {}, 'Wo fahrt ihr lang?')),
+      h('div', { class: 'route-hero' }, landscape(), roundBtn('arrow-left', 'Zurück zur Gruppe', back, { cls: 'back glass' }), h('h1', {}, 'Welche Strecke fahrt ihr?')),
       h('div', { class: 'route-sheet' },
         note(`Es fehlt noch ${!state.destination?.lat ? 'das Ziel' : `die Startadresse von ${driver?.name || 'dem Fahrer'}`}.`),
         admin ? field('Start', addressInput({ value: driver?.address, allowLocate: true, focusKey: 'route-start', onSelect: (a) => a && attempt(() => setAddress(state.defaultDriver, a)) })) : null,
         admin ? field('Ziel', addressInput({ value: state.destination, focusKey: 'route-dest', onSelect: (a) => a && attempt(() => adminSet((s) => { s.destination = a; }, `Ziel: ${a.label}`)) })) : null,
-        admin ? field('Bis dahin: Kilometer je Fahrt', h('input', { type: 'number', min: 0, step: 0.1, inputmode: 'decimal', value: state.manualKm ?? '', onchange: (e) => attempt(() => adminSet((s) => { s.manualKm = e.target.value === '' ? null : Number(e.target.value); }, `km pro Fahrt: ${e.target.value}`)) })) : null)));
+        admin ? field('Bis dahin: Kilometer pro Fahrt', h('input', { type: 'number', min: 0, step: 0.1, inputmode: 'decimal', value: state.manualKm ?? '', onchange: (e) => attempt(() => adminSet((s) => { s.manualKm = e.target.value === '' ? null : Number(e.target.value); }, `km pro Fahrt: ${e.target.value}`)) })) : null)));
     return;
   }
   const r = displayRoute(dir);

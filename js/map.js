@@ -51,12 +51,14 @@ export class MapView {
   showAddMenu(latlng) {
     const box = document.createElement('div');
     box.className = 'map-menu';
-    const title = document.createElement('div');
-    title.className = 'map-menu-title';
-    title.textContent = 'Punkt setzen als …';
-    box.append(title);
     const items = typeof this.h.menuItems === 'function' ? this.h.menuItems() : this.h.menuItems || [['start', 'Start'], ['via', 'Zwischenstopp'], ['end', 'Ziel']];
     if (!items.length) return;
+    if (items.length > 1) { // bei nur einem Knopf sagt der schon alles
+      const title = document.createElement('div');
+      title.className = 'map-menu-title';
+      title.textContent = 'Punkt setzen als …';
+      box.append(title);
+    }
     for (const [kind, label] of items) {
       const b = document.createElement('button');
       b.className = `btn btn-small btn-${kind}`;

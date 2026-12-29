@@ -48,7 +48,7 @@ function ensureMap() {
   if (map || !window.L) return map;
   map = new MapView($('map'), {
     // „Weg ändern“ auf der Strecke: Antippen setzt einen Wegpunkt
-    menuItems: () => (pickingVia() ? [['via', 'Hier lang fahren']] : []),
+    menuItems: () => (pickingVia() ? [['via', 'Hier entlangfahren']] : []),
     onAddPoint(kind, latlng) { if (kind === 'via') addGroupWaypoint(latlng); },
     onStopRemove() {},
     async onStopMoved(id, latlng) {
@@ -143,7 +143,7 @@ function renderNav(screen, mode) {
   $('rail').replaceChildren(
     h('div', { class: 'rail-brand' }, appMark(), h('img', { src: `./icons/spritfair${isDark() ? '-weiss' : ''}.svg`, alt: 'Spritfair' })),
     item(OVERVIEW), item(TABS[3]),
-    h('button', { type: 'button', class: 'nav-item rail-calc', onclick: openTripCalc }, h('span', { class: 'nav-ic' }, icon('calculator', { size: 26 })), h('span', { class: 'nav-label' }, 'Fahrt ausrechnen')),
+    h('button', { type: 'button', class: 'nav-item rail-calc', onclick: openTripCalc }, h('span', { class: 'nav-ic' }, icon('calculator', { size: 26 })), h('span', { class: 'nav-label' }, 'Kosten ausrechnen')),
     h('div', { class: 'rail-add' }, add, btn('Eintragen', { kind: 'primary', full: true, ic: 'plus', onClick: () => openSheet('add') })),
     mine ? h('button', { type: 'button', class: 'rail-me', 'aria-label': 'Dein Profil', onclick: () => openSheet('me') },
       avatar(mine, 48, { cls: 'white-ring' }), h('span', { class: 'rail-name' }, personById(mine)?.name || '', h('small', {}, groupName() || (isLoggedIn() ? 'Auf diesem Gerät' : 'Meine Fahrten'))),

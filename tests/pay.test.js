@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { paypalUser, paypalLink, paymentMessage } from '../js/pay.js';
+import { pickedWeeks } from '../js/ui.js';
 import { weeklyDebts, withPayments, openByPair, payKey } from '../js/debts.js';
 
 test('PayPal-Namen aus verschiedenen Eingaben', () => {
@@ -23,10 +24,21 @@ test('Nachricht für eine Woche', () => {
   const m = paymentMessage({ fromName: 'Anna', toName: 'Max', items: [{ label: 'KW 39', amount: 24.1, details: '8 Fahrten' }], paypal: 'maxmuster' });
   assert.match(m, /Hi Anna/);
   assert.match(m, /KW 39: \*24,10\s€\* \(8 Fahrten\)/);
-  assert.match(m, /Freunde & Familie/);
+  assert.match(m, /Freunde und Familie/);
   assert.match(m, /https:\/\/paypal\.me\/maxmuster\/24\.10EUR/);
   const noPp = paymentMessage({ fromName: 'Anna', toName: 'Max', items: [{ label: 'KW 39', amount: 5 }] });
   assert.doesNotMatch(noPp, /paypal/);
+});
+
+test('Nachricht: Der Zeitraum passt in den Satz', () => {
+  const text = (label) => paymentMessage({ fromName: 'Anna', toName: 'Max', items: [{ label, amount: 5 }] });
+  assert.match(text('Letzte Woche'), /Deine Tankkosten für letzte Woche: /);
+  assert.match(text('14. bis 20. Dezember'), /Deine Tankkosten für die Woche vom 14\. bis 20\. Dezember: /);
+});
+
+test('Eine oder mehrere ausgewählte Wochen', () => {
+  assert.equal(pickedWeeks(1), '1 ausgewählte Woche');
+  assert.equal(pickedWeeks(3), '3 ausgewählte Wochen');
 });
 
 test('Nachricht für mehrere Wochen: Liste, Summe, Link mit Summe', () => {

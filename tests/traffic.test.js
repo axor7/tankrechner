@@ -52,11 +52,13 @@ test('Stand: läuft gerade, kommt noch, zeitweise, vorbei', () => {
 
 test('Text: was gilt und wie lange noch', () => {
   const closure = { kind: 'closure', times: parseTimes(['07.10.26 22:00 bis zum 08.10.26 05:00 Uhr.']) };
-  assert.equal(statusText(closure, at(2026, 10, 7, 23)), 'Gesperrt bis Do 08.10. 05:00 · noch 6 Std.');
-  assert.equal(statusText(closure, at(2026, 10, 7, 9)), 'Gesperrt ab Mi 07.10. 22:00 bis Do 08.10. 05:00');
+  assert.equal(statusText(closure, at(2026, 10, 7, 23)), 'Gesperrt bis Do, 08.10., 05:00 Uhr · noch 6 Std.');
+  assert.equal(statusText(closure, at(2026, 10, 7, 9)), 'Gesperrt ab Mi, 07.10., 22:00 Uhr bis Do, 08.10., 05:00 Uhr');
+  const oneDay = { kind: 'roadworks', times: parseTimes(['12.10.26 09:00 bis zum 12.10.26 16:00 Uhr.']) };
+  assert.equal(statusText(oneDay, at(2026, 10, 7, 9)), 'Baustelle am Mo, 12.10., 09:00 bis 16:00 Uhr');
   const works = { kind: 'roadworks', times: parseTimes(['Beginn: 05.10.26 um 00:00 Uhr', 'Ende: 01.05.27 um 00:00 Uhr']) };
-  assert.equal(statusText(works, at(2026, 10, 7, 9)), 'Baustelle bis Sa 01.05.2027 · noch 206 Tage');
-  assert.equal(fmtRemaining(at(2026, 10, 7, 9, 30), at(2026, 10, 7, 9)), 'noch unter 1 Std.');
+  assert.equal(statusText(works, at(2026, 10, 7, 9)), 'Baustelle bis Sa, 01.05.2027 · noch 206 Tage');
+  assert.equal(fmtRemaining(at(2026, 10, 7, 9, 30), at(2026, 10, 7, 9)), 'endet in weniger als 1 Std.');
 });
 
 // Gerade Route von West nach Ost (ca. 7 km) bei 49° N

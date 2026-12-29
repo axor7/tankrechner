@@ -15,7 +15,7 @@ import { h, icon, section, list, row, switchRow, seg, btn, note, banner, field, 
 import { landscape } from '../road.js';
 import { groupList, joinForm } from './start.js';
 import { nameOf, absenceText, upcomingFree, span } from '../plan.js';
-import { fmtPrice, fmtDuration } from '../ui.js';
+import { fmtPrice, fmtDuration, joinNames } from '../ui.js';
 import { placeName } from '../dayroute.js';
 import { accountRows } from './signin.js';
 import { orderSeq, orderText } from './route.js';
@@ -27,8 +27,8 @@ const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFracti
 
 function driverText() {
   const v = driverPlanAt(state, todayIso());
-  if (v?.mode === 'weekday') return 'Je Wochentag';
-  if (v?.mode === 'rotate') return `Abwechselnd ${rotationFrom(v, mondayOf(todayIso())).map(nameOf).join(', ')}`;
+  if (v?.mode === 'weekday') return 'Nach Wochentag';
+  if (v?.mode === 'rotate') return `Abwechselnd ${joinNames(rotationFrom(v, mondayOf(todayIso())).map(nameOf))}`;
   return `Immer ${nameOf(v?.id || state.defaultDriver)}`;
 }
 
@@ -36,10 +36,10 @@ function freeText() {
   const hol = state.holidays || {};
   const land = stateName(hol.region);
   const parts = [hol.enabled ? 'Schulferien' : null, hol.public?.enabled ? 'Feiertage' : null, (state.offPeriods || []).length ? 'eigene Tage' : null].filter(Boolean);
-  return parts.length ? `${parts.join(', ')}${land && (hol.enabled || hol.public?.enabled) ? ` (${land})` : ''}` : 'Ihr fahrt auch in Ferien und an Feiertagen';
+  return parts.length ? `${parts.join(', ')}${land && (hol.enabled || hol.public?.enabled) ? ` (${land})` : ''}` : 'Ihr fahrt auch in den Ferien und an Feiertagen';
 }
 
-const priceText = () => (state.price.mode === 'manual' ? `Fest, ${fmtPrice(effectivePrice())} je Liter` : state.price.current > 0 ? `Automatisch, gerade ${fmtPrice(state.price.current)} je Liter` : 'Automatisch');
+const priceText = () => (state.price.mode === 'manual' ? `Fester Preis: ${fmtPrice(effectivePrice())} pro Liter` : state.price.current > 0 ? `Automatisch, gerade ${fmtPrice(state.price.current)} pro Liter` : 'Automatisch');
 
 // ---------- Bereich ----------
 
@@ -99,8 +99,8 @@ function routeRow() {
   if (!from || !to) return null;
   const r = displayRoute('hin');
   const t = state.times || {};
-  const facts = [r ? `${Math.round(r.distance / 1000)} km, ${fmtDuration(r.duration)}` : null, t.arrive ? `Ankunft ${t.arrive}` : null, state.roundTrip !== false && t.leave ? `zurück ${t.leave}` : null].filter(Boolean);
-  return row({ title: `${from} nach ${to}`, sub: facts.join(', ') || null, onClick: () => { update((s) => { s.ui.screen = 'route'; }); } });
+  const facts = [r ? `${Math.round(r.distance / 1000)} km, ${fmtDuration(r.duration)}` : null, t.arrive ? `Ankunft ${t.arrive}` : null, state.roundTrip !== false && t.leave ? `Rückfahrt ${t.leave}` : null].filter(Boolean);
+  return row({ title: `Von ${from} nach ${to}`, sub: facts.join(', ') || null, onClick: () => { update((s) => { s.ui.screen = 'route'; }); } });
 }
 
 export function renderGroup(el) {
@@ -116,13 +116,13 @@ export function renderGroup(el) {
     h('div', { class: 'group-sheet' },
       ...claimNotices(),
       routeRow() ? list(routeRow()) : null,
-      section('Wer fährt mit', h('div', { class: 'people-grid' },
+      section('Wer fährt mit?', h('div', { class: 'people-grid' },
         people.map((p) => personTile(p, { mine, admin, driver: drivers.has(p.id) })),
         admin ? h('button', { type: 'button', class: 'person-tile add', onclick: () => openSheet(inGroup() ? 'invite' : 'add-person') }, h('span', { class: 'pt-face' }, h('span', { class: 'pt-plus' }, icon('plus', { size: 30 }))), h('span', { class: 'pt-name' }, inGroup() ? 'Einladen' : 'Hinzufügen')) : null)),
       list(
         !inGroup() ? row({ title: 'Gemeinsam nutzen', sub: 'Lade die anderen ein, dann trägt sich jeder selbst ein', onClick: () => (isLoggedIn() ? openSheet('upload') : update((s) => { s.ui.flow = 'login'; })) }) : null,
         row({ title: 'Spritpreis', value: h('strong', {}, fmtPrice(effectivePrice())), onClick: admin ? () => openSheet('fuel') : null }),
-        row({ title: 'Frei an Ferien und Feiertagen', value: h('strong', {}, holText), onClick: () => openSheet('free') })))));
+        row({ title: 'Ferien und Feiertage frei', value: h('strong', {}, holText), onClick: () => openSheet('free') })))));
 }
 
 // ---------- Einstellungen ----------
@@ -131,19 +131,20 @@ registerSheet('settings', () => {
   const admin = isAdmin();
   const t = state.times || {};
   const drivers = persons().filter((p) => isActive(p) && carOf(p, state));
+  const admins = members().filter((m) => m.role === 'admin').map((m) => m.display_name);
   return sheet({
-    title: 'Einstellungen', sub: admin ? null : 'Ändern können sie die Admins der Gruppe.',
+    title: 'Einstellungen', sub: admin ? null : 'Die Einstellungen der Gruppe können nur Admins ändern.',
     body: [
       list(
-        row({ lead: lead('steering-wheel'), title: 'Wer fährt', sub: driverText(), onClick: () => openSheet('drivers') }),
-        row({ lead: lead('clock'), title: 'Uhrzeiten', sub: t.arrive ? `Ankunft ${t.arrive}${state.roundTrip !== false && t.leave ? `, zurück ${t.leave}` : ''}` : 'Noch nicht festgelegt', onClick: admin ? () => openSheet('times') : null }),
+        row({ lead: lead('steering-wheel'), title: 'Wer fährt?', sub: driverText(), onClick: () => openSheet('drivers') }),
+        row({ lead: lead('clock'), title: 'Uhrzeiten', sub: t.arrive ? `Ankunft ${t.arrive}${state.roundTrip !== false && t.leave ? `, Rückfahrt ${t.leave}` : ''}` : 'Noch nicht festgelegt', onClick: admin ? () => openSheet('times') : null }),
         orderSeq('hin').length > 1 ? row({ lead: lead('route'), title: 'Abholreihenfolge', sub: orderText('hin'), onClick: () => openSheet('order', { dir: 'hin' }) }) : null,
         row({ lead: lead('palm-tree'), title: 'Ferien und Feiertage', sub: freeText(), onClick: () => openSheet('free') }),
         row({ lead: lead('fuel'), title: 'Spritpreis', sub: priceText(), onClick: admin ? () => openSheet('fuel') : null }),
         row({ lead: lead('car'), title: 'Autos', sub: drivers.map((p) => carName(carOf(p, state), p)).join(', ') || 'Noch keins eingetragen', onClick: () => openSheet('cars') }),
         row({ lead: lead('hand-coins'), title: 'Aufteilung', sub: state.split.mode === 'segment' ? 'Jeder zahlt seine Strecke' : 'Alle zahlen gleich viel', onClick: admin ? () => openSheet('split') : null }),
-        inGroup() && admin ? row({ lead: lead('users'), title: 'Rechte', sub: `${members().filter((m) => m.role === 'admin').map((m) => m.display_name).join(', ') || 'Admins'} darf alles ändern`.replace(/(,.*) darf/, '$1 dürfen'), onClick: () => openSheet('members') }) : null,
-        admin && inGroup() ? row({ lead: lead('clock'), title: 'Verlauf', sub: 'Wer hat was geändert', onClick: () => openSheet('log') }) : null,
+        inGroup() && admin ? row({ lead: lead('users'), title: 'Rechte', sub: `${joinNames(admins) || 'Admins'} ${admins.length === 1 ? 'darf' : 'dürfen'} alles ändern`, onClick: () => openSheet('members') }) : null,
+        admin && inGroup() ? row({ lead: lead('clock'), title: 'Verlauf', sub: 'Wer was geändert hat', onClick: () => openSheet('log') }) : null,
         row({ lead: lead('moon'), title: 'Aussehen', sub: THEMES.find(([k]) => k === theme())[1], onClick: () => openSheet('look') }),
         row({ lead: lead('download'), title: 'Daten und Infos', sub: 'Sichern, laden, Quellen', onClick: () => openSheet('about') })),
       inGroup() ? list(
@@ -169,17 +170,18 @@ registerSheet('cars', () => {
   const drivers = active.filter((p) => m.canDrive(p) || carOf(p, state));
   const riders = active.filter((p) => !drivers.includes(p));
   const withExtra = state.split?.includeExtra !== false;
+  const usual = carOf(personById(state.defaultDriver), state)?.name;
   return sheet({
-    title: 'Autos', sub: 'Gerechnet wird mit dem Auto, das an dem Tag fährt.',
+    title: 'Autos', sub: 'Gerechnet wird immer mit dem Auto, das an diesem Tag fährt.',
     body: [
       list(...drivers.map((p) => {
         const c = carOf(p, state);
         const open = p.id === mine || admin ? () => openSheet('car', { pid: p.id }) : null;
-        if (!c) return row({ lead: avatar(p.id, 44), title: p.id === mine ? 'Du' : p.name, sub: `Kein Auto eingetragen, gerechnet wird mit ${carOf(personById(state.defaultDriver), state)?.name || 'dem Auto der Gruppe'}`, tone: 'warn', onClick: open });
+        if (!c) return row({ lead: avatar(p.id, 44), title: p.id === mine ? 'Du' : p.name, sub: `Kein Auto eingetragen. Gerechnet wird mit ${usual ? `„${usual}“` : 'dem Auto der Gruppe'}.`, tone: 'warn', onClick: open });
         const noPrice = !(Number(c.price) > 0) && needsPrice(c.fuel || state.car.fuel);
-        return row({ lead: avatar(p.id, 44), title: carName(c, p), tone: noPrice ? 'warn' : null, sub: noPrice ? `Preis für ${FUELS[c.fuel].label} fehlt` : `${carText(c)}${Number(c.price) > 0 ? `, fest ${fmtPrice(Number(c.price))}` : ''}`, value: `${dec(ctPerKm(c, withExtra))}\u00a0ct/km`, onClick: open });
+        return row({ lead: avatar(p.id, 44), title: carName(c, p), tone: noPrice ? 'warn' : null, sub: noPrice ? `Preis für ${FUELS[c.fuel].label} fehlt` : `${carText(c)}${Number(c.price) > 0 ? `, fester Preis ${fmtPrice(Number(c.price))}` : ''}`, value: `${dec(ctPerKm(c, withExtra))}\u00a0ct/km`, onClick: open });
       })),
-      riders.length ? note(`${riders.map((p) => p.name).join(', ')} ${riders.length > 1 ? 'fahren' : 'fährt'} nur mit.`) : null,
+      riders.length ? note(`${joinNames(riders.map((p) => p.name))} ${riders.length > 1 ? 'fahren' : 'fährt'} nur mit.`) : null,
     ],
   });
 });
@@ -192,14 +194,14 @@ onLeave(['drivers'], () => { drv.open = false; });
 registerSheet('times', () => {
   const d = times;
   if (!d.open) Object.assign(d, { open: true, arrive: state.times?.arrive || '', leave: state.times?.leave || '' });
-  const save = () => attempt(() => adminSet((s) => { s.times = { arrive: d.arrive, leave: d.leave }; }, `Uhrzeiten: an ${d.arrive || '–'}, zurück ab ${d.leave || '–'}`)).then((ok) => ok && backSheet());
+  const save = () => attempt(() => adminSet((s) => { s.times = { arrive: d.arrive, leave: d.leave }; }, `Uhrzeiten: Ankunft ${d.arrive || '–'}, Rückfahrt ${d.leave || '–'}`)).then((ok) => ok && backSheet());
   return sheet({
-    title: 'Wann seid ihr da?', sub: 'Daraus rechnet die App für jeden die Abholzeit.',
+    title: 'Wann seid ihr da?', sub: 'Daraus berechnet die App für jeden die Abholzeit.',
     body: [
       h('div', { class: 'two' },
         field('Ankunft am Ziel', h('input', { type: 'time', value: d.arrive, 'data-focus-key': 'time-arrive', oninput: (e) => { d.arrive = e.target.value; } })),
         state.roundTrip !== false ? field('Rückfahrt ab', h('input', { type: 'time', value: d.leave, 'data-focus-key': 'time-leave', oninput: (e) => { d.leave = e.target.value; } })) : h('span')),
-      list(switchRow({ title: 'Mit Rückfahrt', checked: state.roundTrip !== false, onChange: (v) => attempt(() => adminSet((s) => { s.roundTrip = v; }, `Rückfahrt ${v ? 'an' : 'aus'}`)) })),
+      list(switchRow({ title: 'Mit Rückfahrt', checked: state.roundTrip !== false, onChange: (v) => attempt(() => adminSet((s) => { s.roundTrip = v; }, `Rückfahrt ${v ? 'eingeschaltet' : 'ausgeschaltet'}`)) })),
     ],
     foot: btn('Speichern', { kind: 'primary', full: true, onClick: save }),
   });
@@ -222,20 +224,20 @@ registerSheet('drivers', () => {
   const WD = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'];
   const save = () => {
     const plan = drv.mode === 'weekday' ? { mode: 'weekday', ids: drv.ids } : drv.mode === 'rotate' ? { mode: 'rotate', ids: drv.rot.filter(Boolean) } : { id: drv.id };
-    if (plan.mode === 'rotate' && plan.ids.length < 2) { toast('Für „abwechselnd“ mindestens zwei Fahrer', 'error'); return; }
-    attempt(() => setDriverPlan(plan)).then((ok) => { if (ok) { drv.open = false; toast('Gilt ab heute', 'ok'); backSheet(); } });
+    if (plan.mode === 'rotate' && plan.ids.length < 2) { toast('Zum Abwechseln braucht ihr mindestens zwei Fahrer.', 'error'); return; }
+    attempt(() => setDriverPlan(plan)).then((ok) => { if (ok) { drv.open = false; toast('Gespeichert. Gilt ab heute.', 'ok'); backSheet(); } });
   };
   const cur = driverPlanAt(state, todayIso());
   const fixed = (id) => id === state.defaultDriver || cur?.id === id || (cur?.ids || []).includes(id);
   return sheet({
     title: 'Wer fährt?', sub: admin ? 'Gilt ab heute.' : null,
     body: [
-      seg([['fixed', 'Immer gleich'], ['weekday', 'Je Wochentag'], ['rotate', 'Abwechselnd']], drv.mode, (v) => { drv.mode = v; rerender(); }, { disabled: !admin }),
+      seg([['fixed', 'Immer gleich'], ['weekday', 'Nach Wochentag'], ['rotate', 'Abwechselnd']], drv.mode, (v) => { drv.mode = v; rerender(); }, { disabled: !admin }),
       drv.mode === 'fixed' ? list(row({ title: 'Fahrer', trail: pick(drv.id, (v) => { drv.id = v; }) }))
         : drv.mode === 'weekday' ? list(...WD.map((d, i) => row({ title: d, trail: pick(drv.ids[i], (v) => { drv.ids[i] = v; }, true) })))
           : list(...drv.rot.map((id, k) => row({ title: k === 0 ? 'Diese Woche' : k === 1 ? 'Nächste Woche' : `In ${k} Wochen`, trail: h('span', { class: 'row-inline' }, pick(id, (v) => { drv.rot[k] = v; }),
             drv.rot.length > 1 && admin ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Entfernen', onclick: () => { drv.rot.splice(k, 1); rerender(); } }, icon('x', { size: 22 })) : null) })),
-          admin ? h('button', { type: 'button', class: 'row add-row', onclick: () => { drv.rot.push(people.find((p) => !drv.rot.includes(p.id))?.id || people[0].id); rerender(); } }, h('span', { class: 'row-main' }, h('span', { class: 'row-title link' }, 'Weiterer Fahrer'))) : null),
+          admin ? h('button', { type: 'button', class: 'row add-row', onclick: () => { drv.rot.push(people.find((p) => !drv.rot.includes(p.id))?.id || people[0].id); rerender(); } }, h('span', { class: 'row-main' }, h('span', { class: 'row-title link' }, 'Fahrer hinzufügen'))) : null),
       admin ? btn('Speichern', { kind: 'primary', full: true, onClick: save }) : null,
       section('Wer kann einspringen?', list(...people.filter((p) => !fixed(p.id)).map((p) => switchRow({
         title: p.name, sub: p.car && Number(p.car.consumption) > 0 ? carText(p.car) : null,
@@ -253,7 +255,7 @@ registerSheet('free', () => {
   const hol = state.holidays || {};
   const next = upcomingFree(6);
   return sheet({
-    title: 'Wann fahrt ihr nicht?', sub: 'An diesen Tagen fährt nach Plan niemand. Wer trotzdem fährt, trägt den Tag ein.',
+    title: 'Wann fahrt ihr nicht?', sub: 'An diesen Tagen ist keine Fahrt geplant. Wer trotzdem fährt, trägt den Tag einzeln ein.',
     body: [
       list(
         switchRow({ title: 'Schulferien', sub: stateName(hol.region) || null, checked: !!hol.enabled, disabled: !admin, onChange: (v) => attempt(() => setFreeDays('school', v)) }),
@@ -264,7 +266,7 @@ registerSheet('free', () => {
       section('Als Nächstes', next.length ? list(...next.map((p) => row({
         title: p.name, sub: span(p.start, p.end),
         trail: p.kind === 'custom' && admin ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Löschen', onclick: () => attempt(() => removeOffPeriod(p.id)) }, icon('trash-2', { size: 22 })) : null,
-      }))) : note('Keine.')),
+      }))) : note('Es sind keine freien Tage eingetragen.')),
       admin ? section('Eigener Zeitraum', h('div', { class: 'stack' },
         h('input', { type: 'text', placeholder: 'z. B. Betriebsferien', value: off.name, 'data-focus-key': 'off-name', oninput: (e) => { off.name = e.target.value; } }),
         h('div', { class: 'two' },
@@ -288,7 +290,7 @@ registerSheet('fuel', () => {
     title: 'Spritpreis', sub: 'Gilt für alle Autos ohne eigenen festen Preis.',
     body: [
       seg([['manual', 'Fester Preis'], ['cheapest', 'Automatisch']], auto ? 'cheapest' : 'manual', (v) => set((s) => { s.price.mode = v; applyPriceMode(s); }, v === 'manual' ? 'Spritpreis: fest' : 'Spritpreis: automatisch')),
-      !auto || !(state.price.current > 0) ? field(auto ? 'Ersatzpreis in Euro je Liter' : 'Euro je Liter', h('input', { type: 'number', min: 0, step: 0.001, inputmode: 'decimal', value: state.price.manual, 'data-focus-key': 'fuel-price',
+      !auto || !(state.price.current > 0) ? field(auto ? 'Ersatzpreis in Euro pro Liter' : 'Euro pro Liter', h('input', { type: 'number', min: 0, step: 0.001, inputmode: 'decimal', value: state.price.manual, 'data-focus-key': 'fuel-price',
         onchange: (e) => attempt(() => { const v = checkedPrice(e.target.value || 0); adminSet((s) => { s.price.manual = v; }, `Spritpreis: ${String(v).replace('.', ',')} €/l`); }).then((ok) => ok || rerender()) })) : null,
       auto ? [
         !fuel ? note(`Für ${FUELS[state.car.fuel]?.label} gibt es keine Live-Preise.`) : null,
@@ -299,7 +301,7 @@ registerSheet('fuel', () => {
           title: st.brand || st.name, sub: `${st.address}${st.isOpen ? '' : ', geschlossen'}`, value: fmtPrice(st[fuel]),
           trail: st.id === state.price.stationId ? icon('check', { size: 24 }) : null, chevron: false, onClick: () => stationSelected(st.id),
         })))) : null,
-        stations.length ? note(`Meist am günstigsten ${best.start}–${best.end} Uhr. Preise: tankerkoenig.de (CC BY 4.0)`) : null,
+        stations.length ? note(`Am günstigsten ist es meist zwischen ${best.start} und ${best.end} Uhr. Preise: tankerkoenig.de (CC BY 4.0)`) : null,
       ] : null,
     ],
   });
@@ -310,11 +312,11 @@ registerSheet('split', () => {
   return sheet({
     title: 'Wer zahlt wie viel?',
     body: [
-      seg([['segment', 'Nach Strecke'], ['equal', 'Alle gleich']], state.split.mode, (v) => set((s) => { s.split.mode = v; }, `Aufteilung: ${v === 'segment' ? 'nach Strecke' : 'gleich'}`)),
-      note(state.split.mode === 'segment' ? 'Jedes Stück wird unter denen geteilt, die dort im Auto sitzen. Wer später einsteigt, zahlt weniger.' : 'Jede Fahrt wird gleichmäßig auf alle verteilt, die dabei sind.'),
+      seg([['segment', 'Nach Strecke'], ['equal', 'Gleichmäßig']], state.split.mode, (v) => set((s) => { s.split.mode = v; }, `Aufteilung: ${v === 'segment' ? 'nach Strecke' : 'gleichmäßig'}`)),
+      note(state.split.mode === 'segment' ? 'Jedes Stück der Strecke zahlen alle gemeinsam, die dort im Auto sitzen. Wer später einsteigt, zahlt weniger.' : 'Die Kosten jeder Fahrt werden gleichmäßig auf alle verteilt, die dabei sind.'),
       list(
-        switchRow({ title: 'Wer fährt, zahlt mit', checked: state.split.driverPays, onChange: (v) => set((s) => { s.split.driverPays = v; }, `Fahrer zahlt ${v ? 'mit' : 'nicht mit'}`) }),
-        switchRow({ title: 'Verschleiß abrechnen', checked: state.split.includeExtra !== false, onChange: (v) => set((s) => { s.split.includeExtra = v; }, `Verschleiß ${v ? 'an' : 'aus'}`) })),
+        switchRow({ title: 'Der Fahrer zahlt mit', checked: state.split.driverPays, onChange: (v) => set((s) => { s.split.driverPays = v; }, `Fahrer zahlt ${v ? 'mit' : 'nicht mit'}`) }),
+        switchRow({ title: 'Verschleiß abrechnen', checked: state.split.includeExtra !== false, onChange: (v) => set((s) => { s.split.includeExtra = v; }, `Verschleiß wird ${v ? 'abgerechnet' : 'nicht mehr abgerechnet'}`) })),
     ],
   });
 });
@@ -326,10 +328,10 @@ function confirmLeave(g = { id: null, name: groupName() }) {
   attempt(async () => {
     const info = await leaveInfo(g.id || undefined);
     if (info.alone) {
-      if (confirm(`Du bist allein in „${g.name}“, die Gruppe wird beim Verlassen gelöscht. Fortfahren?`)) {
+      if (confirm(`Du bist allein in „${g.name}“. Wenn du die Gruppe verlässt, wird sie gelöscht. Fortfahren?`)) {
         // Darf man nicht löschen (nicht selbst erstellt), wenigstens verlassen
         try { await deleteGroup(g.id || undefined); } catch { await leaveGroup(g.id || undefined); }
-        toast(`„${g.name}“ ist weg`, 'ok');
+        toast(`Die Gruppe „${g.name}“ ist gelöscht.`, 'ok');
       }
       return;
     }
@@ -338,7 +340,7 @@ function confirmLeave(g = { id: null, name: groupName() }) {
       : `„${g.name}“ verlassen? Bisherige Fahrten und Zahlungen bleiben in der Gruppe.`;
     if (confirm(text)) {
       await leaveGroup(g.id || undefined);
-      toast(`Du hast „${g.name}“ verlassen`, 'ok');
+      toast(`Du hast die Gruppe „${g.name}“ verlassen.`, 'ok');
     }
   });
 }
@@ -347,7 +349,7 @@ function confirmDelete(g = { id: null, name: groupName() }) {
   if (!confirm(`„${g.name}“ für alle löschen? Alle Fahrten, Zahlungen und Mitglieder dieser Gruppe sind dann weg.`)) return;
   attempt(async () => {
     await deleteGroup(g.id || undefined);
-    toast(`„${g.name}“ gelöscht`, 'ok');
+    toast(`Die Gruppe „${g.name}“ ist gelöscht.`, 'ok');
   });
 }
 
@@ -358,7 +360,7 @@ registerSheet('groups', () => {
   const manage = gs.edit && isLoggedIn();
   const manageRows = () => list(...items.map((g) => row({
     lead: dot(g.local ? 'smartphone' : 'users'),
-    title: g.name, sub: g.current ? 'gerade offen' : g.local ? 'ohne Konto, nur hier' : g.role === 'admin' ? 'Admin' : 'Mitfahrer', chevron: false,
+    title: g.name, sub: g.current ? 'gerade geöffnet' : g.local ? 'ohne Konto, nur hier' : g.role === 'admin' ? 'Admin' : 'Mitfahrer', chevron: false,
     trail: h('span', { class: 'row-inline' },
       g.local
         ? btn('Löschen', { kind: 'danger', small: true, onClick: () => { if (confirm('Die Gruppe „Auf diesem Gerät“ mit allen Daten löschen?')) { discardLocal(); toast('Gelöscht', 'ok'); } } })
@@ -378,7 +380,7 @@ registerSheet('groups', () => {
         ? btn('Neue Gruppe', { kind: 'primary', full: true, ic: 'plus', onClick: () => { closeSheet(); update((s) => { s.ui.flow = 'newgroup'; }); } })
         : btn('Anmelden', { kind: 'primary', full: true, onClick: () => { closeSheet(); update((s) => { s.ui.flow = 'login'; }); } }),
       isLoggedIn() ? section('Mit Code beitreten', joinForm(gs)) : null,
-      isLoggedIn() ? note('Dein Name, deine Adresse, dein Auto und PayPal kommen automatisch mit in die neue Gruppe.') : null,
+      isLoggedIn() ? note('Dein Name, deine Adresse, dein Auto und dein PayPal-Name werden automatisch in die neue Gruppe übernommen.') : null,
     ],
   });
 });
@@ -401,7 +403,7 @@ registerSheet('upload', () => {
   };
   return sheet({
     title: 'Gemeinsam nutzen',
-    sub: 'Deine Daten von diesem Gerät werden zu einer Online-Gruppe. Danach kannst du Mitfahrer einladen.',
+    sub: 'Aus den Daten auf diesem Gerät wird eine Online-Gruppe. Danach kannst du deine Mitfahrer einladen.',
     body: h('form', { onsubmit: (e) => { e.preventDefault(); go(); } },
       field('Name der Gruppe', h('input', { type: 'text', value: up.name, placeholder: 'z. B. Berufsschule Erfurt', maxlength: 80, 'data-focus-key': 'up-name', 'data-autofocus': '', oninput: (e) => { up.name = e.target.value; } }))),
     foot: btn(up.busy ? 'Wird hochgeladen …' : 'Hochladen', { kind: 'primary', full: true, ic: 'upload', disabled: up.busy, onClick: go }),
@@ -409,11 +411,11 @@ registerSheet('upload', () => {
 });
 
 registerSheet('members', () => sheet({
-  title: 'Rechte', sub: 'Admins ändern die Gruppe und die Fahrten aller. Alle anderen nur ihre eigenen.',
+  title: 'Rechte', sub: 'Admins können die Gruppe und alle Fahrten ändern, alle anderen nur ihre eigenen Fahrten.',
   body: list(...members().map((m) => row({
     lead: m.person_id && personById(m.person_id) ? avatar(m.person_id, 44) : dot('users'),
     title: h('span', {}, m.display_name || 'Unbekannt', m.user_id === myUserId() ? ' (du)' : ''),
-    sub: m.person_id ? `fährt als ${nameOf(m.person_id)}` : 'noch nicht zugeordnet',
+    sub: m.person_id ? `Platz „${nameOf(m.person_id)}“` : 'hat noch keinen Platz',
     trail: h('span', { class: 'row-inline' },
       h('label', { class: 'mini-switch' }, 'Admin', h('input', { type: 'checkbox', class: 'switch', checked: m.role === 'admin', onchange: (e) => attempt(() => setRole(m.user_id, e.target.checked ? 'admin' : 'member')) })),
       m.user_id !== myUserId() ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Entfernen', onclick: () => { if (confirm(`${m.display_name} aus der Gruppe entfernen? Der Platz bleibt erhalten.`)) attempt(() => removeMember(m.user_id)); } }, icon('x', { size: 22 })) : null),
@@ -429,13 +431,20 @@ function loadHistory() {
 }
 /** Ältere Einträge nennen noch „krank“, das zeigen wir niemandem mehr. */
 const logText = (action) => String(action || '').replace(/: krank (?=\d)/, ': abwesend ');
+/** „Ben hat die Gruppe verlassen“ ist ein ganzer Satz, alles andere eine Notiz: Dann steht der Name unten beim Zeitpunkt. */
+function logRow({ actor, action, at }) {
+  const text = logText(action);
+  const who = actor || '?';
+  const when = new Date(at).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return /^(hat|ist) /.test(text) ? row({ title: h('span', {}, h('strong', {}, who), ' ', text), sub: when }) : row({ title: text, sub: `${who}, ${when}` });
+}
 registerSheet('log', () => {
   if (!logUi) loadHistory();
   const { rows, failed } = logUi;
   return sheet({
     title: 'Wer hat was geändert?',
-    body: rows?.length ? list(...rows.slice(0, 100).map((r) => row({ title: h('span', {}, h('strong', {}, r.actor || '?'), ' ', logText(r.action)), sub: new Date(r.at).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) })))
-      : note(failed ? 'Der Verlauf konnte nicht geladen werden.' : rows ? 'Noch keine Änderungen.' : 'Lädt …'),
+    body: rows?.length ? list(...rows.slice(0, 100).map(logRow))
+      : note(failed ? 'Der Verlauf konnte nicht geladen werden.' : rows ? 'Es gibt noch keine Änderungen.' : 'Lädt …'),
   });
 });
 onLeave(['log'], () => { logUi = null; });
