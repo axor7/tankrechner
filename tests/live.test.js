@@ -60,12 +60,13 @@ test('Standort geht nur an die Person, die in den nächsten 10 Minuten abgeholt 
   assert.ok(!log.some((x) => x.to === 'max'));
 });
 
-test('Jede Mitteilung kommt genau einmal: losgefahren, dann in 5 Minuten da', () => {
+test('Jede Mitteilung kommt genau einmal: losgefahren, dann in 10 Minuten da, zusammen mit der Karte', () => {
   const log = drive(createTracker(trip(), T0), steady);
   for (const who of ['anna', 'ben']) assert.deepEqual(log.filter((x) => x.to === who && x.event).map((x) => x.event), ['started', 'soon']);
   const soon = log.find((x) => x.to === 'anna' && x.event === 'soon');
-  assert.ok(soon.m > 14 && soon.m < 15.5);
-  assert.equal(eventText('soon', soon.state).title, 'Max ist in 5 Minuten da');
+  assert.ok(soon.m > 9.5 && soon.m < 10.5);
+  assert.ok(soon.pos);
+  assert.equal(eventText('soon', soon.state).title, 'Max ist in 10 Minuten da');
 });
 
 test('Beginnt die Fahrt kurz vor der Abholung, kommt nur „losgefahren“', () => {
@@ -73,7 +74,9 @@ test('Beginnt die Fahrt kurz vor der Abholung, kommt nur „losgefahren“', () 
   t.legs[0] = { km: 20, min: 4 };
   t.stops[1].plannedAt = T0 + 4 * MIN;
   const log = drive(createTracker(t, T0), (m) => Math.min(20, m * 5), { until: 4 });
-  assert.deepEqual(log.filter((x) => x.to === 'anna' && x.event).map((x) => x.event), ['started']);
+  const told = log.filter((x) => x.to === 'anna' && x.event);
+  assert.deepEqual(told.map((x) => x.event), ['started']);
+  assert.match(eventText('started', told[0].state).text, /^In \d Minuten in Ettlingen\. Jetzt auf der Karte zu sehen\.$/);
 });
 
 test('Nach dem letzten Halt ist Schluss: ein „ended“ je Person, danach nichts mehr', () => {

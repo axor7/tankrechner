@@ -7,8 +7,7 @@
 
 import { joinNames } from './ui.js';
 
-export const VISIBLE_MIN = 10; // so lange vor der Abholung ist das Auto auf der Karte zu sehen
-export const SOON_MIN = 5; // „in 5 Minuten da“
+export const VISIBLE_MIN = 10; // so lange vor der Abholung ist das Auto auf der Karte zu sehen, und es kommt „in 10 Minuten da“
 
 const MIN = 60_000;
 const LEFT_HOME = 150; // m: erst so weit weg vom Start gilt „losgefahren“ (nicht schon beim Tippen in der Küche)
@@ -200,14 +199,14 @@ export function createTracker(trip, startedAt) {
         }
         const visible = sees(s, now);
         const st = describe(now, { role: 'rider', phase: s.arrived ? 'arrived' : visible ? 'near' : 'started', stop: s, visible });
-        const event = !was ? 'started' : !was.soon && st.minutes <= SOON_MIN && !s.arrived ? 'soon' : null;
+        const event = !was ? 'started' : !was.soon && visible && !s.arrived ? 'soon' : null;
         const age = was ? now - was.at : Infinity;
         const moved = was?.pos && pos ? meters(was.pos, pos) > MOVED : true;
         const later = was ? Math.abs(s.etaAt - was.etaAt) >= MIN : true;
         const wait = visible ? (moved ? POS_EVERY : POS_STILL) : later ? ETA_EVERY : HEARTBEAT;
         if (!event && was.phase === st.phase && age < wait) continue;
-        // Startet die Fahrt kurz vor der Abholung, reicht „losgefahren, in 4 Minuten da“
-        sent.set(to, { at: now, phase: st.phase, etaAt: s.etaAt, pos: visible ? pos : null, soon: was?.soon || event === 'soon' || (event === 'started' && st.minutes <= SOON_MIN + 1) });
+        // Beginnt die Fahrt weniger als 10 Minuten vor der Abholung, reicht „losgefahren“
+        sent.set(to, { at: now, phase: st.phase, etaAt: s.etaAt, pos: visible ? pos : null, soon: was?.soon || event === 'soon' || (event === 'started' && visible) });
         out.push({ to, event, state: st, pos: visible && pos ? { lat: round5(pos.lat), lng: round5(pos.lng), at: pos.at } : null });
       }
       return out;
@@ -237,8 +236,8 @@ export const clockOf = (ms) => new Date(Math.round(ms / MIN) * MIN).toLocaleTime
 export function eventText(event, st) {
   const stop = st.stops[st.myStop];
   const inMin = `in ${st.minutes} ${st.minutes === 1 ? 'Minute' : 'Minuten'}`;
-  if (event === 'soon') return { title: `${st.driverName} ist ${inMin} da`, text: `${stop.place}, um ${clockOf(st.etaAt)}` };
-  if (event === 'started') return { title: `${st.driverName} ist losgefahren`, text: st.minutes <= SOON_MIN + 1 ? `${inMin.replace('in', 'In')} in ${stop.place}` : `Etwa um ${clockOf(st.etaAt)} in ${stop.place}` };
+  if (event === 'soon') return { title: `${st.driverName} ist ${inMin} da`, text: `${stop.place}, um ${clockOf(st.etaAt)}. Jetzt auf der Karte zu sehen.` };
+  if (event === 'started') return { title: `${st.driverName} ist losgefahren`, text: st.visible ? `${inMin.replace('in', 'In')} in ${stop.place}. Jetzt auf der Karte zu sehen.` : `Etwa um ${clockOf(st.etaAt)} in ${stop.place}` };
   return null;
 }
 
