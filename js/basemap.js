@@ -1,6 +1,6 @@
 // Kartengrund: bewusst schlicht. Nur Land, Wasser, Wald und die Straßen, dazu wenige Ortsnamen – die Hauptsache ist eure Strecke.
 // Daten: OpenFreeMap (OpenStreetMap, ohne Konto und Schlüssel). Gezeichnet wird auf dem Gerät mit protomaps-leaflet in unseren Farben.
-/* global protomapsL */
+/* global L, protomapsL */
 import { color, onLookChange } from './look.js';
 
 const TILES = 'https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf';
@@ -35,15 +35,48 @@ function paintRules(c) {
   ];
 }
 
-function labelRules(c) {
+/** Plätze für einen Ortsnamen, die besten zuerst: Richtung vom Ort aus und Abstand in Pixeln. */
+const SPOTS = [['N', 0, -20], ['S', 0, 20], ['N', 0, -34], ['S', 0, 34], ['E', 34, 0], ['W', -34, 0], ['N', 0, -58], ['S', 0, 58]];
+// Halber Halt und halbe Strecke, großzügig: Auf halben Zoomstufen zeichnet Leaflet die Karte kleiner, Halte und Strecke aber nicht
+const PIN = 30;
+const LINE = 7;
+
+/** Berührt ein Kasten einen der Punkte (Abstand r)? */
+export const hitsPoint = (box, points, r) => points.some((p) =>
+  Math.hypot(p.x - Math.max(box.minX, Math.min(p.x, box.maxX)), p.y - Math.max(box.minY, Math.min(p.y, box.maxY))) < r);
+
+/**
+ * Ortsname, der den Halten ausweicht und möglichst auch der Strecke. Ist nirgends Platz, bleibt er weg:
+ * Ein halb verdeckter Name hilft niemandem. `obstacles(zoom)` liefert { pins, crossesRoute(box) } in Kartenpixeln.
+ */
+function placeName(options, obstacles) {
+  const P = protomapsL;
+  const spots = SPOTS.map(([side, offsetX, offsetY]) => new P.OffsetTextSymbolizer({ ...options, offsetX, offsetY, placements: [P.TextPlacements[side]] }));
+  return {
+    place(layout, geom, feature) {
+      const { pins, crossesRoute } = obstacles(layout.zoom);
+      // Derselbe Ort steckt auch in den Nachbarkacheln: Mit diesem Schlüssel zeichnet ihn die Bibliothek nur einmal
+      const once = (labels) => labels?.map((l) => ({ ...l, deduplicationKey: feature.props.name, deduplicationDistance: 150 }));
+      let second;
+      for (const spot of spots) {
+        const label = spot.place(layout, geom, feature);
+        if (!label || label.some((l) => l.bboxes.some((b) => hitsPoint(b, pins, PIN)))) continue;
+        if (!label.some((l) => l.bboxes.some(crossesRoute))) return once(label);
+        second ||= label;
+      }
+      return once(second);
+    },
+  };
+}
+
+function labelRules(c, obstacles) {
   const P = protomapsL;
   const font = { fontFamily: 'Barlow, sans-serif', fill: c.text, stroke: c.land, width: 4 };
-  // Namen etwas über den Ort setzen: Auf der Ortsmitte sitzt oft ein Halt und würde ihn verdecken
   const place = (classes, minzoom, size, weight = 600, only = () => true) => ({
     dataLayer: 'place', minzoom, maxzoom: weight === 600 ? 13 : 17,
     filter: (z, f) => classes.includes(f.props.class) && only(z, f.props),
     sort: (a, b) => (a.rank || 99) - (b.rank || 99),
-    symbolizer: new P.OffsetTextSymbolizer({ ...font, labelProps: ['name:de', 'name'], fontSize: size, fontWeight: weight, offsetX: 0, offsetY: -20, placements: [P.TextPlacements.N], justify: P.Justify.Center }),
+    symbolizer: placeName({ ...font, labelProps: ['name:de', 'name'], fontSize: size, fontWeight: weight }, obstacles),
   });
   return [
     // Weit weg nur die größten Städte, je näher, desto mehr Orte
@@ -55,10 +88,32 @@ function labelRules(c) {
   ];
 }
 
-/** Legt den Kartengrund auf eine Leaflet-Karte und färbt ihn um, wenn das Gerät auf dunkel oder hell wechselt. */
+/**
+ * Legt den Kartengrund auf eine Leaflet-Karte und färbt ihn um, wenn das Gerät auf dunkel oder hell wechselt.
+ * Zurück kommt `avoid({ stops, route })`: Dort halten die Ortsnamen Abstand (Punkte als [Breite, Länge]).
+ */
 export function addBaseMap(map) {
   map.attributionControl.setPrefix(false);
   let layer = null;
+  let keepFree = { stops: [], route: [] };
+  let byZoom = new Map();
+  let timer = 0;
+
+  const obstacles = (zoom) => {
+    if (!byZoom.has(zoom)) {
+      const px = (points) => points.map((p) => map.project(p, zoom));
+      const line = px(keepFree.route);
+      byZoom.set(zoom, {
+        pins: px(keepFree.stops),
+        crossesRoute: (b) => {
+          const area = L.bounds([b.minX - LINE, b.minY - LINE], [b.maxX + LINE, b.maxY + LINE]);
+          return line.some((p, i) => i > 0 && !!L.LineUtil.clipSegment(line[i - 1], p, area));
+        },
+      });
+    }
+    return byZoom.get(zoom);
+  };
+
   const draw = () => {
     layer?.remove();
     // Ohne Bibliothek (offline, gesperrt) bleibt die Fläche einfarbig: Strecke und Halte sind trotzdem zu sehen
@@ -67,9 +122,19 @@ export function addBaseMap(map) {
     layer = protomapsL.leafletLayer({
       url: TILES, maxDataZoom: 14, maxZoom: 19, attribution: CREDIT, backgroundColor: c.land,
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2), // schärfer sieht man nicht, kostet aber viel Speicher
-      paintRules: paintRules(c), labelRules: labelRules(c), tasks: [document.fonts.load('600 16px Barlow')],
+      paintRules: paintRules(c), labelRules: labelRules(c, obstacles), tasks: [document.fonts.load('600 16px Barlow')],
     }).addTo(map);
   };
   draw();
   onLookChange(draw);
+
+  return {
+    avoid(points) {
+      keepFree = { ...keepFree, ...points };
+      byZoom = new Map();
+      // Halte und Strecke ändern sich meist zusammen: nur einmal neu zeichnen
+      clearTimeout(timer);
+      timer = setTimeout(() => { layer?.clearLayout(); layer?.rerenderTiles(); }, 0);
+    },
+  };
 }

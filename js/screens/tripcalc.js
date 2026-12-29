@@ -1,6 +1,6 @@
 // Seite „Was kostet die Fahrt?“ (Plus-Knopf und Startbild): eine Fahrt außer der Reihe – Ausflug, Ikea, Flughafen.
 // Nur zum Ausrechnen, an der Abrechnung ändert sich nichts. Eingaben bleiben auf diesem Gerät.
-import { state, update, personById, priceForFuel } from '../state.js';
+import { state, update, rerender, personById, priceForFuel } from '../state.js';
 import { carOf } from '../model.js';
 import { FUELS, singleTripCost } from '../calc.js';
 import { fetchRoute } from '../api.js';
@@ -45,8 +45,8 @@ async function ensureRoute(sg) {
       s.recent = [d, ...(s.recent || []).filter((x) => keyOf([x]) !== keyOf([d]))].slice(0, 4);
     });
   } catch (e) {
-    if (result?.key === key) result = { key, error: e.message };
-    update(() => {});
+    if (result?.key === key) result = { key, error: true };
+    rerender();
   }
 }
 
@@ -82,12 +82,12 @@ function resultBox(sg, r, start) {
   const fuel = FUELS[myCar().fuel]?.label || '';
   const via = sg.stops.filter((x) => x?.lat != null).length;
   const shareMsg = [
-    `🚗 ${place(start)} → ${place(sg.dest)}${via ? ` (über ${via} Stopp${via > 1 ? 's' : ''})` : ''}${sg.roundTrip ? ' und zurück' : ''}`,
+    `🚗 ${place(start)} → ${place(sg.dest)}${via ? ` (mit ${via} ${via > 1 ? 'Zwischenhalten' : 'Zwischenhalt'})` : ''}${sg.roundTrip ? ' und zurück' : ''}`,
     `${fmtKm(r.km)} · ${fmtDuration(r.minutes * 60)} · ${fmtL(r.liters)} ${fuel}`,
     r.extra > 0 ? `Sprit ${fmtEuro(r.fuel)} + Verschleiß ${fmtEuro(r.extra)} = *${fmtEuro(r.total)}*` : `Sprit: *${fmtEuro(r.total)}*`,
     r.people > 1 ? `Pro Person (${r.people}): *${fmtEuro(r.perPerson)}*` : null,
   ].filter(Boolean).join('\n');
-  const facts = [r.people > 1 ? `${fmtEuro(r.total)} zusammen` : null, `${Math.round(r.km)} km`, fmtDuration(r.minutes * 60), `${String(Math.round(r.liters * 10) / 10).replace('.', ',')} Liter ${fuel}`, r.extra > 0 ? `davon ${fmtEuro(r.extra)} Verschleiß` : null].filter(Boolean);
+  const facts = [r.people > 1 ? `${fmtEuro(r.total)} insgesamt` : null, r.extra > 0 ? `davon ${fmtEuro(r.extra)} Verschleiß` : null, `${Math.round(r.km)} km`, fmtDuration(r.minutes * 60), `${String(Math.round(r.liters * 10) / 10).replace('.', ',')} Liter ${fuel}`].filter(Boolean);
   return h('div', { class: 'calc-result' },
     h('p', { class: 'cr-label' }, r.people > 1 ? 'Für jeden' : sg.roundTrip ? 'Hin und zurück' : 'Die ganze Fahrt'),
     h('p', { class: 'cr-amount' }, fmtEuro(r.people > 1 ? r.perPerson : r.total)),
@@ -114,26 +114,26 @@ registerSheet('calc', () => {
   const maxPeople = Math.max(6, sg.people);
   const box = !sg.dest ? null
     : !result || result.loading ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke wird berechnet …'))
-      : result.error ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke nicht gefunden'), h('p', { class: 'cr-facts' }, result.error))
+      : result.error ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke nicht gefunden'), h('p', { class: 'cr-facts' }, 'Bitte prüfe Start und Ziel.'))
         : resultBox(sg, r, start);
   return sheet({
     tone: 'sky', title: 'Was kostet die Fahrt?',
     body: [
       routeInputs(sg),
       recentChips(sg),
-      section('Wie viele fahren mit?', h('div', { class: 'count-pills', role: 'radiogroup', 'aria-label': 'Personen im Auto' },
+      section('Wie viele sitzen im Auto?', h('div', { class: 'count-pills', role: 'radiogroup', 'aria-label': 'Personen im Auto' },
         Array.from({ length: maxPeople }, (_, i) => i + 1).map((n) => h('button', { type: 'button', role: 'radio', class: n <= sg.people ? 'on' : '', 'aria-checked': String(n === sg.people), 'aria-label': `${n} ${n === 1 ? 'Person' : 'Personen'}`, onclick: () => set((s) => { s.people = n; }) }, String(n))),
         maxPeople < 9 ? h('button', { type: 'button', 'aria-label': 'Mehr Personen', onclick: () => set((s) => { s.people = maxPeople + 1; }) }, '+') : null)),
       h('div', { class: 'pills light' },
         pill('Hin und zurück', sg.roundTrip, () => set((s) => { s.roundTrip = !s.roundTrip; })),
         extraPerKm > 0 ? pill('Mit Verschleiß', withExtra, () => set((s) => { s.extra = !withExtra; })) : null),
-      list(row({ title: 'Verbrauch und Preis', sub: `${dec(consumption)} l auf 100 km, ${fmtPrice(price)} je Liter${withExtra ? `, ${dec(extraPerKm)} ct/km Verschleiß` : ''}`, chevron: false,
+      list(row({ title: 'Verbrauch und Preis', sub: `${dec(consumption)} l auf 100 km, ${fmtPrice(price)} pro Liter${withExtra ? `, ${dec(extraPerKm)} ct/km Verschleiß` : ''}`, chevron: false,
         trail: icon(sg.edit ? 'chevron-down' : 'chevron-right', { size: 20 }), onClick: () => set((s) => { s.edit = !s.edit; }) })),
       sg.edit ? h('div', { class: 'stack' },
         h('div', { class: 'two' },
           field('Liter auf 100 km', num(consumption, 0.1, (v) => set((s) => { s.consumption = v; }))),
-          field('Euro je Liter', num(Math.round(price * 1000) / 1000, 0.001, (v) => set((s) => { s.price = v; })))),
-        field('Verschleiß in Cent je km', num(extraPerKm, 0.5, (v) => set((s) => { s.extraPerKm = v; if (v > 0 && s.extra == null) s.extra = true; })), 'Gilt nur für diese Rechnung.')) : null,
+          field('Euro pro Liter', num(Math.round(price * 1000) / 1000, 0.001, (v) => set((s) => { s.price = v; })))),
+        field('Verschleiß in Cent pro km', num(extraPerKm, 0.5, (v) => set((s) => { s.extraPerKm = v; if (v > 0 && s.extra == null) s.extra = true; })), 'Gilt nur für diese Rechnung.')) : null,
       sg.dest ? btn('Neue Fahrt', { kind: 'plain', full: true, onClick: () => set((s) => { s.dest = null; s.stops = []; s.start = null; }) }) : null,
     ],
     foot: box,

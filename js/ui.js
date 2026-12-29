@@ -34,6 +34,8 @@ export const fmtKm = (v) => `${num1.format(v || 0)} km`;
 export const fmtL = (v) => `${num1.format(v || 0)} l`;
 /** „Anna, Ben und Clara“ */
 export const joinNames = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} und ${xs.at(-1)}` : xs[0] || '');
+/** „1 ausgewählte Woche“, „3 ausgewählte Wochen“ */
+export const pickedWeeks = (n) => `${n} ausgewählte ${n === 1 ? 'Woche' : 'Wochen'}`;
 export const fmtPrice = (v) => (v > 0 ? `${v.toFixed(3).replace('.', ',')} €` : '–');
 
 export function fmtDuration(sec) {

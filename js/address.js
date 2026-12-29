@@ -29,7 +29,7 @@ export function addressInput({ value, placeholder = 'Adresse suchen …', onSele
     if (q.trim().length < 3) { results = []; draw(); return; }
     ctrl?.abort();
     ctrl = new AbortController();
-    try { results = await searchPlaces(q, { near, signal: ctrl.signal }); active = -1; remember(q); show(); } catch (e) { if (e.name !== 'AbortError') toast('Adresssuche nicht erreichbar', 'error'); }
+    try { results = await searchPlaces(q, { near, signal: ctrl.signal }); active = -1; remember(q); show(); } catch (e) { if (e.name !== 'AbortError') toast('Die Adresssuche ist gerade nicht erreichbar.', 'error'); }
   }, 450);
 
   const input = h('input', {
@@ -54,13 +54,13 @@ export function addressInput({ value, placeholder = 'Adresse suchen …', onSele
   const locate = allowLocate ? h('button', {
     type: 'button', class: 'icon-btn', title: 'Meinen Standort verwenden', 'aria-label': 'Meinen Standort verwenden',
     onclick: () => {
-      if (!navigator.geolocation) return toast('Standort nicht verfügbar', 'error');
+      if (!navigator.geolocation) return toast('Dein Standort ist auf diesem Gerät nicht verfügbar.', 'error');
       navigator.geolocation.getCurrentPosition(async (p) => {
         const { reverseGeocode } = await import('./api.js');
         const label = await reverseGeocode(p.coords.latitude, p.coords.longitude);
         input.value = label;
         onSelect({ label, lat: p.coords.latitude, lng: p.coords.longitude });
-      }, () => toast('Standort konnte nicht ermittelt werden', 'error'));
+      }, () => toast('Dein Standort konnte nicht ermittelt werden.', 'error'));
     },
   }, icon('locate-fixed', { size: 24 })) : null;
 

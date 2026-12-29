@@ -1,8 +1,8 @@
 // Strecke einzelner Tage: Welche Route wird an einem Tag abgerechnet (Halte, Uhrzeiten, km je Stück,
 // wer wo im Auto sitzt, Auto des Fahrers) – und wie sähe sie mit dem normalen Fahrer aus?
 // Dazu die Wochen für „Fahrten“: Summen je Woche (dein Anteil, Fahrten, km, wer gefahren ist).
-import { state, update, model, personById, allRoutes, todayIso } from './state.js';
-import { calcTrip, resolveLegs, stopTimes, routeKey, mondayOf, weekDates, addDays, weekdayIndex } from './calc.js';
+import { state, update, model, personById, allRoutes } from './state.js';
+import { calcTrip, resolveLegs, stopTimes, routeKey, weekDates, weekdayIndex } from './calc.js';
 import { tripSnap, planOn } from './model.js';
 import { tripResult, dirsOn, weekOf } from './derived.js';
 import { fetchRoute, reverseGeocode, snapToStreet } from './api.js';
@@ -175,6 +175,6 @@ export function weekSummary(monday, mine) {
   return {
     monday, days, share, trips, km,
     drivers: [...drivers.entries()].sort((a, b) => b[1] - a[1]),
-    free: !trips && workdays.every((d) => d.info.free || d.info.off) ? (workdays.find((d) => d.info.free)?.info.free?.name || 'Fahrfrei') : null,
+    free: !trips && workdays.every((d) => d.info.free || d.info.off) ? (workdays.find((d) => d.info.free)?.info.free?.name || 'Frei') : null,
   };
 }

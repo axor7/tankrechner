@@ -1,5 +1,5 @@
 // Seiten rund um Personen: das eigene Profil, ein Mitfahrer (für Admins), das Auto, Einladen.
-import { state, update, model, personById, persons, todayIso, priceForFuel } from '../state.js';
+import { state, update, rerender, model, personById, persons, todayIso, priceForFuel } from '../state.js';
 import { FUELS, addDays } from '../calc.js';
 import { isActive, carOf, planFor } from '../model.js';
 import { paypalUser } from '../pay.js';
@@ -10,11 +10,10 @@ import { qrCode } from '../qr.js';
 import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, isPlaceholder, registerSheet, onLeave, openSheet, backSheet, sheet, attempt, toast, copyText, shareText } from '../kit.js';
 import { landscape } from '../road.js';
 import { shortLabel, absenceText } from '../plan.js';
-import { fmtPrice, fmtEuro } from '../ui.js';
+import { fmtPrice, fmtEuro, pickedWeeks } from '../ui.js';
 import { tripResult } from '../derived.js';
 import { placeName } from '../dayroute.js';
 
-const rerender = () => update(() => {});
 const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const lead = (ic) => icon(ic, { size: 24 });
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -52,10 +51,10 @@ function dayButtons(p, editable) {
 
 function weekText(p) {
   const v = planFor(p, todayIso());
-  if (!p.plan?.length) return ['Noch kein Plan', 'jede Woche, jede zweite oder nach Absprache'];
+  if (!p.plan?.length) return ['Noch kein Plan', 'Möglich: jede Woche, jede zweite Woche oder nach Absprache'];
   if (v.mode === 'flex') return ['Nach Absprache', 'kein fester Plan'];
-  if (v.mode === 'weeks') return [v.weeks?.length ? `${v.weeks.length} ausgewählte Wochen` : `Jede ${v.every || 2}. Woche`, 'jede Woche oder nach Absprache einstellen'];
-  return ['Jede Woche', 'oder jede zweite, oder nach Absprache'];
+  if (v.mode === 'weeks') return [v.weeks?.length ? pickedWeeks(v.weeks.length) : `Jede ${v.every || 2}. Woche`, 'Auch möglich: jede Woche oder nach Absprache'];
+  return ['Jede Woche', 'Auch möglich: jede zweite Woche oder nach Absprache'];
 }
 
 /** Zeilen, die es bei mir und bei Mitfahrern gibt: Rhythmus, Abwesenheit, Fahren, Auto. */
@@ -84,10 +83,10 @@ registerSheet('me', () => {
       section('An welchen Tagen fährst du?', dayButtons(p, true)),
       list(
         ...planRows(p),
-        row({ lead: lead('wallet'), title: 'PayPal', sub: p.paypal || 'Damit man dir mit einem Tipp bezahlen kann', onClick: () => openSheet('paypal') }),
+        row({ lead: lead('wallet'), title: 'PayPal', sub: p.paypal || 'Damit andere dich schnell bezahlen können', onClick: () => openSheet('paypal') }),
         row({ lead: lead('house'), title: 'Adresse', sub: shortLabel(p.address?.label) || 'fehlt noch', tone: p.address?.label ? null : 'warn', onClick: () => openSheet('address', { pid: mine }) }),
         row({ lead: lead('pencil'), title: 'Name', sub: p.name, onClick: () => openSheet('name') }),
-        row({ lead: lead('circle-user'), title: isLoggedIn() ? 'Konto' : 'Anmelden', sub: isGuest() ? 'Noch keins, jetzt anlegen' : isLoggedIn() ? myName() : 'Fahrgemeinschaft gemeinsam nutzen', onClick: () => (isLoggedIn() ? openSheet('account') : update((s) => { s.ui.flow = 'login'; })) })),
+        row({ lead: lead('circle-user'), title: isLoggedIn() ? 'Konto' : 'Anmelden', sub: isGuest() ? 'Noch keins, jetzt anlegen' : isLoggedIn() ? myName() : 'Gruppe gemeinsam nutzen', onClick: () => (isLoggedIn() ? openSheet('account') : update((s) => { s.ui.flow = 'login'; })) })),
     ],
   });
 });
@@ -110,8 +109,8 @@ registerSheet('paypal', () => {
   let text = p.paypal || '';
   const save = () => attempt(() => setPaypal(p.id, paypalUser(text) || text.trim())).then((ok) => ok && backSheet());
   return sheet({
-    title: 'Dein PayPal', sub: 'Damit können dir andere mit einem Tipp bezahlen.',
-    body: h('form', { onsubmit: (e) => { e.preventDefault(); save(); } }, field('PayPal.me-Name', h('input', { type: 'text', value: text, placeholder: 'z. B. maxmuster', autocapitalize: 'off', autocomplete: 'off', spellcheck: false, 'data-autofocus': '', oninput: (e) => { text = e.target.value; } }), 'Steht in der PayPal-App unter PayPal.me. Ein ganzer Link geht auch.')),
+    title: 'Dein PayPal', sub: 'Damit können andere dich direkt aus der App bezahlen.',
+    body: h('form', { onsubmit: (e) => { e.preventDefault(); save(); } }, field('PayPal.me-Name', h('input', { type: 'text', value: text, placeholder: 'z. B. maxmuster', autocapitalize: 'off', autocomplete: 'off', spellcheck: false, 'data-autofocus': '', oninput: (e) => { text = e.target.value; } }), 'Du findest ihn in der PayPal-App unter „PayPal.me“. Du kannst auch den ganzen Link einfügen.')),
     foot: btn('Speichern', { kind: 'primary', full: true, onClick: save }),
   });
 });
@@ -123,7 +122,7 @@ registerSheet('address', ({ pid }) => {
   const drives = pid === state.defaultDriver;
   return sheet({
     title: mine ? (drives ? 'Wo startest du?' : 'Wo wirst du abgeholt?') : drives ? `Wo startet ${p.name}?` : `Wo wird ${p.name} abgeholt?`,
-    sub: 'Straße und Hausnummer oder ein bekannter Ort. Für die Kosten zählt der Weg ab hier.',
+    sub: 'Gib Straße und Hausnummer oder einen bekannten Ort ein. Für die Kosten zählt die Strecke ab hier.',
     body: addressInput({ value: p.address, allowLocate: mine, near: personById(state.defaultDriver)?.address, focusKey: `addr-${pid}`, onSelect: (a) => attempt(() => setAddress(pid, a)).then((ok) => ok && backSheet()) }),
   });
 });
@@ -171,11 +170,10 @@ export function carEditor(pid, { onSaved } = {}) {
   const mine = pid === me();
   const editable = mine || isAdmin();
   const existing = carOf(p, state);
-  const redraw = () => rerender();
   const num = (key, step, ph, label) => h('input', {
     type: 'number', min: 0, step, inputmode: 'decimal', value: d[key], placeholder: ph, disabled: !editable, 'aria-label': label, 'data-focus-key': `car-${key}-${pid}`,
     // Neu zeichnen erst nach dem Feldwechsel – sonst landet die Eingabe im nächsten Feld im alten (ersetzten) Feld
-    oninput: (e) => { d[key] = e.target.value; }, onchange: (e) => { d[key] = e.target.value; setTimeout(redraw, 0); },
+    oninput: (e) => { d[key] = e.target.value; }, onchange: (e) => { d[key] = e.target.value; setTimeout(rerender, 0); },
   });
   // Immer aus dem aktuellen Entwurf lesen: wer tippt und gleich auf „Speichern“ tippt, hat das Feld noch nicht verlassen
   const read = () => {
@@ -192,34 +190,34 @@ export function carEditor(pid, { onSaved } = {}) {
   const live = d.fuel === state.car.fuel ? state.price.mode !== 'manual' && state.price.current > 0 : Number(state.price.byFuel?.[d.fuel]) > 0;
   const save = () => {
     const c = read();
-    if (!(c.consumption > 0)) { toast('Bitte den Verbrauch eintragen', 'error'); return; }
-    if (fixed && !(c.price > 0)) { toast(`Bitte den Preis für ${FUELS[d.fuel].label} eintragen`, 'error'); return; }
+    if (!(c.consumption > 0)) { toast('Bitte trage den Verbrauch ein.', 'error'); return; }
+    if (fixed && !(c.price > 0)) { toast(`Bitte trage den Preis für ${FUELS[d.fuel].label} ein.`, 'error'); return; }
     attempt(() => setDriverInfo(pid, { car: { name: d.name, ...c, price: c.price || null } })).then((ok) => { if (ok) { carDraft.pid = null; toast('Gespeichert', 'ok'); onSaved?.(); } });
   };
   return h('div', { class: 'stack car-editor' },
-    existing && !existing.own ? note('Bisher das Auto der Gruppe. Mit „Speichern“ wird es dein eigenes.') : null,
+    existing && !existing.own ? note(`Das ist bisher das Auto der Gruppe. Wenn du auf „Speichern“ tippst, wird es ${mine ? 'dein Auto' : `das Auto von ${p.name}`}.`) : null,
     field('Name', h('input', { type: 'text', value: d.name, placeholder: 'z. B. VW Golf', disabled: !editable, 'data-focus-key': `car-name-${pid}`, oninput: (e) => { d.name = e.target.value; } })),
     h('div', { class: 'two' },
-      field('Kraftstoff', h('select', { disabled: !editable, onchange: (e) => { d.fuel = e.target.value; redraw(); } }, Object.entries(FUELS).map(([k, f]) => h('option', { value: k, selected: k === d.fuel }, f.label)))),
-      field('Verbrauch (l/100 km)', num('consumption', 0.1, 'z. B. 6,5', 'Verbrauch in Liter pro 100 km'))),
+      field('Kraftstoff', h('select', { disabled: !editable, onchange: (e) => { d.fuel = e.target.value; rerender(); } }, Object.entries(FUELS).map(([k, f]) => h('option', { value: k, selected: k === d.fuel }, f.label)))),
+      field('Verbrauch (l/100 km)', num('consumption', 0.1, 'z. B. 6,5', 'Verbrauch in Litern pro 100 km'))),
     h('div', { class: 'field' },
       h('span', { class: 'field-label' }, 'Spritpreis'),
       needsPrice(d.fuel) ? h('span', { class: 'field-hint' }, `Für ${FUELS[d.fuel].label} gibt es keinen automatischen Preis.`)
-        : seg([['auto', 'Automatisch'], ['manual', 'Fester Preis']], d.priceMode, (v) => { d.priceMode = v; redraw(); }, { disabled: !editable }),
+        : seg([['auto', 'Automatisch'], ['manual', 'Fester Preis']], d.priceMode, (v) => { d.priceMode = v; rerender(); }, { disabled: !editable }),
       fixed
         ? num('price', 0.001, 'z. B. 1,749', 'Fester Spritpreis in Euro pro Liter')
-        : h('span', { class: 'field-hint' }, `${FUELS[d.fuel]?.label || ''} gerade ${fmtPrice(price)} je Liter, ${live ? 'Tankstellen an eurer Strecke' : 'Preis der Gruppe'}`)),
-    field('Verschleiß (ct/km)', num('extraPerKm', 0.5, '0', 'Verschleiß in Cent pro Kilometer'), withExtra ? 'Reifen, Wartung, Wertverlust. Kann leer bleiben.' : 'Wird in dieser Gruppe nicht abgerechnet (Einstellungen, Aufteilung)'),
+        : h('span', { class: 'field-hint' }, `${FUELS[d.fuel]?.label || 'Sprit'} kostet gerade ${fmtPrice(price)} pro Liter (${live ? 'Tankstellen an eurer Strecke' : 'Preis der Gruppe'}).`)),
+    field('Verschleiß (ct/km)', num('extraPerKm', 0.5, '0', 'Verschleiß in Cent pro Kilometer'), withExtra ? 'Für Reifen, Wartung und Wertverlust. Das Feld kann leer bleiben.' : 'Wird in dieser Gruppe nicht abgerechnet (siehe „Aufteilung“ in den Einstellungen).'),
     car.consumption > 0 ? h('div', { class: 'calc-box' },
       h('div', { class: 'calc-title' }, 'So wird gerechnet'),
       h('div', { class: 'calc-grid' },
         h('span', {}, `Sprit: ${dec(car.consumption)} l × ${fmtPrice(price)}/l ÷ 100`), h('strong', {}, `${dec(fuelCt)} ct/km`),
         withExtra ? [h('span', {}, 'Verschleiß'), h('strong', {}, `${dec(car.extraPerKm)} ct/km`)] : null,
-        h('span', { class: 'calc-sum' }, 'Je Kilometer'), h('strong', { class: 'calc-sum' }, `${dec(total)} ct`)),
-      sample ? h('p', {}, `Eure Strecke ab ${sample.from}: ${dec(sample.km)} km, etwa ${fmtEuro((sample.km * total) / 100)} je Fahrt.`) : null) : null,
+        h('span', { class: 'calc-sum' }, 'Pro Kilometer'), h('strong', { class: 'calc-sum' }, `${dec(total)} ct`)),
+      sample ? h('p', {}, `Eure Strecke ab ${sample.from}: ${dec(sample.km)} km, etwa ${fmtEuro((sample.km * total) / 100)} pro Fahrt.`) : null) : null,
     editable ? btn('Speichern', { kind: 'primary', full: true, onClick: save }) : null,
     editable && existing?.own && pid !== state.defaultDriver
-      ? btn('Kein eigenes Auto', { kind: 'plain', full: true, onClick: () => attempt(() => setDriverInfo(pid, { car: null })).then((ok) => { if (ok) { carDraft.pid = null; onSaved?.(); } }) }) : null,
+      ? btn('Eigenes Auto entfernen', { kind: 'plain', full: true, onClick: () => attempt(() => setDriverInfo(pid, { car: null })).then((ok) => { if (ok) { carDraft.pid = null; onSaved?.(); } }) }) : null,
     note('Gilt für diese und alle kommenden Wochen, wenn mit diesem Auto gefahren wird. Abgeschlossene Wochen bleiben, wie sie abgerechnet wurden.'));
 }
 
@@ -233,7 +231,7 @@ registerSheet('car', ({ pid }) => {
     title: mine ? 'Dein Auto' : `Auto von ${p.name}`,
     body: [
       main ? null : list(switchRow({ title: mine ? 'Ich kann fahren' : 'Kann auch fahren', sub: 'Fällt der Fahrer aus, fragt die App nach', checked: can, disabled: !(mine || isAdmin()), onChange: (v) => attempt(() => setDriverInfo(pid, { drives: v })) })),
-      can || carOf(p, state) ? carEditor(pid, { onSaved: backSheet }) : note(`Wenn ${mine ? 'du' : p.name} fahren ${mine ? 'kannst' : 'kann'}, steht hier das Auto. Damit wird gerechnet, sobald ${mine ? 'du fährst' : `${p.name} fährt`}.`),
+      can || carOf(p, state) ? carEditor(pid, { onSaved: backSheet }) : note(`Wenn ${mine ? 'du fahren kannst, trägst du hier dein Auto ein' : `${p.name} fahren kann, trägst du hier das Auto ein`}. Damit rechnet die App, sobald ${mine ? 'du fährst' : `${p.name} fährt`}.`),
     ],
   });
 });
@@ -247,7 +245,7 @@ registerSheet('person', ({ pid }) => {
   let name = p.name;
   return sheet({
     tone: 'blue',
-    hero: h('div', { class: 'me-hero' }, avatar(pid, 88, { cls: 'white-ring' }), h('div', {}, h('h1', { class: p.name.length > 11 ? 'long' : '' }, p.name), h('p', {}, claim ? 'hat die App' : inGroup() ? 'ohne App, du trägst ein' : shortLabel(p.address?.label) || 'Adresse fehlt noch'))),
+    hero: h('div', { class: 'me-hero' }, avatar(pid, 88, { cls: 'white-ring' }), h('div', {}, h('h1', { class: p.name.length > 11 ? 'long' : '' }, p.name), h('p', {}, claim ? 'hat die App' : inGroup() ? 'ohne App, du trägst alles ein' : shortLabel(p.address?.label) || 'Adresse fehlt noch'))),
     body: [
       section(`An welchen Tagen fährt ${p.name}?`, dayButtons(p, true)),
       inGroup() && !claim ? btn(`${p.name} einladen`, { kind: 'primary', full: true, ic: 'share', onClick: () => openSheet('invite-one', { pid }) }) : null,
@@ -269,11 +267,11 @@ const add = { name: '' };
 registerSheet('add-person', () => {
   const save = () => {
     const name = add.name.trim();
-    if (!name) { toast('Bitte einen Namen eintragen', 'error'); return; }
-    attempt(() => { addPerson(name); add.name = ''; toast(`${name} ist dabei`, 'ok'); backSheet(); });
+    if (!name) { toast('Bitte trage einen Namen ein.', 'error'); return; }
+    attempt(() => { addPerson(name); add.name = ''; toast(`${name} ist dabei.`, 'ok'); backSheet(); });
   };
   return sheet({
-    title: 'Wer fährt noch mit?', sub: 'Die Person braucht keine App: Du trägst für sie ein und kannst sie später einladen.',
+    title: 'Wer fährt noch mit?', sub: 'Die Person braucht keine App. Du trägst alles für sie ein und kannst sie später einladen.',
     body: h('form', { onsubmit: (e) => { e.preventDefault(); save(); } },
       field('Name', h('input', { type: 'text', value: add.name, placeholder: 'z. B. Tom', autocomplete: 'off', 'data-focus-key': 'add-name', 'data-autofocus': '', oninput: (e) => { add.name = e.target.value; } }))),
     foot: btn('Hinzufügen', { kind: 'primary', full: true, onClick: save }),
@@ -292,11 +290,11 @@ registerSheet('invite', () => {
     hero: [landscape({ trees: false }), h('div', { class: 'invite' },
       qrCode(link, { onReady: rerender }),
       h('button', { type: 'button', class: 'code', 'aria-label': `Code ${code || ''} kopieren`, onclick: () => code && copyText(code, 'Code kopiert') }, code || '…'),
-      h('p', {}, 'QR-Code scannen oder den Code in der App eingeben.'),
-      btn('Link schicken', { kind: 'yellow', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Spritfair', text: `Komm in unsere Fahrgemeinschaft „${groupName()}“. Code: ${code}`, url: link }) }))],
+      h('p', {}, 'Einfach den QR-Code scannen oder den Code in der App eingeben.'),
+      btn('Link schicken', { kind: 'yellow', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Spritfair', text: `Komm in unsere Fahrgemeinschaft „${groupName()}“! Dein Code: ${code}`, url: link }) }))],
     body: [
       open.length ? section('Persönlich einladen', list(...open.map((p) => row({ lead: avatar(p.id, 44, { markApp: true }), title: p.name, sub: 'noch ohne App', onClick: () => openSheet('invite-one', { pid: p.id }) })))) : null,
-      list(row({ lead: lead('user-plus'), title: 'Jemand hat keine App?', sub: 'Mitfahrer nur eintragen', onClick: () => openSheet('add-person') })),
+      list(row({ lead: lead('user-plus'), title: 'Jemand hat keine App?', sub: 'Trage die Person einfach selbst ein', onClick: () => openSheet('add-person') })),
       btn('Neuen Code erstellen', { kind: 'plain', full: true, onClick: () => { if (confirm('Neuen Link und Code erstellen? Die alten funktionieren dann nicht mehr.')) attempt(renewInvite); } }),
     ],
   });
@@ -310,7 +308,7 @@ registerSheet('invite-one', ({ pid }) => {
     tone: 'blue', title: `${p.name}, steig ein!`, sub: groupName(),
     hero: [landscape({ trees: false }), h('div', { class: 'invite' },
       qrCode(link, { onReady: rerender }),
-      h('p', {}, `Dieser Link gehört nur ${p.name}. Wer ihn öffnet, bestätigt nur noch.`),
+      h('p', {}, `Dieser Link ist nur für ${p.name}. Nach dem Öffnen reicht eine kurze Bestätigung.`),
       btn('Link schicken', { kind: 'yellow', full: true, ic: 'share', disabled: !link, onClick: () => shareText({ title: 'Spritfair', text: `Hi ${p.name}, hier ist dein Platz in „${groupName()}“:`, url: link }) }),
       btn('Link kopieren', { kind: 'glass', full: true, ic: 'copy', disabled: !link, onClick: () => copyText(link, 'Link kopiert') }))],
   });

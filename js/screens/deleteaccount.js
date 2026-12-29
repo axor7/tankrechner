@@ -1,5 +1,5 @@
 // Fenster „Konto löschen“ (openSheet('delete-account')).
-import { update } from '../state.js';
+import { update, rerender } from '../state.js';
 import { myEmail, isGuest, signOut, localHasData } from '../account.js';
 import { deleteTexts, DELETE_WARNING, needsPassword, reallyDelete, deleteAccount } from '../deleteaccount.js';
 import { h, section, btn, note, field, registerSheet, onLeave, sheet, closeSheet, attempt, toast } from '../kit.js';
@@ -8,7 +8,6 @@ import { h, section, btn, note, field, registerSheet, onLeave, sheet, closeSheet
 export const deleteLabel = () => (isGuest() ? 'Meine Daten löschen' : 'Konto löschen');
 
 const form = { password: '', busy: false };
-const rerender = () => update(() => {});
 
 function submit() {
   if (form.busy) return;
@@ -31,7 +30,7 @@ registerSheet('delete-account', () => sheet({
     ...deleteTexts().map(([title, text]) => section(title, h('p', {}, text))),
     note(DELETE_WARNING),
     needsPassword() ? h('form', { id: 'delete-account', onsubmit: (e) => { e.preventDefault(); submit(); } },
-      field('Dein Passwort', h('input', { type: 'password', autocomplete: 'current-password', value: form.password, disabled: form.busy, 'data-focus-key': 'del-pw', oninput: (e) => { form.password = e.target.value; } }), 'Zur Sicherheit, damit niemand anderes dein Konto löscht.')) : null,
+      field('Dein Passwort', h('input', { type: 'password', autocomplete: 'current-password', value: form.password, disabled: form.busy, 'data-focus-key': 'del-pw', oninput: (e) => { form.password = e.target.value; } }), 'Zur Sicherheit, damit niemand anders dein Konto löscht.')) : null,
   ],
   foot: btn(form.busy ? 'Wird gelöscht …' : isGuest() ? 'Alles endgültig löschen' : 'Konto endgültig löschen', { kind: 'danger', full: true, disabled: form.busy, onClick: submit }),
 }));

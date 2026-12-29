@@ -45,7 +45,7 @@ let pendingAccount = {};  // meine Angaben, die noch nicht beim Server sind
 
 const onStatus = (kind) => (s, error) => {
   syncStatus[kind] = s;
-  if (error?.denied || (error && error.message !== NO_NET && hasUnsent())) toast(`Konnte nicht gespeichert werden: ${error.message}`, 'error');
+  if (error?.denied || (error && error.message !== NO_NET && hasUnsent())) toast(`Deine Änderung konnte nicht gespeichert werden: ${error.message}`, 'error');
   document.dispatchEvent(new CustomEvent('sync-status'));
 };
 
@@ -307,7 +307,7 @@ export async function removeMember(userId) {
   const gid = meta.groupId;
   const code = (await cloud.groupInfo(gid)).invite_code;
   await cloud.removeMember(gid, userId);
-  log(`${m?.display_name || 'Mitglied'} aus der Fahrgemeinschaft entfernt`);
+  log(`${m?.display_name || 'Mitglied'} aus der Gruppe entfernt`);
   // Mit dem alten Code käme die Person wieder herein. Der Server erneuert ihn selbst – ältere Datenbanken (setup.sql) noch nicht.
   if ((await cloud.groupInfo(gid)).invite_code === code) await cloud.renewInvite(gid);
   toast('Entfernt. Der alte Einladungscode gilt nicht mehr.', 'ok');
@@ -317,7 +317,7 @@ export async function removeMember(userId) {
 export async function renewInvite() {
   const code = await cloud.renewInvite(meta.groupId);
   info = { ...info, invite_code: code };
-  log('Neuen Einladungslink erstellt (alter Link ungültig)');
+  log('hat einen neuen Einladungslink erstellt (der alte gilt nicht mehr)');
   changed();
 }
 
@@ -446,7 +446,7 @@ async function refreshGroupDetails() {
     if (mine) { meta.groupName = mine.name; meta.personId = mine.personId; meta.role = mine.role; store(META_KEY, meta); }
   } catch (e) {
     if (meta.groupId === gid && /0 rows|JSON object requested/i.test(e.message)) {
-      toast('Du bist nicht mehr Mitglied dieser Fahrgemeinschaft', 'error');
+      toast('Du bist nicht mehr Mitglied dieser Gruppe.', 'error');
       await groupGone(gid);
     }
   }
@@ -551,7 +551,7 @@ export async function leaveGroup(gid = meta.groupId) {
   // Es muss immer jemand Admin bleiben
   if (mine?.role === 'admin' && others.length && !others.some((m) => m.role === 'admin')) await cloud.setRole(gid, others[0].user_id, 'admin');
   if (gid === meta.groupId) await settleCurrent();
-  await cloud.addLog(gid, myName(), 'hat die Fahrgemeinschaft verlassen');
+  await cloud.addLog(gid, myName(), 'hat die Gruppe verlassen');
   if (gid === meta.groupId) sync.stop();
   await cloud.leaveGroup(gid);
   await groupGone(gid);
@@ -580,7 +580,7 @@ export function groupSetupDone() {
  */
 export async function createGroup(name, { fromLocal = false } = {}) {
   if (!user || isGuest()) throw new Error('Dafür brauchst du ein Konto.');
-  if (fromLocal && inGroup()) throw new Error('Hochladen geht nur von „Auf diesem Gerät“ aus.');
+  if (fromLocal && inGroup()) throw new Error('Hochladen kannst du nur die Gruppe „Auf diesem Gerät“.');
   const base = fromLocal ? structuredClone(sharedData(state)) : freshGroupData();
   const me = base.persons.find((p) => p.id === base.defaultDriver) || base.persons[0];
   if (me && (me.name === 'Ich' || !me.name)) me.name = myName();
@@ -588,7 +588,7 @@ export async function createGroup(name, { fromLocal = false } = {}) {
   groups = await cloud.myGroups().catch(() => [...groups, { id: g.id, name: g.name, personId: me?.id, role: 'admin' }]);
   if (fromLocal) store(BACKUP_KEY, null); // liegt jetzt online – nicht doppelt behalten
   await switchGroup({ id: g.id, name: g.name, personId: me?.id, role: 'admin' }, { keepLocal: fromLocal, fresh: !fromLocal });
-  log(fromLocal ? `hat die Fahrgemeinschaft „${g.name}“ mit den Daten von diesem Gerät erstellt` : `hat die Fahrgemeinschaft „${g.name}“ erstellt`);
+  log(fromLocal ? `hat die Gruppe „${g.name}“ mit den Daten von diesem Gerät erstellt` : `hat die Gruppe „${g.name}“ erstellt`);
   return g;
 }
 
@@ -636,15 +636,15 @@ async function doJoin(join) {
   forgetJoin();
   groups = await cloud.myGroups();
   const mine = groups.find((x) => x.id === g.id);
-  if (inGroup() && meta.groupId === g.id) toast(`Du bist schon in „${g.name}“`);
+  if (inGroup() && meta.groupId === g.id) toast(`Du bist schon in der Gruppe „${g.name}“.`);
   else await switchGroup({ id: g.id, name: g.name, personId: mine?.personId || null, role: mine?.role || 'member' });
   if (pid && !meta.personId && !claims().has(pid)) {
     claimOffer = pid;
     try { sessionStorage.setItem('tankrechner:claim', pid); } catch { /* egal */ }
   }
-  if (!mine?.personId) log('ist der Fahrgemeinschaft beigetreten');
+  if (!mine?.personId) log('ist der Gruppe beigetreten');
   update((s) => { s.ui.welcomeDone = true; s.ui.screen = 'rides'; });
-  toast(`Willkommen in „${g.name}“!`, 'ok');
+  toast(`Willkommen in der Gruppe „${g.name}“!`, 'ok');
   changed();
 }
 
@@ -703,11 +703,11 @@ export async function continueAsGuest() {
 /** Zur Anmeldeseite von Google. Zurück geht es in initAccount(). */
 export async function goToGoogle() { location.assign(await googleStart()); }
 
-const keepSeat = (what) => `Für ${what} gibt es schon ein Konto. Wähle etwas anderes, dann bleibt dein Platz hier erhalten.`;
+const keepSeat = (what) => `${what} gibt es schon ein Konto bei Spritfair. Melde dich anders an, dann bleibt dein Platz hier erhalten.`;
 
 export async function signUp(name, email, password) {
   if (isGuest()) {
-    try { user = await cloud.guestToAccount(email.trim(), password); } catch (e) { throw e.code === 'email_exists' && inGroup() ? new Error(keepSeat('diese E-Mail')) : e; }
+    try { user = await cloud.guestToAccount(email.trim(), password); } catch (e) { throw e.code === 'email_exists' && inGroup() ? new Error(keepSeat('Zu dieser E-Mail-Adresse')) : e; }
     if (name.trim()) saveAccountData({ name: name.trim() });
     changed();
     return;
@@ -757,7 +757,7 @@ async function finishGoogle({ token, nonce, firstName }) {
         return;
       } catch (e) {
         if (!taken(e)) throw e;
-        if (meta.groupId) throw new Error(keepSeat('dieses Google-Konto'));
+        if (meta.groupId) throw new Error(keepSeat('Zu diesem Google-Konto'));
       } // ohne Gruppe ist nichts zu verlieren: im vorhandenen Konto anmelden
     }
     user = await cloud.signInWithGoogle({ token, nonce });
@@ -819,7 +819,7 @@ export async function initAccount() {
       if (user && inGroup()) seedAccount(); // die Liste der Gruppen kommt schon mit den Angaben zur offenen Gruppe
       else if (user) cloud.myGroups().then((g) => { groups = g; seedAccount(); changed(); }).catch(() => {});
     } catch (e) {
-      if (!inGroup()) toast(`Fahrgemeinschaft nicht erreichbar: ${e.message}`, 'error'); // sonst steht oben ein Hinweis
+      if (!inGroup()) toast(`Die Gruppe ist gerade nicht erreichbar: ${e.message}`, 'error'); // sonst steht oben ein Hinweis
     }
   }
   if (!user) seedAccount();

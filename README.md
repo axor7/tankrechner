@@ -15,16 +15,16 @@ Handy: vier Bereiche unten, in der Mitte **+** zum Eintragen · Tablet hoch: „
 | Bereich | Frage | Inhalt |
 |---|---|---|
 | **Fahrt** | Wann geht es los? | Die nächste Fahrt als Straße: Uhrzeit, Halte, wer wo einsteigt, dein Anteil; Hin/Zurück umschalten. Fahrer: **Losfahren** (öffnet Google Maps mit allen Halten) und **Bin da** (Nachricht an den nächsten Mitfahrer). Alle: **Ich kann nicht**. Hinweise nur, wenn man etwas tun kann (Fahrer fällt aus, Sperrung auf eurer Strecke, Umleitung). Tag antippen = alles zu diesem Tag |
-| **Woche** | Wer fährt wann mit? | Ein Kreis je Person und Tag, Antippen trägt ein oder aus, ein halber Kreis fährt nur hin oder nur zurück; vorige und nächste Wochen, dein Teil je Tag, „Länger weg“, „Dein Rhythmus“ |
-| **Kasse** | Wer gibt wem was? | Ein Betrag, darunter die Spuren der Personen. Antippen → einzelne Wochen auswählen, bar / PayPal (der Betrag wird dabei kopiert, weil die PayPal-App ihn aus dem Link oft nicht übernimmt) / Überweisung, **Ist bezahlt**, Text zum Erinnern; gemeldete Zahlungen bestätigen; „Bezahlt und erledigt“ |
+| **Woche** | Wer fährt wann mit? | Ein Kreis je Person und Tag, Antippen trägt ein oder aus, ein halber Kreis fährt nur hin oder nur zurück; vorige und nächste Wochen mit den Pfeilen oder durch Wischen, dein Teil je Tag, „Länger weg“, „Dein Rhythmus“ |
+| **Kasse** | Wer gibt wem was? | Ein Betrag, darunter die Spuren der Personen. Antippen → einzelne Wochen auswählen, bar / PayPal (der Betrag wird dabei kopiert, weil die PayPal-App ihn aus dem Link oft nicht übernimmt) / Überweisung, **Ich habe bezahlt** / **Als bezahlt markieren**, Erinnerungstext; gemeldete Zahlungen bestätigen; „Bezahlt und erledigt“ |
 | **Gruppe** | Wer und wie? | Karte mit der Strecke, Mitfahrer (antippen = Rhythmus, Abwesenheit, Auto, einladen), Spritpreis, Ferien und Feiertage; Zahnrad = **Einstellungen**: Wer fährt, Uhrzeiten, Abholreihenfolge, Ferien und Feiertage, Spritpreis, Autos, Aufteilung, Rechte, Verlauf, Daten und Infos. Name der Gruppe antippen = wechseln, neu, beitreten |
-| **+** | Was gibt’s? | Ich kann nicht, Extra-Fahrt, Fahrt ausrechnen, Geld bekommen |
+| **+** | Was gibt’s? | Ich kann nicht, Extrafahrt, Kosten ausrechnen, Geld bekommen |
 
 Das eigene Profil (Tage, Rhythmus, Länger weg, Auto, PayPal, Adresse, Name, Konto) öffnet der eigene Kreis oben rechts.
 
-**Strecke** (aus „Gruppe“) ist die Seite mit der großen Karte: Hin-/Rückfahrt, Halte in Reihenfolge (Admins: „Ändern“ für Ziel, Start und Reihenfolge), **Eigener Weg** (Admins: „Weg ändern“ → auf der Karte auf die gewünschte Straße tippen → „Hier lang fahren“; Wegpunkte gelten ab heute je Richtung, lassen sich verschieben und löschen; ein Tipp wird auf die nächste richtige Straße gesetzt und nach ihr benannt. Strecken mit eigenen Wegpunkten rechnet Valhalla, weil OSRM z. B. Straßen mit Gewichtsgrenze unter 2 t auslässt und dann kurz vor dem Wegpunkt wendet), Sperrungen mit Ausweichrouten, Baustellen.
+**Strecke** (aus „Gruppe“) ist die Seite mit der großen Karte: Hin-/Rückfahrt, Halte in Reihenfolge (Admins: „Ändern“ für Ziel, Start und Reihenfolge), **Eigener Weg** (Admins: „Weg ändern“ → auf der Karte auf die gewünschte Straße tippen → „Hier entlangfahren“; Wegpunkte gelten ab heute je Richtung, lassen sich verschieben und löschen; ein Tipp wird auf die nächste richtige Straße gesetzt und nach ihr benannt. Strecken mit eigenen Wegpunkten rechnet Valhalla, weil OSRM z. B. Straßen mit Gewichtsgrenze unter 2 t auslässt und dann kurz vor dem Wegpunkt wendet), Sperrungen mit Umleitungen, Baustellen.
 
-**Weg einer einzelnen Fahrt** (Seite eines Tages, Admins): „Weg für diese Fahrt ändern“ → auf der kleinen Karte tippen → „Hier lang fahren (nur diese Fahrt)“ – auch rückwirkend; eigene Punkte verschieben oder löschen, allgemeine Wegpunkte mit „Hier nicht“ für diesen Tag aussetzen. Kosten und km werden neu berechnet.
+**Weg einer einzelnen Fahrt** (Seite eines Tages, Admins): „Weg für diese Fahrt ändern“ → auf der kleinen Karte tippen → „Hier entlangfahren (nur diese Fahrt)“ – auch rückwirkend; eigene Punkte verschieben oder löschen, allgemeine Wegpunkte mit „Auslassen“ für diesen Tag aussetzen. Kosten und km werden neu berechnet.
 
 ### Allein anfangen, später gemeinsam
 
@@ -47,7 +47,7 @@ Das eigene Profil (Tage, Rhythmus, Länger weg, Auto, PayPal, Adresse, Name, Kon
 Drei Bausteine – gleich für Schüler, Azubis und Arbeitnehmer, für Mitfahrer und Fahrer:
 - **Rhythmus:** *Immer* (feste Wochentage, hin/zurück), *Bestimmte Wochen* (jede 2. Woche, z. B. Wechselschicht – oder Wochen antippen, z. B. Blockunterricht), *Nach Absprache* (kein fester Plan, jede Fahrt einzeln).
 - **Abwesend:** Urlaub oder anderer Grund, von–bis. „Krank“ gibt es bewusst nicht (Gesundheitsangabe), alte Einträge damit erscheinen als „Abwesend“. Wer abwesend ist, zahlt nichts. Ist der Fahrer abwesend, fallen seine Fahrten aus – wer fahren kann, wird unter „Fahrt“ gefragt: **„Übernimmst du?“**. Mit eigenem Auto rechnet die App an diesen Tagen mit dessen Verbrauch und Kraftstoff.
-- **Fahrfreie Zeiten der Gruppe:** Schulferien und gesetzliche Feiertage (OpenHolidays) als Schalter, dazu eigene Zeiträume (z. B. Betriebsferien). Startwerte je Gruppenart: Schule/Ausbildung = Ferien + Feiertage, Arbeit = nur Feiertage. Das Bundesland erkennt die App aus dem Ziel; es lässt sich unter „Fahrfrei“ ändern. Ein neues Bundesland gilt ab heute, vergangene Wochen bleiben gleich.
+- **Freie Tage der Gruppe:** Schulferien und gesetzliche Feiertage (OpenHolidays) als Schalter, dazu eigene Zeiträume (z. B. Betriebsferien). Startwerte je Gruppenart: Schule/Ausbildung = Ferien + Feiertage, Arbeit = nur Feiertage. Das Bundesland erkennt die App aus dem Ziel; es lässt sich unter „Fahrfrei“ ändern. Ein neues Bundesland gilt ab heute, vergangene Wochen bleiben gleich.
 
 Reihenfolge (die jüngere Angabe gewinnt): einzeln eingetragener Tag · Abwesenheit · fahrfreie Zeit · Rhythmus. Trägt sich jemand in den Ferien für einen Tag ein, fährt er.
 
@@ -59,9 +59,9 @@ Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, e
 
 ### Unterwegs
 
-- **Sperrungen umfahren:** Führt eure Route durch eine gemeldete Sperrung (Autobahn GmbH), steht oben unter „Fahrt“ ein roter Hinweis (nur für Admins und nur, wenn eure Route wirklich hindurchführt – geprüft wird Strecke und Fahrtrichtung). Auf „Strecke“: **„Ausweichroute wählen“** (Valhalla meidet die Sperrung, jede Variante wird als komplette Fahrt nachgerechnet) → Vorschlag antippen, Zeitraum prüfen → „Diese Route fahren“. Später: Zeitraum ändern, „Wieder normal“ oder ganz löschen. Mitfahrer sehen nur „Rückfahrt mit Umleitung über …“.
+- **Sperrungen umfahren:** Führt eure Route durch eine gemeldete Sperrung (Autobahn GmbH), steht oben unter „Fahrt“ ein roter Hinweis (nur für Admins und nur, wenn eure Route wirklich hindurchführt – geprüft wird Strecke und Fahrtrichtung). Auf „Strecke“: **„Umleitung wählen“** (Valhalla meidet die Sperrung, jede Variante wird als komplette Fahrt nachgerechnet) → Vorschlag antippen, Zeitraum prüfen → „Diese Umleitung fahren“. Später: Zeitraum ändern, „Normale Strecke“ oder ganz löschen. Mitfahrer sehen nur „Rückfahrt mit Umleitung über …“.
 - **Wie aktuell?** Auf „Strecke“ steht „Sperrungen & Baustellen: Stand 14:32 Uhr · Aktualisieren“ (orange, wenn älter als 30 Minuten). Bei offener App wird von selbst alle 15 Minuten neu geladen und sofort, wenn man in die App zurückkommt (Admins immer, alle anderen auf „Strecke“). Klappt das Laden nicht, steht das rot da (und für Admins oben unter „Fahrt“) – nach einem Fehler wird schon nach 2 Minuten erneut versucht. Bei geschlossener App wird nichts geprüft.
-- **Fahrt ausrechnen** (über das Plus): Strecke als Linie – Von (vorausgefüllt mit der eigenen Adresse), optional Zwischenstopps, Nach, Tauschen; zuletzt benutzte Ziele zum Antippen; hin und zurück, teilen durch n Personen, **Nebenkosten ein/aus** (eigener ct/km-Wert möglich) → Ergebnis-Karte mit Betrag (pro Person), Strecke, Fahrzeit, Liter, Sprit/Nebenkosten/Gesamt und **Teilen** (z. B. in WhatsApp). An der Abrechnung und der Einstellung der Gruppe ändert sich nichts.
+- **Kosten ausrechnen** (über das Plus): Strecke als Linie – Von (vorausgefüllt mit der eigenen Adresse), optional Zwischenhalte, Nach, Tauschen; zuletzt benutzte Ziele zum Antippen; hin und zurück, teilen durch n Personen, **Verschleiß ein/aus** (eigener ct/km-Wert möglich) → Ergebnis-Karte mit Betrag (pro Person), Strecke, Fahrzeit, Liter, Sprit/Verschleiß/Gesamt und **Teilen** (z. B. in WhatsApp). An der Abrechnung und der Einstellung der Gruppe ändert sich nichts.
 
 ### Wie die App rechnet
 
@@ -71,7 +71,7 @@ Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, e
 - Jede Woche wird nur unter denen aufgeteilt, die in dieser Woche wirklich mitgefahren sind
 - Auto: immer das des Fahrers dieser Fahrt – Verbrauch, Kraftstoff, Verschleiß (ct/km) und auf Wunsch ein fester Spritpreis kommen aus seinem Profil („Ich → Mein Auto“); ohne festen Preis gilt der automatische Preis für diesen Kraftstoff (Tankstellen an der Strecke bzw. Preis der Gruppe). Wer fahren kann, aber kein Auto eingetragen hat, fährt rechnerisch mit dem Auto des Hauptfahrers
 - Kosten je km = Verbrauch × Spritpreis + Verschleiß (z. B. 5,1 l × 1,649 €/l = 8,4 ct + 6 ct = 14,4 ct/km); Änderungen am Auto gelten für die laufende und alle kommenden Wochen
-- Umleitungen und eigene Wegpunkte („hier lang fahren“) sind zusätzliche Punkte der Route (je Richtung, mit Zeitraum oder nur für einen Tag); den Umweg zahlen die, die auf diesem Stück im Auto sitzen – bewusst auch rückwirkend für den gewählten Zeitraum
+- Umleitungen und eigene Wegpunkte („Hier entlangfahren“) sind zusätzliche Punkte der Route (je Richtung, mit Zeitraum oder nur für einen Tag); den Umweg zahlen die, die auf diesem Stück im Auto sitzen – bewusst auch rückwirkend für den gewählten Zeitraum
 - Nichts sonst wirkt rückwirkend: Rhythmus, Fahrer-Plan, Ferien/Feiertage an/aus und Entfernen gelten ab heute; Rückfahrt an/aus, Adressen, Autos und Preise ab der laufenden Woche; geplante Fahrten werden erst ab dem Tag fällig
 - Abgeschlossene Wochen werden mit ihren Werten eingefroren, sobald ein Admin die App offen hat, und immer **vor** der ersten Änderung eines Admins. Wer die Gruppe verlässt, zählt bis zu diesem Tag weiter mit
 - „ca.“ vor einem Betrag heißt: Kilometer (noch) geschätzt. Fehlende Strecken lädt die App nach, auch für ältere Wochen
@@ -216,17 +216,17 @@ js/legal.js           Adressen von Impressum und Datenschutz; leer = keine Links
 js/typing.js          Zeichnet eine Seite erst neu, wenn gerade niemand darin tippt
 js/back.js            Zurück-Taste und Zurück-Wischen: eine Seite zurück, erst dann App verlassen
 js/plan.js            Texte zu Tagen, Rhythmus, Abwesenheit, Abholzeiten, fehlende Fahrer
-js/engine.js          Routen, Ausweichrouten, Sperrungen & Baustellen (inkl. „betrifft uns wirklich?“), Ferien laden, Daten sichern/laden
+js/engine.js          Routen, Umleitungen, Sperrungen & Baustellen (inkl. „betrifft uns wirklich?“), Ferien laden, Daten sichern/laden
 js/fuel.js            Spritpreis: Tankstellen an der Strecke, automatisch aktualisieren, beste Tankzeit
 js/screens/ride.js    Fahrt: nächste Fahrt als Straße, Hinweise, Losfahren, Bin da
 js/screens/week.js    Woche: Kreise je Person und Tag
 js/screens/money.js   Kasse: Betrag, Spuren, bezahlen, bestätigen, Verlauf
 js/screens/group.js   Gruppe: Karte, Mitfahrer, Einstellungen, Rechte, Einladen, Verlauf, Daten und Infos
-js/screens/enter.js   Plus: Ich kann nicht, Extra-Fahrt, Geld bekommen
+js/screens/enter.js   Plus: Ich kann nicht, Extrafahrt, Geld bekommen
 js/screens/day.js     Ein Tag: wer fährt mit, Karte, Weg für diese Fahrt; Rhythmus und Abwesenheit
 js/screens/costs.js   Wer zahlt was auf dieser Fahrt
 js/screens/people.js  Eigenes Profil, andere Personen, Autos
-js/screens/tripcalc.js Fahrt ausrechnen
+js/screens/tripcalc.js Kosten ausrechnen
 js/screens/route.js   Strecke: Hin/Zurück, Sperrung & Umleitung, Halte und Reihenfolge, Baustellen
 js/screens/signin.js  Anmelden, Registrieren, Beitreten, Konto
 js/screens/deleteaccount.js Fenster „Konto löschen“
@@ -248,7 +248,7 @@ js/konto-loeschen.js  Webseite `konto-loeschen.html` (Konto löschen ohne App)
 js/cloud.js           Supabase-Anbindung
 js/pay.js             PayPal.me-Links und Nachrichten (getestet)
 js/slim.js            Routen klein speichern: überflüssige Kartenpunkte weglassen (getestet)
-js/detours.js         Ausweichrouten: Sperrung meiden (Valhalla), nachrechnen (OSRM), aussortieren (getestet)
+js/detours.js         Umleitungen: Sperrung meiden (Valhalla), nachrechnen (OSRM), aussortieren (getestet)
 js/traffic.js         Sperrungen & Baustellen (Autobahn GmbH): Zeiten, Strecke und Fahrtrichtung zuordnen (getestet)
 js/platform.js        Unterschiede zwischen Website und App (Links, Zurück-Taste, Datei speichern, Version)
 js/qr.js, address.js, map.js, api.js, state.js, icons.js, ui.js, version.js, example.js, fueltimes.js

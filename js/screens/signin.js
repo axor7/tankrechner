@@ -28,7 +28,7 @@ export function signInWays() {
 
 /** Abmelden – ohne Konto erst nach einer Warnung, weil der Platz danach frei ist. */
 export function askSignOut() {
-  if (isGuest() && inGroup() && !confirm('Du hast kein Konto. Nach dem Abmelden ist dein Platz frei, und du brauchst eine neue Einladung. Dein Name und deine Adresse bleiben in der Gruppe stehen. Sollen sie weg, tippe stattdessen auf „Meine Daten löschen“. Trotzdem abmelden?')) return;
+  if (isGuest() && inGroup() && !confirm('Du hast kein Konto. Nach dem Abmelden ist dein Platz frei, und du brauchst eine neue Einladung. Dein Name und deine Adresse bleiben in der Gruppe stehen. Wenn du das nicht möchtest, tippe stattdessen auf „Meine Daten löschen“. Trotzdem abmelden?')) return;
   closeSheet();
   attempt(signOut);
 }
@@ -39,7 +39,7 @@ export function accountRows() {
   const deleteRow = row({ title: deleteLabel(), tone: 'bad', onClick: () => openSheet('delete-account') });
   if (isGuest()) {
     return section(null, list(row({ title: 'Konto anlegen', sub: 'Dein Platz und deine Einträge bleiben', onClick: () => openFlow('register') }), signOutRow, deleteRow),
-      { foot: 'Du bist ohne Konto dabei. Dein Platz ist nur auf diesem Gerät gespeichert. Mit einem Konto kommst du auch von anderen Geräten hinein.' });
+      { foot: 'Du bist ohne Konto dabei. Dein Platz ist nur auf diesem Gerät gespeichert. Mit einem Konto kannst du dich auch auf anderen Geräten anmelden.' });
   }
   return list(
     ways()?.google && !hasGoogle() ? row({ title: 'Mit Google verbinden', sub: 'Danach meldest du dich ohne Passwort an', onClick: once(goToGoogle) }) : null,

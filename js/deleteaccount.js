@@ -4,8 +4,8 @@ import { signIn, signOut, storedUser, deleteOwnAccount } from './cloud.js';
 import { forgetRoutes } from './api.js';
 
 export const deleteTexts = (user = storedUser()) => [
-  ['Das wird gelöscht', `${user?.is_anonymous ? 'Deine Anmeldung auf diesem Gerät' : 'Dein Konto mit deiner E-Mail'}, dein Name, deine Adresse, dein PayPal-Name und der Name deines Autos. Gruppen, in denen du allein bist, verschwinden ganz.`],
-  ['Das bleibt in deinen Gruppen', 'Deine Fahrten und Zahlungen, damit die Abrechnung der anderen weiter stimmt. Dort steht dann „Gelöschtes Konto“, und statt deiner Adresse nur noch die ungefähre Gegend. Bist du der einzige Admin, übernimmt jemand anderes.'],
+  ['Das wird gelöscht', `${user?.is_anonymous ? 'Deine Anmeldung auf diesem Gerät' : 'Dein Konto mit deiner E-Mail-Adresse'}, dein Name, deine Adresse, dein PayPal-Name und der Name deines Autos. Gruppen, in denen du allein bist, verschwinden ganz.`],
+  ['Das bleibt in deinen Gruppen', 'Deine Fahrten und Zahlungen, damit die Abrechnung der anderen weiter stimmt. Dort steht dann „Gelöschtes Konto“ und statt deiner Adresse nur noch die ungefähre Gegend. Wenn du der einzige Admin bist, übernimmt jemand anders diese Rolle.'],
 ];
 export const DELETE_WARNING = 'Das geht sofort und lässt sich nicht rückgängig machen. Kläre offene Beträge am besten vorher.';
 

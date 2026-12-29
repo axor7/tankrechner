@@ -5,7 +5,7 @@ import { inGroup, isAdmin, myPersonId, updateProfile, log, saveAccountData, acco
 import { withPlanVersion, planFor, driverAt, mergePersons, paymentStates, withBefore } from './model.js';
 import { mondayOf, addDays, DIRECTIONS } from './calc.js';
 import { switched } from './holidays.js';
-import { fmtDate } from './ui.js';
+import { fmtDate, pickedWeeks } from './ui.js';
 import { applyPriceMode } from './fuel.js';
 
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -28,7 +28,7 @@ const weekStart = () => new Date(`${mondayOf(todayIso())}T00:00:00`).getTime();
 export function checkedPrice(value) {
   if (value == null || value === '') return null;
   const v = Number(value);
-  if (!(v >= 0.5 && v <= 4)) throw new Error('Bitte den Preis pro Liter prüfen, z. B. 1,75 €.');
+  if (!(v >= 0.5 && v <= 4)) throw new Error('Bitte prüfe den Preis pro Liter. Richtig ist zum Beispiel 1,75 €.');
   return v;
 }
 
@@ -48,7 +48,7 @@ function sharedPerson(s, pid) {
 /** An einem Tag an-/abmelden: patch = { hin?: bool, rueck?: bool } */
 export function setDay(pid, date, patch) {
   const at = Date.now();
-  const what = Object.entries(patch).map(([dir, v]) => `${dir === 'hin' ? 'Hin' : 'Zurück'}: ${v ? 'ja' : 'nein'}`).join(', ');
+  const what = Object.entries(patch).map(([dir, v]) => `${dir === 'hin' ? 'Hinfahrt' : 'Rückfahrt'} ${v ? 'ja' : 'nein'}`).join(', ');
   if (isMe(pid)) {
     updateProfile((d) => { d.days ||= {}; d.days[date] = { ...(d.days[date] || {}), ...patch, at }; });
   } else if (isAdmin()) {
@@ -61,7 +61,7 @@ export function setDay(pid, date, patch) {
 export function setDayOff(date, off) {
   if (!isAdmin()) deny();
   update((s) => { const day = (s.days[date] ||= {}); if (off) day.off = true; else delete day.off; });
-  log(`${dayText(date)} ${off ? 'als freier Tag markiert (keine Fahrt)' : 'wieder als Fahrtag'}`);
+  log(`${dayText(date)}: ${off ? 'freier Tag, keine Fahrt' : 'wieder ein normaler Fahrtag'}`);
 }
 
 /** Admin: anderer Fahrer an einem Tag. pid null: wieder wie im Fahrer-Plan. */
@@ -72,18 +72,18 @@ export function setDriver(date, dir, pid) {
     day.driver ||= {};
     if (pid && pid !== driverAt(s, date)) day.driver[dir] = pid; else delete day.driver[dir];
   });
-  log(`Fahrer am ${dayText(date)} (${dir === 'hin' ? 'Hin' : 'Zurück'}): ${pid ? nameOf(pid) : 'wie geplant'}`);
+  log(`Fahrer am ${dayText(date)} (${dir === 'hin' ? 'Hinfahrt' : 'Rückfahrt'}): ${pid ? nameOf(pid) : 'wie geplant'}`);
 }
 
 // ---------- Regelplan ----------
 
 const planText = (hin, rueck) => {
   const f = (a) => a.map((v, i) => (v ? WD[i] : null)).filter(Boolean).join(', ') || '–';
-  return f(hin) === f(rueck) ? f(hin) : `hin ${f(hin)} · zurück ${f(rueck)}`;
+  return f(hin) === f(rueck) ? f(hin) : `hin ${f(hin)}, zurück ${f(rueck)}`;
 };
 
 const RHYTHM_TEXT = (r = {}) => (r.mode === 'flex' ? 'nach Absprache'
-  : r.mode === 'weeks' ? (r.weeks?.length ? `${r.weeks.length} ausgewählte Wochen` : `jede ${r.every || 2}. Woche`) : 'jede Woche');
+  : r.mode === 'weeks' ? (r.weeks?.length ? pickedWeeks(r.weeks.length) : `jede ${r.every || 2}. Woche`) : 'jede Woche');
 
 /** Regelplan (Rhythmus) ändern – gilt ab heute, frühere Tage bleiben unverändert. rhythm: { mode, every, anchor, weeks } */
 export function setPlan(pid, hin, rueck, rhythm = {}) {
@@ -102,10 +102,14 @@ export function setPlan(pid, hin, rueck, rhythm = {}) {
 const ABS_TEXT = { vacation: 'Urlaub', other: 'abwesend' };
 const span = (from, until) => (until && until !== from ? `${fmtDate(from)} – ${fmtDate(until)}${until.slice(0, 4)}` : `${fmtDate(from)}${from.slice(0, 4)}`);
 
+function checkSpan(from, until) {
+  if (!from) throw new Error('Bitte trage bei „Von“ ein Datum ein.');
+  if (until && until < from) throw new Error('Das Datum bei „Bis“ liegt vor dem Datum bei „Von“.');
+}
+
 /** Abwesenheit eintragen: an diesen Tagen fährt die Person nicht (zahlt nichts); ist sie Fahrer, fallen ihre Fahrten aus. */
 export function addAbsence(pid, { from, until, reason = 'vacation' }) {
-  if (!from) throw new Error('Bitte angeben, ab wann.');
-  if (until && until < from) throw new Error('„Bis“ liegt vor „von“.');
+  checkSpan(from, until);
   const a = { id: uid(), from, until: until || from, reason: ABS_TEXT[reason] ? reason : 'other', at: Date.now() };
   if (isMe(pid)) updateProfile((d) => { d.absences = [...(d.absences || []), a]; });
   else if (isAdmin()) update((s) => { const p = sharedPerson(s, pid); p.absences = [...(p.absences || []), a]; });
@@ -151,7 +155,7 @@ export function volunteerDrive(pid, dates, on = true) {
       }
     });
   } else deny();
-  log(`${nameOf(pid)} ${on ? 'fährt' : 'fährt doch nicht'} als Fahrer: ${dates.map((d) => fmtDate(d)).join(', ')}`);
+  log(`${nameOf(pid)} ${on ? 'übernimmt das Steuer' : 'übernimmt das Steuer doch nicht'}: ${dates.map((d) => fmtDate(d)).join(', ')}`);
 }
 
 /** „Doch nicht fahren“: Zusage für diesen Tag zurücknehmen. Hat mich ein Admin eingetragen, kann ich als Mitfahrer nur ganz absagen. */
@@ -193,7 +197,7 @@ export function setDriverInfo(pid, { drives, car } = {}) {
     });
   }
   if (pid === me() && clean) saveAccountData({ car: { ...accountData().car, ...clean } });
-  if (drives !== undefined) log(`${nameOf(pid)} ${drives ? 'kann fahren' : 'fährt nicht selbst'}`);
+  if (drives !== undefined) log(`${nameOf(pid)} ${drives ? 'kann als Fahrer einspringen' : 'springt nicht mehr als Fahrer ein'}`);
   if (clean) log(`Auto von ${nameOf(pid)}: ${clean.name ? `${clean.name}, ` : ''}${String(clean.consumption).replace('.', ',')} l/100 km${clean.extraPerKm ? `, ${String(clean.extraPerKm).replace('.', ',')} ct/km` : ''}${clean.price ? `, ${clean.price.toFixed(3).replace('.', ',')} €/l` : ''}`);
 }
 
@@ -210,7 +214,7 @@ export function setDriverPlan(plan) {
     if (plan.id) s.defaultDriver = plan.id;
     else if (plan.ids?.length && !plan.ids.includes(s.defaultDriver)) s.defaultDriver = plan.ids.find(Boolean);
   });
-  const text = plan.mode === 'weekday' ? `je Wochentag (${plan.ids.map((id, i) => (id ? `${WD[i]} ${nameOf(id)}` : null)).filter(Boolean).join(', ')})`
+  const text = plan.mode === 'weekday' ? `nach Wochentag (${plan.ids.map((id, i) => (id ? `${WD[i]} ${nameOf(id)}` : null)).filter(Boolean).join(', ')})`
     : plan.mode === 'rotate' ? `wochenweise abwechselnd: ${plan.ids.map(nameOf).join(' → ')}` : nameOf(plan.id);
   log(`Fahrer ab ${fmtDate(today)}: ${text}`);
 }
@@ -219,18 +223,17 @@ export function setDriverPlan(plan) {
 
 export function addOffPeriod({ from, until, name }) {
   if (!isAdmin()) deny();
-  if (!from) throw new Error('Bitte angeben, ab wann.');
-  if (until && until < from) throw new Error('„Bis“ liegt vor „von“.');
-  const x = { id: uid(), from, until: until || from, name: name?.trim() || 'Fahrfrei', at: Date.now() };
+  checkSpan(from, until);
+  const x = { id: uid(), from, until: until || from, name: name?.trim() || 'Frei', at: Date.now() };
   update((s) => { s.offPeriods = [...(s.offPeriods || []), x]; });
-  log(`Fahrfrei: ${x.name} ${span(x.from, x.until)}`);
+  log(`Freie Tage: ${x.name} ${span(x.from, x.until)}`);
 }
 
 export function removeOffPeriod(id) {
   if (!isAdmin()) deny();
   const x = (state.offPeriods || []).find((p) => p.id === id);
   update((s) => { s.offPeriods = (s.offPeriods || []).filter((p) => p.id !== id); });
-  if (x) log(`Fahrfrei gelöscht: ${x.name} ${span(x.from, x.until)}`);
+  if (x) log(`Freie Tage gelöscht: ${x.name} ${span(x.from, x.until)}`);
 }
 
 /** Schulferien bzw. Feiertage ein-/ausschalten – gilt ab heute (nicht rückwirkend). kind: 'school' | 'public' */
@@ -241,7 +244,7 @@ export function setFreeDays(kind, enabled) {
     const hol = s.holidays || {};
     s.holidays = kind === 'public' ? { ...hol, public: switched(hol.public, enabled, today) } : switched(hol, enabled, today);
   });
-  log(`${kind === 'public' ? 'Feiertage' : 'Schulferien'} ${enabled ? 'fahrfrei' : 'wieder normale Fahrtage'}`);
+  log(`${kind === 'public' ? 'Feiertage' : 'Schulferien'}: ${enabled ? 'frei' : 'wieder normale Fahrtage'}`);
 }
 
 // ---------- Profil-Angaben ----------
@@ -261,7 +264,7 @@ export function setPaypal(pid, name) {
   else if (isAdmin()) update((s) => { const p = sharedPerson(s, pid); p.paypal = name; p.paypalAt = at; });
   else deny();
   if (pid === me()) saveAccountData({ paypal: name || null });
-  log(`PayPal von ${nameOf(pid)} ${name ? 'hinterlegt' : 'entfernt'}`);
+  log(`PayPal-Name von ${nameOf(pid)} ${name ? 'hinterlegt' : 'entfernt'}`);
 }
 
 export function setMyName(name) {
@@ -329,8 +332,8 @@ export function markPaid(items, paid = true, via = null) {
   const sum = euro(items.reduce((a, d) => a + ((paid ? d.due : d.reported) ?? d.amount), 0));
   const who = [...new Set(items.map((d) => nameOf(d.from)))].join(', ');
   const reported = paid && items.every((d) => d.from === mine && needsConfirm(d));
-  const VIA = { cash: 'bar', paypal: 'PayPal', bank: 'Überweisung' };
-  log(paid ? `${who}: ${sum} € ${reported ? 'als bezahlt gemeldet' : 'als bezahlt markiert'}${via ? ` (${VIA[via] || via})` : ''} (${items.length} ${items.length === 1 ? 'Woche' : 'Wochen'})` : `${who}: „bezahlt“ zurückgenommen (${sum} €)`);
+  const how = { cash: 'bar', paypal: 'per PayPal', bank: 'per Überweisung' }[via];
+  log(paid ? `${who}: ${sum} € als bezahlt ${reported ? 'gemeldet' : 'markiert'} (${how ? `${how}, ` : ''}${items.length} ${items.length === 1 ? 'Woche' : 'Wochen'})` : `${who}: Zahlung von ${sum} € zurückgenommen`);
   return reported; // true: wartet noch auf Bestätigung
 }
 
@@ -351,7 +354,7 @@ export function confirmPayment(items, ok) {
     update((s) => { for (const d of items) s.payments[d.key] = entry(d); });
   } else deny();
   const sum = euro(items.reduce((a, d) => a + d.amount, 0));
-  log(`${nameOf(items[0].from)} → ${nameOf(items[0].to)}: ${sum} € ${ok ? 'Zahlung bestätigt' : 'Zahlung nicht erhalten'}`);
+  log(`Zahlung von ${nameOf(items[0].from)} an ${nameOf(items[0].to)} ${ok ? 'bestätigt' : 'nicht erhalten'}: ${sum} €`);
 }
 
 // ---------- Admin: Mitfahrer & Einstellungen ----------
@@ -426,8 +429,8 @@ function syncFrozen(s) {
 }
 
 function checkDates(from, until) {
-  if (!from) throw new Error('Bitte „gilt ab“ angeben.');
-  if (until && until < from) throw new Error('„Gilt bis“ liegt vor „gilt ab“.');
+  if (!from) throw new Error('Bitte trage bei „Gilt ab“ ein Datum ein.');
+  if (until && until < from) throw new Error('Das Datum bei „Gilt bis“ liegt vor dem Datum bei „Gilt ab“.');
 }
 
 /**
@@ -450,7 +453,7 @@ export function applyDetour({ dir = 'rueck', lat, lng, bearing = null, place, la
     s.detours = [...keep, d];
     syncFrozen(s);
   });
-  log(`Umleitung ${DIR_TEXT[dir]} über ${d.place}: ab ${shortDate(from)}${until ? ` bis ${shortDate(until)}` : ' ohne Enddatum'}`);
+  log(`Umleitung auf der ${DIR_TEXT[dir]} über ${d.place}: ab ${shortDate(from)}${until ? ` bis ${shortDate(until)}` : ' ohne Enddatum'}`);
   return d;
 }
 
@@ -470,10 +473,10 @@ export function deleteDetour(id) {
   const d = (state.detours || []).find((x) => x.id === id);
   if (!d) return;
   update((s) => { s.detours = s.detours.filter((x) => x.id !== id); syncFrozen(s); });
-  log(isWaypoint(d) ? `Wegpunkt ${DIR_TEXT[d.dir]} über ${d.place} gelöscht` : `Umleitung über ${d.place} gelöscht`);
+  log(isWaypoint(d) ? `Wegpunkt auf der ${DIR_TEXT[d.dir]} gelöscht: ${d.place}` : `Umleitung über ${d.place} gelöscht`);
 }
 
-// ---------- Eigener Weg: „hier lang fahren“ (Admin) ----------
+// ---------- Eigener Weg: „Hier entlangfahren“ (Admin) ----------
 
 const wpWhen = (from, until) => (from && until && from === until ? `nur am ${shortDate(from)}` : `ab ${shortDate(from)}${until ? ` bis ${shortDate(until)}` : ''}`);
 
@@ -497,7 +500,7 @@ export function moveWaypoint(id, { lat, lng, place }) {
   const d = (state.detours || []).find((x) => x.id === id);
   if (!d) return;
   update((s) => { Object.assign(s.detours.find((x) => x.id === id), { lat, lng, bearing: null, ...(place ? { place } : {}) }); syncFrozen(s); });
-  log(`Wegpunkt ${DIR_TEXT[d.dir]} verschoben: über ${place || d.place}`);
+  log(`Wegpunkt auf der ${DIR_TEXT[d.dir]} verschoben: jetzt über ${place || d.place}`);
 }
 
 /** Allgemeinen Wegpunkt an einem Tag aussetzen (der Zeitraum wird an diesem Tag geteilt). */
