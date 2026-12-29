@@ -22,7 +22,7 @@ Handy: vier Bereiche unten, in der Mitte **+** zum Eintragen · Tablet hoch: „
 
 Das eigene Profil (Tage, Rhythmus, Länger weg, Auto, PayPal, Adresse, Name, Konto) öffnet der eigene Kreis oben rechts.
 
-**Strecke** (aus „Gruppe“) ist die Seite mit der großen Karte: Hin-/Rückfahrt, Halte in Reihenfolge (Admins: „Ändern“ für Ziel, Start und Reihenfolge), **Eigener Weg** (Admins: „Weg ändern“ → auf der Karte auf die gewünschte Straße tippen → „Hier lang fahren“; Wegpunkte gelten ab heute je Richtung, lassen sich verschieben und löschen; ein Tipp wird auf die nächste richtige Straße gesetzt und nach ihr benannt. Strecken mit eigenen Wegpunkten rechnet Valhalla, weil OSRM z. B. Straßen mit Gewichtsgrenze unter 2 t auslässt und dann kurz vor dem Wegpunkt wendet), Sperrungen mit Ausweichrouten, Baustellen.
+**Strecke** (aus „Gruppe“) ist die Seite mit der großen Karte: Hin-/Rückfahrt, Halte in Reihenfolge (Admins: „Ändern“ für Ziel, Start und Reihenfolge), **Eigener Weg** (Admins: „Weg ändern“ → auf der Karte auf die gewünschte Straße tippen → „Hier lang fahren“; Wegpunkte gelten ab heute je Richtung, lassen sich verschieben und löschen; ein Tipp wird auf die nächste richtige Straße gesetzt und nach ihr benannt. Strecken mit eigenen Wegpunkten rechnet Valhalla, weil OSRM z. B. Straßen mit Gewichtsgrenze unter 2 t auslässt und dann kurz vor dem Wegpunkt wendet), Sperrungen mit Umleitungen, Baustellen.
 
 **Weg einer einzelnen Fahrt** (Seite eines Tages, Admins): „Weg für diese Fahrt ändern“ → auf der kleinen Karte tippen → „Hier lang fahren (nur diese Fahrt)“ – auch rückwirkend; eigene Punkte verschieben oder löschen, allgemeine Wegpunkte mit „Hier nicht“ für diesen Tag aussetzen. Kosten und km werden neu berechnet.
 
@@ -47,7 +47,7 @@ Das eigene Profil (Tage, Rhythmus, Länger weg, Auto, PayPal, Adresse, Name, Kon
 Drei Bausteine – gleich für Schüler, Azubis und Arbeitnehmer, für Mitfahrer und Fahrer:
 - **Rhythmus:** *Immer* (feste Wochentage, hin/zurück), *Bestimmte Wochen* (jede 2. Woche, z. B. Wechselschicht – oder Wochen antippen, z. B. Blockunterricht), *Nach Absprache* (kein fester Plan, jede Fahrt einzeln).
 - **Abwesend:** Urlaub oder anderer Grund, von–bis. „Krank“ gibt es bewusst nicht (Gesundheitsangabe), alte Einträge damit erscheinen als „Abwesend“. Wer abwesend ist, zahlt nichts. Ist der Fahrer abwesend, fallen seine Fahrten aus – wer fahren kann, wird unter „Fahrt“ gefragt: **„Übernimmst du?“**. Mit eigenem Auto rechnet die App an diesen Tagen mit dessen Verbrauch und Kraftstoff.
-- **Fahrfreie Zeiten der Gruppe:** Schulferien und gesetzliche Feiertage (OpenHolidays) als Schalter, dazu eigene Zeiträume (z. B. Betriebsferien). Startwerte je Gruppenart: Schule/Ausbildung = Ferien + Feiertage, Arbeit = nur Feiertage. Das Bundesland erkennt die App aus dem Ziel; es lässt sich unter „Fahrfrei“ ändern. Ein neues Bundesland gilt ab heute, vergangene Wochen bleiben gleich.
+- **Freie Tage der Gruppe:** Schulferien und gesetzliche Feiertage (OpenHolidays) als Schalter, dazu eigene Zeiträume (z. B. Betriebsferien). Startwerte je Gruppenart: Schule/Ausbildung = Ferien + Feiertage, Arbeit = nur Feiertage. Das Bundesland erkennt die App aus dem Ziel; es lässt sich unter „Fahrfrei“ ändern. Ein neues Bundesland gilt ab heute, vergangene Wochen bleiben gleich.
 
 Reihenfolge (die jüngere Angabe gewinnt): einzeln eingetragener Tag · Abwesenheit · fahrfreie Zeit · Rhythmus. Trägt sich jemand in den Ferien für einen Tag ein, fährt er.
 
@@ -59,7 +59,7 @@ Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, e
 
 ### Unterwegs
 
-- **Sperrungen umfahren:** Führt eure Route durch eine gemeldete Sperrung (Autobahn GmbH), steht oben unter „Fahrt“ ein roter Hinweis (nur für Admins und nur, wenn eure Route wirklich hindurchführt – geprüft wird Strecke und Fahrtrichtung). Auf „Strecke“: **„Ausweichroute wählen“** (Valhalla meidet die Sperrung, jede Variante wird als komplette Fahrt nachgerechnet) → Vorschlag antippen, Zeitraum prüfen → „Diese Route fahren“. Später: Zeitraum ändern, „Wieder normal“ oder ganz löschen. Mitfahrer sehen nur „Rückfahrt mit Umleitung über …“.
+- **Sperrungen umfahren:** Führt eure Route durch eine gemeldete Sperrung (Autobahn GmbH), steht oben unter „Fahrt“ ein roter Hinweis (nur für Admins und nur, wenn eure Route wirklich hindurchführt – geprüft wird Strecke und Fahrtrichtung). Auf „Strecke“: **„Umleitung wählen“** (Valhalla meidet die Sperrung, jede Variante wird als komplette Fahrt nachgerechnet) → Vorschlag antippen, Zeitraum prüfen → „Diese Route fahren“. Später: Zeitraum ändern, „Wieder normal“ oder ganz löschen. Mitfahrer sehen nur „Rückfahrt mit Umleitung über …“.
 - **Wie aktuell?** Auf „Strecke“ steht „Sperrungen & Baustellen: Stand 14:32 Uhr · Aktualisieren“ (orange, wenn älter als 30 Minuten). Bei offener App wird von selbst alle 15 Minuten neu geladen und sofort, wenn man in die App zurückkommt (Admins immer, alle anderen auf „Strecke“). Klappt das Laden nicht, steht das rot da (und für Admins oben unter „Fahrt“) – nach einem Fehler wird schon nach 2 Minuten erneut versucht. Bei geschlossener App wird nichts geprüft.
 - **Fahrt ausrechnen** (über das Plus): Strecke als Linie – Von (vorausgefüllt mit der eigenen Adresse), optional Zwischenstopps, Nach, Tauschen; zuletzt benutzte Ziele zum Antippen; hin und zurück, teilen durch n Personen, **Nebenkosten ein/aus** (eigener ct/km-Wert möglich) → Ergebnis-Karte mit Betrag (pro Person), Strecke, Fahrzeit, Liter, Sprit/Nebenkosten/Gesamt und **Teilen** (z. B. in WhatsApp). An der Abrechnung und der Einstellung der Gruppe ändert sich nichts.
 
@@ -202,7 +202,7 @@ js/legal.js           Adressen von Impressum und Datenschutz; leer = keine Links
 js/typing.js          Zeichnet eine Seite erst neu, wenn gerade niemand darin tippt
 js/back.js            Zurück-Taste und Zurück-Wischen: eine Seite zurück, erst dann App verlassen
 js/plan.js            Texte zu Tagen, Rhythmus, Abwesenheit, Abholzeiten, fehlende Fahrer
-js/engine.js          Routen, Ausweichrouten, Sperrungen & Baustellen (inkl. „betrifft uns wirklich?“), Ferien laden, Daten sichern/laden
+js/engine.js          Routen, Umleitungen, Sperrungen & Baustellen (inkl. „betrifft uns wirklich?“), Ferien laden, Daten sichern/laden
 js/fuel.js            Spritpreis: Tankstellen an der Strecke, automatisch aktualisieren, beste Tankzeit
 js/screens/ride.js    Fahrt: nächste Fahrt als Straße, Hinweise, Losfahren, Bin da
 js/screens/week.js    Woche: Kreise je Person und Tag
@@ -231,7 +231,7 @@ js/account.js         Konto (meine Angaben), Gruppen anlegen/wechseln/verlassen/
 js/cloud.js           Supabase-Anbindung
 js/pay.js             PayPal.me-Links und Nachrichten (getestet)
 js/slim.js            Routen klein speichern: überflüssige Kartenpunkte weglassen (getestet)
-js/detours.js         Ausweichrouten: Sperrung meiden (Valhalla), nachrechnen (OSRM), aussortieren (getestet)
+js/detours.js         Umleitungen: Sperrung meiden (Valhalla), nachrechnen (OSRM), aussortieren (getestet)
 js/traffic.js         Sperrungen & Baustellen (Autobahn GmbH): Zeiten, Strecke und Fahrtrichtung zuordnen (getestet)
 js/platform.js        Unterschiede zwischen Website und App (Links, Zurück-Taste, Datei speichern, Version)
 js/qr.js, address.js, map.js, api.js, state.js, icons.js, ui.js, version.js, example.js, fueltimes.js

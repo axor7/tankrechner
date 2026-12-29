@@ -103,7 +103,7 @@ export const refreshRoute = debounce(async (force = false) => {
     // Aus älteren Versionen: Routen mit zu vielen Kartenpunkten einmal verkleinern
     if (isBulky(state.route) || isBulky(state.returnRoute)) update((s) => { s.route = slimRoute(s.route); s.returnRoute = slimRoute(s.returnRoute); });
   } catch (e) {
-    if (gen === dataGen()) toast(`Route konnte nicht berechnet werden: ${e.message}`, 'error');
+    if (gen === dataGen()) { console.warn('Route:', e); toast('Die Strecke konnte gerade nicht berechnet werden.', 'error'); }
   } finally {
     routeBusy = false;
     document.body.classList.remove('loading-route');
@@ -242,7 +242,7 @@ export async function findDetours(dir, closure = null) {
     suggestions = { ...suggestions, loading: false, list: res.list, base: res.base };
   } catch (e) {
     if (gen !== dataGen()) return;
-    suggestions = { ...suggestions, loading: false, list: [], error: e.message };
+    suggestions = { ...suggestions, loading: false, list: [], error: true };
   }
   rerender();
 }
@@ -291,7 +291,7 @@ async function loadTrafficNow(force = false) {
     traffic = { hin: along('hin'), rueck: routes.rueck ? along('rueck') : [], roads, at: Date.now(), key, loading: false, ready: true, error: '' };
   } catch (e) {
     if (gen !== dataGen()) return;
-    traffic = { ...traffic, roads, at: Date.now(), key, loading: false, ready: true, error: /^Autobahn-Daten/.test(e.message || '') ? e.message : 'Autobahn-Daten nicht erreichbar' };
+    traffic = { ...traffic, roads, at: Date.now(), key, loading: false, ready: true, error: 'Autobahn-Daten nicht erreichbar' };
   }
   rerender();
 }
@@ -482,11 +482,11 @@ export const data = {
     if (inGroup() && !isAdmin()) return;
     // Nur nachfragen, wenn es etwas zu ersetzen gibt (beim allerersten Start nicht)
     const hasData = inGroup() || state.setupDone || state.persons.length > 1 || state.persons.some((p) => p.address?.lat);
-    if (hasData && !confirm(inGroup() ? 'Beispieldaten laden? Das ersetzt die Daten der GANZEN Fahrgemeinschaft – für alle!' : 'Beispieldaten laden? Deine Daten auf diesem Gerät werden ersetzt.')) return;
+    if (hasData && !confirm(inGroup() ? 'Beispieldaten laden? Das ersetzt die Daten der ganzen Gruppe, für alle.' : 'Beispieldaten laden? Deine Daten auf diesem Gerät werden ersetzt.')) return;
     replaceData({ ...loadExample(), ui: { ...state.ui, screen: 'rides', welcomeDone: true } });
   },
   reset() {
-    if (!confirm(inGroup() ? 'Wirklich alles löschen? Das löscht die Daten der GANZEN Fahrgemeinschaft – für alle!' : 'Wirklich alles löschen?')) return;
+    if (!confirm(inGroup() ? 'Wirklich alles löschen? Das löscht die Daten der ganzen Gruppe, für alle.' : 'Wirklich alles löschen?')) return;
     forgetRoutes();
     replaceData({ ...defaultState(), ui: { ...defaultState().ui, welcomeDone: inGroup() } });
   },

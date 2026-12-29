@@ -307,7 +307,7 @@ export async function removeMember(userId) {
   const gid = meta.groupId;
   const code = (await cloud.groupInfo(gid)).invite_code;
   await cloud.removeMember(gid, userId);
-  log(`${m?.display_name || 'Mitglied'} aus der Fahrgemeinschaft entfernt`);
+  log(`${m?.display_name || 'Mitglied'} aus der Gruppe entfernt`);
   // Mit dem alten Code käme die Person wieder herein. Der Server erneuert ihn selbst – ältere Datenbanken (setup.sql) noch nicht.
   if ((await cloud.groupInfo(gid)).invite_code === code) await cloud.renewInvite(gid);
   toast('Entfernt. Der alte Einladungscode gilt nicht mehr.', 'ok');
@@ -446,7 +446,7 @@ async function refreshGroupDetails() {
     if (mine) { meta.groupName = mine.name; meta.personId = mine.personId; meta.role = mine.role; store(META_KEY, meta); }
   } catch (e) {
     if (meta.groupId === gid && /0 rows|JSON object requested/i.test(e.message)) {
-      toast('Du bist nicht mehr Mitglied dieser Fahrgemeinschaft', 'error');
+      toast('Du bist nicht mehr Mitglied dieser Gruppe', 'error');
       await groupGone(gid);
     }
   }
@@ -551,7 +551,7 @@ export async function leaveGroup(gid = meta.groupId) {
   // Es muss immer jemand Admin bleiben
   if (mine?.role === 'admin' && others.length && !others.some((m) => m.role === 'admin')) await cloud.setRole(gid, others[0].user_id, 'admin');
   if (gid === meta.groupId) await settleCurrent();
-  await cloud.addLog(gid, myName(), 'hat die Fahrgemeinschaft verlassen');
+  await cloud.addLog(gid, myName(), 'hat die Gruppe verlassen');
   if (gid === meta.groupId) sync.stop();
   await cloud.leaveGroup(gid);
   await groupGone(gid);
@@ -588,7 +588,7 @@ export async function createGroup(name, { fromLocal = false } = {}) {
   groups = await cloud.myGroups().catch(() => [...groups, { id: g.id, name: g.name, personId: me?.id, role: 'admin' }]);
   if (fromLocal) store(BACKUP_KEY, null); // liegt jetzt online – nicht doppelt behalten
   await switchGroup({ id: g.id, name: g.name, personId: me?.id, role: 'admin' }, { keepLocal: fromLocal, fresh: !fromLocal });
-  log(fromLocal ? `hat die Fahrgemeinschaft „${g.name}“ mit den Daten von diesem Gerät erstellt` : `hat die Fahrgemeinschaft „${g.name}“ erstellt`);
+  log(fromLocal ? `hat die Gruppe „${g.name}“ mit den Daten von diesem Gerät erstellt` : `hat die Gruppe „${g.name}“ erstellt`);
   return g;
 }
 
@@ -642,7 +642,7 @@ async function doJoin(join) {
     claimOffer = pid;
     try { sessionStorage.setItem('tankrechner:claim', pid); } catch { /* egal */ }
   }
-  if (!mine?.personId) log('ist der Fahrgemeinschaft beigetreten');
+  if (!mine?.personId) log('ist der Gruppe beigetreten');
   update((s) => { s.ui.welcomeDone = true; s.ui.screen = 'rides'; });
   toast(`Willkommen in „${g.name}“!`, 'ok');
   changed();
@@ -818,7 +818,7 @@ export async function initAccount() {
       if (user && inGroup()) seedAccount(); // die Liste der Gruppen kommt schon mit den Angaben zur offenen Gruppe
       else if (user) cloud.myGroups().then((g) => { groups = g; seedAccount(); changed(); }).catch(() => {});
     } catch (e) {
-      if (!inGroup()) toast(`Fahrgemeinschaft nicht erreichbar: ${e.message}`, 'error'); // sonst steht oben ein Hinweis
+      if (!inGroup()) toast(`Gruppe nicht erreichbar: ${e.message}`, 'error'); // sonst steht oben ein Hinweis
     }
   }
   if (!user) seedAccount();

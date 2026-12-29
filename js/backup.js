@@ -30,7 +30,7 @@ export function backupQuestion(d, { online = false, seats = {} } = {}) {
   const lost = Object.entries(seats).filter(([pid]) => !pid.startsWith('u:') && !ids.has(pid)).map(([, name]) => name);
   return [
     `Die Datei enthält: ${listNames(d.persons.filter((p) => !p.archived).map((p) => p.name))}.`,
-    online ? 'Laden ersetzt die Daten der GANZEN Fahrgemeinschaft – für alle!' : 'Laden ersetzt deine Daten auf diesem Gerät.',
+    online ? 'Laden ersetzt die Daten der ganzen Gruppe, für alle.' : 'Laden ersetzt deine Daten auf diesem Gerät.',
     lost.length ? `Ihren Platz verlieren: ${listNames(lost)}. Die Datei stammt vermutlich aus einer anderen Gruppe.` : null,
   ].filter(Boolean).join('\n\n');
 }

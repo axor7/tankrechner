@@ -1,6 +1,6 @@
 // Abläufe im Vollbild (ohne Reiter): Willkommen, Anmelden/Registrieren, Passwort, Einrichten in Schritten,
 // „Wer bist du?“ / „Bist du Max?“ und die ersten Angaben eines neuen Mitfahrers. Eine Frage pro Bildschirm.
-import { state, update, personById, activePersons, todayIso } from '../state.js';
+import { state, update, rerender, personById, activePersons, todayIso } from '../state.js';
 import { FUELS } from '../calc.js';
 import { hasPlan } from '../model.js';
 import { inGroup, isAdmin, isLoggedIn, isGuest, claims, claimPerson, claimNew, myProfile, updateProfile, hasPendingJoin, pendingClaim, clearClaimOffer, parseJoin, setPendingJoin, joinWith, signIn, signUp, leaveSignIn, requestPasswordReset, setNewPassword, isRecovering, cancelRecovery, accountReady,
@@ -19,7 +19,6 @@ import { stateName } from '../holidays.js';
 import { legalPages } from '../legal.js';
 import { fmtEuro } from '../ui.js';
 
-const rerender = () => update(() => {});
 
 /** Eine Seite eines Ablaufs: oben Zurück und die Straße als Fortschritt, große Frage, Inhalt, unten der Hauptknopf. */
 function page({ step, steps, back, title, text, body, foot, tone = '', art }) {
@@ -73,10 +72,10 @@ function hub() {
   const list = allGroups();
   return page({
     title: `Hallo ${myName()}!`,
-    text: list.length ? 'Wähle eine Fahrgemeinschaft oder starte eine neue.' : 'Du bist gerade in keiner Fahrgemeinschaft. Starte eine neue oder tritt mit einem Code bei.',
+    text: list.length ? 'Wähle eine Gruppe oder starte eine neue.' : 'Du bist gerade in keiner Gruppe. Starte eine neue oder tritt mit einem Code bei.',
     body: [
       list.length ? groupList(list) : null,
-      btn('Fahrgemeinschaft gründen', { kind: 'primary', full: true, ic: 'plus', onClick: () => update((s) => { s.ui.flow = 'newgroup'; }) }),
+      btn('Neue Gruppe', { kind: 'primary', full: true, ic: 'plus', onClick: () => update((s) => { s.ui.flow = 'newgroup'; }) }),
       joinForm(hubUi),
     ],
     foot: h('button', { type: 'button', class: 'link-btn', onclick: askSignOut }, 'Abmelden'),
@@ -123,7 +122,7 @@ function newGroup() {
     }).finally(() => { ng.busy = false; rerender(); });
   };
   return page({
-    back: closeFlow, title: 'Wie heißt eure Fahrgemeinschaft?',
+    back: closeFlow, title: 'Wie heißt eure Gruppe?',
     text: known.length ? `Name, ${known.join(', ')} kommen aus deinem Konto mit.` : null,
     body: h('form', { class: 'stack', onsubmit: submit },
       field('Name der Gruppe', h('input', { type: 'text', value: ng.name, placeholder: 'z. B. Arbeit Erfurt', maxlength: 80, 'data-focus-key': 'ng-name', 'data-autofocus': '', oninput: (e) => { ng.name = e.target.value; rerender(); } }))),
@@ -241,7 +240,7 @@ function newPassword(flow) {
 
 // ---------- Einrichten (Fahrer) ----------
 
-const KINDS = [['school', 'Schule / Ausbildung', 'Schulferien und Feiertage sind fahrfrei'], ['work', 'Arbeit', 'Feiertage sind fahrfrei'], ['other', 'Etwas anderes', 'Keine automatischen fahrfreien Tage']];
+const KINDS = [['school', 'Schule / Ausbildung', 'Schulferien und Feiertage sind frei'], ['work', 'Arbeit', 'Feiertage sind frei'], ['other', 'Etwas anderes', 'Keine automatischen freien Tage']];
 const sd = { names: '', arrive: null, leave: null, car: null };
 
 function setup() {

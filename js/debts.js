@@ -102,10 +102,3 @@ export function openByPair(items) {
   }
   return pairs.sort((a, b) => b.total - a.total);
 }
-
-/** Als bezahlt markieren: Zahlungen-Objekt mit den vollen aktuellen Beträgen. */
-export function markPaid(payments, items, at = Date.now()) {
-  const next = { ...payments };
-  for (const d of items) next[d.key] = { amount: d.settle ?? d.amount, at };
-  return next;
-}

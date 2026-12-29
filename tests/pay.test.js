@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { paypalUser, paypalLink, paymentMessage } from '../js/pay.js';
-import { weeklyDebts, withPayments, openByPair, markPaid, payKey } from '../js/debts.js';
+import { weeklyDebts, withPayments, openByPair, payKey } from '../js/debts.js';
 
 test('PayPal-Namen aus verschiedenen Eingaben', () => {
   assert.equal(paypalUser('maxmuster'), 'maxmuster');
@@ -58,6 +58,9 @@ test('Schulden je Woche', () => {
   assert.equal(weeklyDebts(weeks, {}, false)[0].amount, 5);
 });
 
+/** Zahlungen über die vollen Beträge. */
+const paid = (items) => Object.fromEntries(items.map((d) => [d.key, { amount: d.amount, at: 1 }]));
+
 test('Offen, bezahlt, geändert und nach Paaren gruppiert', () => {
   const debts = weeklyDebts(weeks);
   let open = openByPair(withPayments(debts, {}));
@@ -66,7 +69,7 @@ test('Offen, bezahlt, geändert und nach Paaren gruppiert', () => {
   assert.equal(anna.items.length, 2);
 
   // KW 38 von Anna bezahlt
-  const payments = markPaid({}, [anna.items[0]], 1);
+  const payments = paid([anna.items[0]]);
   open = openByPair(withPayments(debts, payments));
   assert.equal(open.find((p) => p.from === 'anna').total, 2.5);
 
@@ -76,7 +79,7 @@ test('Offen, bezahlt, geändert und nach Paaren gruppiert', () => {
   assert.equal(items.find((x) => x.week === '2026-09-14').open, 2);
 
   // alles bezahlt
-  const all = markPaid({}, debts);
+  const all = paid(debts);
   assert.equal(openByPair(withPayments(debts, all)).length, 0);
 });
 

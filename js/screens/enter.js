@@ -1,6 +1,6 @@
 // Der Plus-Knopf: „Was gibt’s?“ mit den vier Dingen, die man im Alltag einträgt.
 // Dazu die Seiten „Ich kann nicht“ (absagen) und „Extra-Fahrt“ (ein Tag außer der Reihe).
-import { update, model, personById, activePersons, todayIso } from '../state.js';
+import { update, rerender, model, personById, activePersons, todayIso } from '../state.js';
 import { addDays, fmtTime, weekdayIndex } from '../calc.js';
 import { absenceOn } from '../model.js';
 import { isAdmin, inGroup } from '../account.js';
@@ -12,7 +12,6 @@ import { nameOf, nextRideDate, longDay, timedStops } from '../plan.js';
 import { joinNames } from '../ui.js';
 import { openTripCalc } from './tripcalc.js';
 
-const rerender = () => update(() => {});
 const relWhen = (date) => (date === todayIso() ? 'heute' : date === addDays(todayIso(), 1) ? 'morgen' : `am ${longDay(date).split(',')[0]}`);
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
