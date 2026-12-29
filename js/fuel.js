@@ -1,6 +1,6 @@
 // Spritpreis (nur Logik): Tankstellen an der Strecke (Tankerkönig), Preis übernehmen, beim Öffnen der App auffrischen,
 // beste Tankzeit. Der API-Key bleibt auf dem Gerät.
-import { state, update, personById } from './state.js';
+import { state, update, rerender, personById } from './state.js';
 import { FUELS } from './calc.js';
 import { fetchStations, fetchPrices, samplePoints, distanceToRoute } from './api.js';
 import { TYPICAL_CURVE, bestWindow, profileFromObservations, blendProfile } from './fueltimes.js';
@@ -64,7 +64,7 @@ export async function loadStations() {
   const stops = [drv, state.destination].filter((x) => x?.lat != null);
   if (!stops.length) { toast('Bitte zuerst Start und Ziel festlegen', 'error'); return; }
   loading = true;
-  update(() => {});
+  rerender();
   try {
     const coords = state.route?.coords || stops.map((s) => [s.lat, s.lng]);
     const pts = samplePoints(coords, stops);
@@ -77,10 +77,10 @@ export async function loadStations() {
     update((s) => { s.stations = stations; recordObservations(s, stations); applyPriceMode(s); });
     toast(`${stations.length} Tankstellen an der Strecke`, 'ok');
   } catch (e) {
-    toast(`Tankstellen nicht erreichbar: ${e.message}`, 'error');
+    toast(/key/i.test(e.message) ? 'Der Tankerkönig-Schlüssel stimmt nicht.' : 'Die Tankstellen sind gerade nicht erreichbar.', 'error');
   } finally {
     loading = false;
-    update(() => {});
+    rerender();
   }
 }
 

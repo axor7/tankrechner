@@ -1,6 +1,6 @@
 // Seiten rund um einzelne Tage und den Plan: ein Tag im Detail (wer fährt mit, Karte, Ablauf),
 // der Rhythmus einer Person und ihre Abwesenheiten.
-import { state, update, model, personById, todayIso } from '../state.js';
+import { state, rerender, model, personById, todayIso } from '../state.js';
 import { addDays, mondayOf, weekDates, isoWeek, fmtTime } from '../calc.js';
 import { absenceOn, isActive, planFor, weekInRhythm } from '../model.js';
 import { dayTrip, usualTrip, placeName, snapPoint } from '../dayroute.js';
@@ -119,7 +119,7 @@ function routeCard(dt, usual, mine) {
       usual?.geom && !editing ? h('span', { class: 'map-legend' }, h('span', {}, h('i', { class: 'lg-now' }), 'heute'), h('span', {}, h('i', { class: 'lg-usual' }), 'sonst')) : null),
     isAdmin() ? h('div', { class: 'way-edit' },
       editing ? note('Tippe auf die Straße, über die ihr an diesem Tag fahrt, dann auf „Hier lang fahren“. Eigene Punkte lassen sich verschieben. Das gilt nur für diese Fahrt, und die Kosten werden neu berechnet.') : null,
-      btn(editing ? 'Fertig' : 'Weg für diese Fahrt ändern', { kind: editing ? 'primary' : 'tinted', small: true, ic: editing ? 'check' : 'map-pin', onClick: () => { wayUi.key = editing ? null : editKey; update(() => {}); } })) : null,
+      btn(editing ? 'Fertig' : 'Weg für diese Fahrt ändern', { kind: editing ? 'primary' : 'tinted', small: true, ic: editing ? 'check' : 'map-pin', onClick: () => { wayUi.key = editing ? null : editKey; rerender(); } })) : null,
     waypointList(dt, editing),
     h('div', { class: 'route-card' },
       h('div', { class: 'sec-head' }, h('h2', {}, 'Ablauf'), h('span', { class: 'muted' }, `${dt.estimated ? 'etwa ' : ''}${dec(dt.km)} km${dt.minutes ? `, ${Math.round(dt.minutes)} min` : ''}`)),
@@ -228,7 +228,6 @@ function loadDraft(pid) {
 /** Rhythmus bearbeiten (für Fenster und eingebettet). onSaved nach dem Speichern. */
 export function rhythmEditor(pid, { onSaved, saveLabel = 'Speichern' } = {}) {
   const d = loadDraft(pid);
-  const redraw = () => update(() => {});
   const dirs = dirsNow();
   const n = d.weekend ? 7 : 5;
   const m = model();
@@ -248,26 +247,26 @@ export function rhythmEditor(pid, { onSaved, saveLabel = 'Speichern' } = {}) {
       h('span', { class: 'days-label' }, dir === 'hin' ? 'Hin' : 'Zurück'),
       WD.slice(0, n).map((x, i) => h('button', {
         type: 'button', class: `day-btn ${d[dir][i] ? 'on' : ''}`, 'aria-pressed': String(d[dir][i]), 'aria-label': `${x} ${dir === 'hin' ? 'hin' : 'zurück'}`,
-        onclick: () => { d[dir][i] = !d[dir][i]; redraw(); },
+        onclick: () => { d[dir][i] = !d[dir][i]; rerender(); },
       }, d[dir][i] ? icon('check', { size: 20 }) : '')),
     ]));
   const weekPicker = () => h('div', { class: 'week-chips' }, Array.from({ length: 20 }, (_, k) => addDays(thisWeek, k * 7)).map((mon) => {
     const free = weekDates(mon).slice(0, 5).every((date) => m.holiday(date));
     const on = d.weeks.has(mon);
-    return h('button', { type: 'button', class: `week-chip ${on ? 'on' : ''} ${free ? 'free' : ''}`, onclick: () => { on ? d.weeks.delete(mon) : d.weeks.add(mon); redraw(); } },
+    return h('button', { type: 'button', class: `week-chip ${on ? 'on' : ''} ${free ? 'free' : ''}`, onclick: () => { on ? d.weeks.delete(mon) : d.weeks.add(mon); rerender(); } },
       h('strong', {}, `KW ${isoWeek(mon).week}`), h('small', {}, free ? 'frei' : fmtDate(mon)));
   }));
   return h('div', { class: 'stack' },
-    seg([['always', 'Jede Woche'], ['weeks', 'Bestimmte Wochen'], ['flex', 'Nach Absprache']], d.mode, (v) => { d.mode = v; redraw(); }),
+    seg([['always', 'Jede Woche'], ['weeks', 'Bestimmte Wochen'], ['flex', 'Nach Absprache']], d.mode, (v) => { d.mode = v; rerender(); }),
     d.mode === 'flex' ? note('Kein fester Plan. Jede Fahrt trägst du einzeln in der Woche ein.') : [
       d.mode === 'weeks' ? [
-        seg([['every', 'Jede 2. Woche'], ['pick', 'Wochen wählen']], d.wopt, (v) => { d.wopt = v; redraw(); }),
+        seg([['every', 'Jede 2. Woche'], ['pick', 'Wochen wählen']], d.wopt, (v) => { d.wopt = v; rerender(); }),
         d.wopt === 'every'
-          ? seg([['this', `ab dieser Woche`], ['next', 'ab nächster']], d.startNext ? 'next' : 'this', (v) => { d.startNext = v === 'next'; redraw(); })
+          ? seg([['this', `ab dieser Woche`], ['next', 'ab nächster']], d.startNext ? 'next' : 'this', (v) => { d.startNext = v === 'next'; rerender(); })
           : weekPicker(),
       ] : null,
       grid,
-      list(switchRow({ title: 'Auch am Wochenende', checked: d.weekend, onChange: (v) => { d.weekend = v; redraw(); } })),
+      list(switchRow({ title: 'Auch am Wochenende', checked: d.weekend, onChange: (v) => { d.weekend = v; rerender(); } })),
     ],
     btn(saveLabel, { kind: 'primary', full: true, onClick: save }));
 }
@@ -288,7 +287,6 @@ export function absenceEditor(pid, { onSaved } = {}) {
   if (abs.pid !== pid) Object.assign(abs, { pid, reason: 'vacation', from: todayIso(), until: '' });
   const p = personById(pid);
   const mine = pid === me();
-  const redraw = () => update(() => {});
   const existing = absencesOf(p);
   const isDriver = model().dayInfo(abs.from || todayIso()).regular === pid;
   return h('div', { class: 'stack' },
@@ -297,10 +295,10 @@ export function absenceEditor(pid, { onSaved } = {}) {
       trail: (a.src === 'profile' && mine && inGroup()) || (a.src !== 'profile' && isAdmin())
         ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Löschen', onclick: () => attempt(() => removeAbsence(pid, a.id)) }, icon('trash-2', { size: 22 })) : null,
     }))) : null,
-    seg([['vacation', 'Urlaub'], ['other', 'Anderer Grund']], abs.reason, (v) => { abs.reason = v; redraw(); }),
+    seg([['vacation', 'Urlaub'], ['other', 'Anderer Grund']], abs.reason, (v) => { abs.reason = v; rerender(); }),
     h('div', { class: 'two' },
-      field('Von', h('input', { type: 'date', value: abs.from, onchange: (e) => { abs.from = e.target.value; if (abs.until && abs.until < abs.from) abs.until = abs.from; redraw(); } })),
-      field('Bis', h('input', { type: 'date', value: abs.until, min: abs.from, onchange: (e) => { abs.until = e.target.value; redraw(); } }))),
+      field('Von', h('input', { type: 'date', value: abs.from, onchange: (e) => { abs.from = e.target.value; if (abs.until && abs.until < abs.from) abs.until = abs.from; rerender(); } })),
+      field('Bis', h('input', { type: 'date', value: abs.until, min: abs.from, onchange: (e) => { abs.until = e.target.value; rerender(); } }))),
     note(isDriver ? 'An diesen Tagen fehlt der Fahrer. Wer fahren kann, wird in der App gefragt.' : `An diesen Tagen ${mine ? 'wirst du' : `wird ${p?.name}`} nicht abgeholt und ${mine ? 'zahlst' : 'zahlt'} nichts.`),
     btn('Eintragen', { kind: 'primary', full: true, onClick: () => attempt(() => addAbsence(pid, { from: abs.from, until: abs.until || abs.from, reason: abs.reason })).then((ok) => { if (ok) { abs.pid = null; toast('Eingetragen', 'ok'); onSaved?.(); } }) }));
 }

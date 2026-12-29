@@ -43,23 +43,23 @@ export function storedUser() {
   try { return JSON.parse(localStorage.getItem(AUTH_KEY))?.user || null; } catch { return null; }
 }
 
-// Fehlermeldungen von Supabase verständlich machen
+// Fehlermeldungen von Supabase verständlich machen. Was in Supabase einzustellen ist, steht im README.
 function explain(error) {
   const m = error?.message || String(error);
   if (/Invalid login credentials/i.test(m)) return 'E-Mail oder Passwort falsch.';
   if (/Unable to exchange|Unacceptable audience|Provider .*not enabled|nonce/i.test(m)) return 'Anmelden mit Google klappt gerade nicht. Nimm bitte deine E-Mail.';
   if (/Anonymous sign-ins are disabled/i.test(m)) return 'Ohne Konto geht es gerade nicht. Bitte leg ein Konto an.';
   if (/Identity is already linked/i.test(m)) return 'Dieses Google-Konto gehört schon zu einem anderen Konto.';
-  if (/Manual linking is disabled/i.test(m)) return 'Google lässt sich gerade nicht verbinden. (Admin: in Supabase „Allow manual linking“ einschalten.)';
-  if (/already (been )?registered/i.test(m)) return 'Für diese E-Mail gibt es schon ein Konto – bitte anmelden.';
+  if (/Manual linking is disabled/i.test(m)) return 'Google lässt sich gerade nicht verbinden.';
+  if (/already (been )?registered/i.test(m)) return 'Für diese E-Mail gibt es schon ein Konto. Bitte melde dich an.';
   if (/Password should be at least/i.test(m)) return 'Das Passwort muss mindestens 6 Zeichen haben.';
-  if (/Email not confirmed/i.test(m)) return 'E-Mail noch nicht bestätigt. (Tipp für den Admin: in Supabase „Confirm email“ ausschalten.)';
-  if (/email rate limit/i.test(m)) return 'Gerade wurden zu viele E-Mails verschickt – bitte später noch einmal versuchen.';
-  if (/rate limit|only request this after/i.test(m)) return 'Zu viele Versuche – bitte kurz warten.';
+  if (/Email not confirmed/i.test(m)) return 'Deine E-Mail ist noch nicht bestätigt. Öffne bitte den Link in der Mail, die wir dir geschickt haben.';
+  if (/email rate limit/i.test(m)) return 'Gerade wurden zu viele E-Mails verschickt. Bitte versuche es später noch einmal.';
+  if (/rate limit|only request this after/i.test(m)) return 'Zu viele Versuche. Bitte warte kurz.';
   if (/should be different from the old/i.test(m)) return 'Das neue Passwort muss sich vom alten unterscheiden.';
-  if (/Error sending recovery email|sending .*email/i.test(m)) return 'Die E-Mail konnte nicht verschickt werden. (Admin: in Supabase einen eigenen E-Mail-Versand (SMTP) einrichten.)';
-  if (/Auth session missing/i.test(m)) return 'Der Link ist abgelaufen – bitte „Passwort vergessen“ noch einmal anfordern.';
-  if (/relation .* does not exist|Could not find the (table|function)/i.test(m)) return 'Die Datenbank ist noch nicht eingerichtet (supabase/setup.sql ausführen).';
+  if (/Error sending recovery email|sending .*email/i.test(m)) return 'Die E-Mail konnte nicht verschickt werden. Bitte versuche es später noch einmal.';
+  if (/Auth session missing/i.test(m)) return 'Der Link ist abgelaufen. Tippe bitte noch einmal auf „Passwort vergessen“.';
+  if (/relation .* does not exist|Could not find the (table|function)/i.test(m)) return 'Das klappt gerade nicht. Bitte versuche es später noch einmal.';
   if (/group_members_person_once/.test(m)) return 'Diesen Platz hat schon jemand anderes.';
   if (/Failed to fetch|NetworkError|Load failed|dynamically imported module/i.test(m)) return NO_NET;
   return m;
@@ -105,7 +105,7 @@ export async function onAuthChange(fn) {
 export async function signUp(email, password, name) {
   const sb = await client();
   const data = await run(sb.auth.signUp({ email, password, options: { data: { name } } }));
-  if (!data.session) throw new Error('Konto angelegt, aber die E-Mail muss erst bestätigt werden. (Admin: in Supabase „Confirm email“ ausschalten, dann klappt die Anmeldung sofort.)');
+  if (!data.session) throw new Error('Fast fertig: Öffne den Link in der Mail, die wir dir geschickt haben. Danach kannst du dich anmelden.');
   return data.user;
 }
 
@@ -158,7 +158,7 @@ export async function handleAuthRedirect(hash) {
   const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
   if (q.get('error_description') || q.get('error_code')) {
     const expired = /expired|invalid/i.test(`${q.get('error_code')} ${q.get('error_description')}`);
-    return { error: expired ? 'Der Link ist abgelaufen oder wurde schon benutzt – bitte „Passwort vergessen“ noch einmal anfordern.' : q.get('error_description') };
+    return { error: expired ? 'Der Link ist abgelaufen oder wurde schon benutzt. Tippe bitte noch einmal auf „Passwort vergessen“.' : q.get('error_description') };
   }
   if (q.get('type') !== 'recovery' || !q.get('access_token') || !q.get('refresh_token')) return null;
   const sb = await client();

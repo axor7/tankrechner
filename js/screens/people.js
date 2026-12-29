@@ -1,5 +1,5 @@
 // Seiten rund um Personen: das eigene Profil, ein Mitfahrer (für Admins), das Auto, Einladen.
-import { state, update, model, personById, persons, todayIso, priceForFuel } from '../state.js';
+import { state, update, rerender, model, personById, persons, todayIso, priceForFuel } from '../state.js';
 import { FUELS, addDays } from '../calc.js';
 import { isActive, carOf, planFor } from '../model.js';
 import { paypalUser } from '../pay.js';
@@ -14,7 +14,6 @@ import { fmtPrice, fmtEuro } from '../ui.js';
 import { tripResult } from '../derived.js';
 import { placeName } from '../dayroute.js';
 
-const rerender = () => update(() => {});
 const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const lead = (ic) => icon(ic, { size: 24 });
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -87,7 +86,7 @@ registerSheet('me', () => {
         row({ lead: lead('wallet'), title: 'PayPal', sub: p.paypal || 'Damit man dir mit einem Tipp bezahlen kann', onClick: () => openSheet('paypal') }),
         row({ lead: lead('house'), title: 'Adresse', sub: shortLabel(p.address?.label) || 'fehlt noch', tone: p.address?.label ? null : 'warn', onClick: () => openSheet('address', { pid: mine }) }),
         row({ lead: lead('pencil'), title: 'Name', sub: p.name, onClick: () => openSheet('name') }),
-        row({ lead: lead('circle-user'), title: isLoggedIn() ? 'Konto' : 'Anmelden', sub: isGuest() ? 'Noch keins, jetzt anlegen' : isLoggedIn() ? myName() : 'Fahrgemeinschaft gemeinsam nutzen', onClick: () => (isLoggedIn() ? openSheet('account') : update((s) => { s.ui.flow = 'login'; })) })),
+        row({ lead: lead('circle-user'), title: isLoggedIn() ? 'Konto' : 'Anmelden', sub: isGuest() ? 'Noch keins, jetzt anlegen' : isLoggedIn() ? myName() : 'Gruppe gemeinsam nutzen', onClick: () => (isLoggedIn() ? openSheet('account') : update((s) => { s.ui.flow = 'login'; })) })),
     ],
   });
 });
@@ -171,11 +170,10 @@ export function carEditor(pid, { onSaved } = {}) {
   const mine = pid === me();
   const editable = mine || isAdmin();
   const existing = carOf(p, state);
-  const redraw = () => rerender();
   const num = (key, step, ph, label) => h('input', {
     type: 'number', min: 0, step, inputmode: 'decimal', value: d[key], placeholder: ph, disabled: !editable, 'aria-label': label, 'data-focus-key': `car-${key}-${pid}`,
     // Neu zeichnen erst nach dem Feldwechsel – sonst landet die Eingabe im nächsten Feld im alten (ersetzten) Feld
-    oninput: (e) => { d[key] = e.target.value; }, onchange: (e) => { d[key] = e.target.value; setTimeout(redraw, 0); },
+    oninput: (e) => { d[key] = e.target.value; }, onchange: (e) => { d[key] = e.target.value; setTimeout(rerender, 0); },
   });
   // Immer aus dem aktuellen Entwurf lesen: wer tippt und gleich auf „Speichern“ tippt, hat das Feld noch nicht verlassen
   const read = () => {
@@ -200,12 +198,12 @@ export function carEditor(pid, { onSaved } = {}) {
     existing && !existing.own ? note('Bisher das Auto der Gruppe. Mit „Speichern“ wird es dein eigenes.') : null,
     field('Name', h('input', { type: 'text', value: d.name, placeholder: 'z. B. VW Golf', disabled: !editable, 'data-focus-key': `car-name-${pid}`, oninput: (e) => { d.name = e.target.value; } })),
     h('div', { class: 'two' },
-      field('Kraftstoff', h('select', { disabled: !editable, onchange: (e) => { d.fuel = e.target.value; redraw(); } }, Object.entries(FUELS).map(([k, f]) => h('option', { value: k, selected: k === d.fuel }, f.label)))),
+      field('Kraftstoff', h('select', { disabled: !editable, onchange: (e) => { d.fuel = e.target.value; rerender(); } }, Object.entries(FUELS).map(([k, f]) => h('option', { value: k, selected: k === d.fuel }, f.label)))),
       field('Verbrauch (l/100 km)', num('consumption', 0.1, 'z. B. 6,5', 'Verbrauch in Liter pro 100 km'))),
     h('div', { class: 'field' },
       h('span', { class: 'field-label' }, 'Spritpreis'),
       needsPrice(d.fuel) ? h('span', { class: 'field-hint' }, `Für ${FUELS[d.fuel].label} gibt es keinen automatischen Preis.`)
-        : seg([['auto', 'Automatisch'], ['manual', 'Fester Preis']], d.priceMode, (v) => { d.priceMode = v; redraw(); }, { disabled: !editable }),
+        : seg([['auto', 'Automatisch'], ['manual', 'Fester Preis']], d.priceMode, (v) => { d.priceMode = v; rerender(); }, { disabled: !editable }),
       fixed
         ? num('price', 0.001, 'z. B. 1,749', 'Fester Spritpreis in Euro pro Liter')
         : h('span', { class: 'field-hint' }, `${FUELS[d.fuel]?.label || ''} gerade ${fmtPrice(price)} je Liter, ${live ? 'Tankstellen an eurer Strecke' : 'Preis der Gruppe'}`)),

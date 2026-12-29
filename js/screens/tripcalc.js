@@ -1,6 +1,6 @@
 // Seite „Was kostet die Fahrt?“ (Plus-Knopf und Startbild): eine Fahrt außer der Reihe – Ausflug, Ikea, Flughafen.
 // Nur zum Ausrechnen, an der Abrechnung ändert sich nichts. Eingaben bleiben auf diesem Gerät.
-import { state, update, personById, priceForFuel } from '../state.js';
+import { state, update, rerender, personById, priceForFuel } from '../state.js';
 import { carOf } from '../model.js';
 import { FUELS, singleTripCost } from '../calc.js';
 import { fetchRoute } from '../api.js';
@@ -45,8 +45,8 @@ async function ensureRoute(sg) {
       s.recent = [d, ...(s.recent || []).filter((x) => keyOf([x]) !== keyOf([d]))].slice(0, 4);
     });
   } catch (e) {
-    if (result?.key === key) result = { key, error: e.message };
-    update(() => {});
+    if (result?.key === key) result = { key, error: true };
+    rerender();
   }
 }
 
@@ -114,7 +114,7 @@ registerSheet('calc', () => {
   const maxPeople = Math.max(6, sg.people);
   const box = !sg.dest ? null
     : !result || result.loading ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke wird berechnet …'))
-      : result.error ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke nicht gefunden'), h('p', { class: 'cr-facts' }, result.error))
+      : result.error ? h('div', { class: 'calc-result is-wait' }, h('p', { class: 'cr-label' }, 'Strecke nicht gefunden'), h('p', { class: 'cr-facts' }, 'Bitte prüfe Start und Ziel.'))
         : resultBox(sg, r, start);
   return sheet({
     tone: 'sky', title: 'Was kostet die Fahrt?',

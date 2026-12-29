@@ -115,7 +115,9 @@ let beforeChange = null;
 /** Wird vor jeder eigenen Änderung aufgerufen (vergangene Wochen festhalten, bevor sich etwas ändert). */
 export function onBeforeChange(fn) { beforeChange = fn; }
 
-const notify = () => { rev++; listeners.forEach((l) => l(state)); };
+/** Nur neu zeichnen (etwas auf dem Bildschirm hat sich geändert, nicht die Daten): speichert und rechnet nichts neu. */
+export const rerender = () => listeners.forEach((l) => l(state));
+const notify = () => { rev++; rerender(); };
 
 /** Zustand ändern. render=false, wenn gerade getippt wird und nichts neu gezeichnet werden soll. */
 export function update(fn, { render = true } = {}) {

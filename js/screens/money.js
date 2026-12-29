@@ -1,6 +1,6 @@
 // Bereich „Kasse“: wer wem wie viel gibt. Oben der eine Betrag und die Spuren zu der Person, die das Geld bekommt,
 // darunter alles, was zu tun ist. Bezahlt wird je Person, bei Bedarf nur für einzelne Wochen.
-import { state, update, personById, todayIso } from '../state.js';
+import { state, update, rerender, personById, todayIso } from '../state.js';
 import { aggregate, addDays, mondayOf, toISODate } from '../calc.js';
 import { isAdmin, inGroup, claims } from '../account.js';
 import { me, markPaid, confirmPayment, canUndo } from '../actions.js';
@@ -60,7 +60,7 @@ function paypalButton(key, amount, link, onPicked) {
       if (!ok) { ppCopied.ok = false; el.replaceChildren(...done(false)); }
       onPicked();
       setTimeout(() => openLink(link), PP_DELAY);
-      setTimeout(() => update(() => {}), PP_SHOW + 100); // danach wieder der normale Knopf
+      setTimeout(() => rerender(), PP_SHOW + 100); // danach wieder der normale Knopf
     },
   }, 'Mit PayPal bezahlen');
 }
@@ -74,7 +74,6 @@ const isRefund = (p) => p.items.every((d) => d.amount <= 0);
 const weekInfo = (d) => (d.amount > 0 ? count(d.trips, 'Fahrt', 'Fahrten') : d.due < 0 ? 'wird verrechnet' : 'zu viel bezahlt');
 const sum = (xs, f) => Math.round(xs.reduce((a, x) => a + f(x), 0) * 100) / 100;
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const redraw = () => update(() => {});
 const openPair = (p) => openSheet('pair', { from: p.from, to: p.to });
 
 // ---------- Zu bestätigen ----------
@@ -218,7 +217,7 @@ registerSheet('pair', ({ from, to }) => {
   const selTotal = sum(sel, (d) => d.due);
   const payable = selTotal > 0;
   const choose = canMark && due.length > 1; // bei nur einer Woche gibt es nichts zu wählen
-  const toggle = (k) => { pairUi.skip.has(k) ? pairUi.skip.delete(k) : pairUi.skip.add(k); redraw(); };
+  const toggle = (k) => { pairUi.skip.has(k) ? pairUi.skip.delete(k) : pairUi.skip.add(k); rerender(); };
   const text = paymentMessage({
     fromName: nameOf(from), toName: nameOf(to), paypal: pp,
     items: due.map((d) => ({ label: weekName(d.week), amount: d.due, details: weekInfo(d) })),
@@ -234,7 +233,7 @@ registerSheet('pair', ({ from, to }) => {
       section(choose ? 'Welche Wochen?' : 'Wofür?', list(...p.items.map((d) => weekPick(d, !pairUi.skip.has(d.key), {
         choose, onToggle: () => toggle(d.key), waiting: d.pending && !d.due ? (iGet ? 'gemeldet, noch nicht bestätigt' : `${nameOf(to)} bestätigt noch`) : null,
       }))), { foot: isRough(p) ? 'Die Kilometer sind zum Teil noch geschätzt, der Betrag kann sich leicht ändern.' : null }),
-      due.length && canMark ? section('Wie?', h('div', { class: 'pills', role: 'radiogroup', 'aria-label': 'Wie wurde bezahlt?' }, Object.entries(VIA).map(([v, label]) => h('button', { type: 'button', role: 'radio', class: pairUi.via === v ? 'on' : '', 'aria-checked': String(pairUi.via === v), onclick: () => { pairUi.via = v; redraw(); } }, label)))) : null,
+      due.length && canMark ? section('Wie?', h('div', { class: 'pills', role: 'radiogroup', 'aria-label': 'Wie wurde bezahlt?' }, Object.entries(VIA).map(([v, label]) => h('button', { type: 'button', role: 'radio', class: pairUi.via === v ? 'on' : '', 'aria-checked': String(pairUi.via === v), onclick: () => { pairUi.via = v; rerender(); } }, label)))) : null,
       iPay && pp && pairUi.via === 'paypal' && payable ? paypalButton(`${key}|${sel.map((d) => d.key).join(',')}`, selTotal, paypalLink(pp, selTotal), () => {}) : null,
       !iPay && due.length && canMark ? note(!inGroup() ? 'Hak die Wochen ab, sobald das Geld da ist.' : isPlaceholder(from) ? `${nameOf(from)} hat die App nicht, deshalb hakst du selbst ab.` : `${nameOf(from)} meldet das normalerweise selbst. Du kannst es auch hier abhaken, zum Beispiel wenn du das Geld bar bekommen hast.`) : null,
       !iPay && due.length ? btn('Text zum Erinnern kopieren', { kind: 'plain', full: true, ic: 'copy', onClick: () => copyText(text, 'Text kopiert') }) : null,

@@ -221,16 +221,16 @@ export function addOffPeriod({ from, until, name }) {
   if (!isAdmin()) deny();
   if (!from) throw new Error('Bitte angeben, ab wann.');
   if (until && until < from) throw new Error('„Bis“ liegt vor „von“.');
-  const x = { id: uid(), from, until: until || from, name: name?.trim() || 'Fahrfrei', at: Date.now() };
+  const x = { id: uid(), from, until: until || from, name: name?.trim() || 'Frei', at: Date.now() };
   update((s) => { s.offPeriods = [...(s.offPeriods || []), x]; });
-  log(`Fahrfrei: ${x.name} ${span(x.from, x.until)}`);
+  log(`Freie Tage: ${x.name} ${span(x.from, x.until)}`);
 }
 
 export function removeOffPeriod(id) {
   if (!isAdmin()) deny();
   const x = (state.offPeriods || []).find((p) => p.id === id);
   update((s) => { s.offPeriods = (s.offPeriods || []).filter((p) => p.id !== id); });
-  if (x) log(`Fahrfrei gelöscht: ${x.name} ${span(x.from, x.until)}`);
+  if (x) log(`Freie Tage gelöscht: ${x.name} ${span(x.from, x.until)}`);
 }
 
 /** Schulferien bzw. Feiertage ein-/ausschalten – gilt ab heute (nicht rückwirkend). kind: 'school' | 'public' */
@@ -241,7 +241,7 @@ export function setFreeDays(kind, enabled) {
     const hol = s.holidays || {};
     s.holidays = kind === 'public' ? { ...hol, public: switched(hol.public, enabled, today) } : switched(hol, enabled, today);
   });
-  log(`${kind === 'public' ? 'Feiertage' : 'Schulferien'} ${enabled ? 'fahrfrei' : 'wieder normale Fahrtage'}`);
+  log(`${kind === 'public' ? 'Feiertage' : 'Schulferien'} ${enabled ? 'frei' : 'wieder normale Fahrtage'}`);
 }
 
 // ---------- Profil-Angaben ----------

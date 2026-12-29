@@ -1,6 +1,6 @@
 // Bereich „Gruppe“: oben die Karte mit eurer Strecke, darunter die Leute und das Wichtigste.
 // Alles Seltene steht auf der Seite „Einstellungen“ (Zahnrad) und den Seiten dahinter.
-import { state, update, model, personById, persons, todayIso, effectivePrice } from '../state.js';
+import { state, update, rerender, model, personById, persons, todayIso, effectivePrice } from '../state.js';
 import { FUELS, mondayOf } from '../calc.js';
 import { isActive, driverPlanAt, carOf, planFor, rotationFrom } from '../model.js';
 import { inGroup, isAdmin, isLoggedIn, isGuest, groupName, members, myUserId, myName, myEmail, setRole, removeMember, loadLog, newClaims, ackClaim, leaveGroup, deleteGroup, leaveInfo, createGroup, allGroups, refreshGroups, discardLocal } from '../account.js';
@@ -22,7 +22,6 @@ import { orderSeq, orderText } from './route.js';
 import { carName, carText, ctPerKm, needsPrice } from './people.js';
 import { STATES, stateName, withRegion } from '../holidays.js';
 
-const rerender = () => update(() => {});
 const lead = (ic) => icon(ic, { size: 24 });
 const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 

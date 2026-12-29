@@ -1,6 +1,6 @@
 // Seite „Strecke“ (aus „Gruppe“): oben die Karte mit Hin- oder Rückfahrt, darunter Sperrungen und Umleitung, die Halte in Reihenfolge.
 // Admins legen hier Ziel, Start und Reihenfolge fest und wählen bei einer Sperrung die Ausweichroute.
-import { state, update, model, personById, todayIso } from '../state.js';
+import { state, update, rerender, model, personById, todayIso } from '../state.js';
 import { effectiveOrder, isActive, driverOrder } from '../model.js';
 import { routeGeometry, placeName, snapPoint } from '../dayroute.js';
 import { isAdmin } from '../account.js';
@@ -50,25 +50,25 @@ function closureCard(dir, x, admin) {
       sub: [v ? `${plus(v.extraKm, 'km')}, ${plus(v.extraMin, 'min')}` : null, current.until ? `bis ${fmtDate(current.until)}` : 'ohne Enddatum'].filter(Boolean).join(', ') }));
     if (admin) {
       body.push(ui.pending?.edit === current.id
-        ? h('div', { class: 'inset' }, dateRange(ui.pending, (r) => { ui.pending = { ...ui.pending, ...r }; update(() => {}); }),
+        ? h('div', { class: 'inset' }, dateRange(ui.pending, (r) => { ui.pending = { ...ui.pending, ...r }; rerender(); }),
           h('div', { class: 'two' },
             btn('Speichern', { kind: 'primary', full: true, onClick: () => attempt(() => { setDetourDates(current.id, ui.pending); ui.pending = null; refreshRoute(); }) }),
-            btn('Abbrechen', { kind: 'plain', full: true, onClick: () => { ui.pending = null; update(() => {}); } })))
+            btn('Abbrechen', { kind: 'plain', full: true, onClick: () => { ui.pending = null; rerender(); } })))
         : h('div', { class: 'two' },
-          btn('Zeitraum', { kind: 'tinted', full: true, onClick: () => { ui.pending = { edit: current.id, from: current.from, until: current.until, fallback: current.expectedUntil || x.zone.until }; update(() => {}); } }),
+          btn('Zeitraum', { kind: 'tinted', full: true, onClick: () => { ui.pending = { edit: current.id, from: current.from, until: current.until, fallback: current.expectedUntil || x.zone.until }; rerender(); } }),
           btn('Wieder normal', { kind: 'plain', full: true, onClick: () => { if (confirm('Ab heute wieder die normale Strecke fahren? Bisherige Fahrten behalten die Umleitung.')) attempt(() => { normalRouteFromToday(dir); refreshRoute(); }); } })));
       body.push(h('button', { type: 'button', class: 'link-btn danger', onclick: () => { if (confirm(`Umleitung über ${current.place} löschen? Sie gilt dann auch rückwirkend nicht mehr.`)) attempt(() => { deleteDetour(current.id); refreshRoute(); }); } }, 'Umleitung ganz löschen'));
     }
   } else if (x.passes) {
     body.push(note('Eure Route führt durch die Sperrung.'));
     if (admin) {
-      if (mineSg?.loading) body.push(note(`Ausweichrouten werden gesucht … ${mineSg.total ? `${Math.round((mineSg.done / mineSg.total) * 100)} %` : ''}`));
-      else if (!mineSg) body.push(btn('Ausweichroute wählen', { kind: 'primary', full: true, ic: 'route', onClick: () => findDetours(dir, x.zone) }));
+      if (mineSg?.loading) body.push(note(`Umleitungen werden gesucht … ${mineSg.total ? `${Math.round((mineSg.done / mineSg.total) * 100)} %` : ''}`));
+      else if (!mineSg) body.push(btn('Umleitung wählen', { kind: 'primary', full: true, ic: 'route', onClick: () => findDetours(dir, x.zone) }));
     }
   }
   // Gefundene Ausweichrouten
   if (admin && mineSg && !mineSg.loading) {
-    if (mineSg.error || !mineSg.list.length) body.push(note(mineSg.error ? `Keine Ausweichroute gefunden: ${mineSg.error}` : 'Keine Ausweichroute gefunden.'));
+    if (mineSg.error || !mineSg.list.length) body.push(note(mineSg.error ? 'Die Suche hat gerade nicht geklappt.' : 'Keine Umleitung gefunden.'));
     const COLORS = ['#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ca8a04'];
     body.push(list(...mineSg.list.map((s, k) => {
       const key = `${dir}:${k}`;
@@ -77,9 +77,9 @@ function closureCard(dir, x, admin) {
         row({
           lead: h('span', { class: 'num-dot', style: { background: COLORS[k % COLORS.length] } }, String(k + 1)),
           title: `über ${s.place}`, sub: `${plus(s.extraKm, 'km')}, ${plus(s.extraMin, 'min')} (${fmtKm(s.km)}, ${fmtDuration(s.min * 60)})`, chevron: false,
-          onClick: () => { ui.pending = { key, from: x.zone.from && x.zone.from < todayIso() ? x.zone.from : todayIso(), until: x.zone.until && x.zone.until >= todayIso() ? x.zone.until : null, fallback: x.zone.until }; hooks.fitLines([s.coords]); update(() => {}); },
+          onClick: () => { ui.pending = { key, from: x.zone.from && x.zone.from < todayIso() ? x.zone.from : todayIso(), until: x.zone.until && x.zone.until >= todayIso() ? x.zone.until : null, fallback: x.zone.until }; hooks.fitLines([s.coords]); rerender(); },
         }),
-        open ? h('div', { class: 'inset' }, dateRange(ui.pending, (r) => { ui.pending = { ...ui.pending, ...r }; update(() => {}); }),
+        open ? h('div', { class: 'inset' }, dateRange(ui.pending, (r) => { ui.pending = { ...ui.pending, ...r }; rerender(); }),
           btn('Diese Route fahren', {
             kind: 'primary', full: true,
             onClick: () => attempt(() => {
@@ -184,7 +184,7 @@ function stopsSection(dir, admin) {
       field(`Start (${driver?.name || 'Fahrer'})`, addressInput({ value: driver?.address, allowLocate: true, focusKey: 'route-start', onSelect: (a) => a && attempt(() => setAddress(state.defaultDriver, a)) })),
       orderManual(dir)
         ? btn(dir === 'hin' ? 'Beste Reihenfolge berechnen' : 'Wie Hinfahrt, umgekehrt', { kind: 'tinted', full: true, ic: 'sparkles', onClick: () => resetOrder(dir) }) : null) : null),
-  { action: admin ? h('button', { type: 'button', class: 'link-btn', onclick: () => { ui.edit = !ui.edit; update(() => {}); } }, ui.edit ? 'Fertig' : 'Ändern') : null });
+  { action: admin ? h('button', { type: 'button', class: 'link-btn', onclick: () => { ui.edit = !ui.edit; rerender(); } }, ui.edit ? 'Fertig' : 'Ändern') : null });
 }
 
 /** Länge der ganzen Strecke, wenn driver fährt und alle mitfahren (lädt im Hintergrund). */
@@ -264,7 +264,7 @@ export async function moveGroupWaypoint(id, latlng) {
 /** „Weg ändern“: Tippen auf die Karte setzt Punkte. */
 function togglePick() {
   ui.pickVia = !ui.pickVia;
-  update(() => {});
+  rerender();
   if (ui.pickVia) window.scrollTo({ top: 0, behavior: 'smooth' }); // auf dem Handy liegt die Karte oben
 }
 
@@ -298,7 +298,7 @@ function incidents(dir) {
       lead: dot(it.kind === 'short' ? 'traffic-cone' : 'construction', 44, 'warn'),
       title: cleanTitle(it), sub: `${it.road}, ${statusText(it)}`, onClick: () => hooks.focusIncident(it), chevron: false,
     }))),
-    items.length > 3 ? h('button', { type: 'button', class: 'link-btn', onclick: () => { ui.showAll = !ui.showAll; update(() => {}); } }, ui.showAll ? 'Weniger' : `Alle ${items.length} zeigen`) : null),
+    items.length > 3 ? h('button', { type: 'button', class: 'link-btn', onclick: () => { ui.showAll = !ui.showAll; rerender(); } }, ui.showAll ? 'Weniger' : `Alle ${items.length} zeigen`) : null),
   { foot: 'Nur Autobahnen (Autobahn GmbH des Bundes).' });
 }
 
