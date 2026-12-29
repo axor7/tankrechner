@@ -169,20 +169,20 @@ await check('Countdown vor der Abfahrt', async () => {
   await home(); const wake = sh('dumpsys alarm').split('\n').filter((l) => l.includes(PKG) && /tag=/.test(l)).length;
   sh('settings put global auto_time 0'); try { adb('root'); await sleep(3000); adb('wait-for-device'); } catch { /* geht auch ohne */ }
   sh(`cmd alarm set-time ${at - 20 * 60_000}`); const off = Math.abs(+sh('date +%s') * 1000 - (at - 20 * 60_000)); if (off > 60_000) throw new Error(`Uhr lässt sich nicht stellen (${off} ms daneben)`);
-  const n = await titled(/^Du fährst um \d\d:\d\d los$/); await sleep(1000); await shot('19-oben'); await shade('20-countdown'); return `${say(n)}, ${wake} Wecker`;
+  const n = await titled(/^Um \d\d:\d\d fährst du los$/); await sleep(1000); await shot('19-oben'); await shade('20-countdown'); return `${say(n)}, ${wake} Wecker`;
 });
 await check('Losfahren öffnet die Navigation, danach der nächste Halt', async () => {
-  await press('Losfahren'); const n = await titled(/^Nächster Halt: Anna/);
+  await press('Losfahren'); const n = await titled(/^Um \d\d:\d\d bei Anna$/);
   const f = await until('Navigation', () => { const x = focus(); return !/NotificationShade|launcher/i.test(x) && !x.includes(PKG) && x; }, 20_000);
   await sleep(1500); await shot('21-navigation'); await home(); await shot('22-oben'); await shade('23-unterwegs'); return `${say(n)} → ${f.split(' ').pop()}`;
 });
 await check('Halt abhaken, dann beenden', async () => {
-  await press('Anna ist da'); const n = await titled(/^Nächster Halt: Ben/); await sleep(800); await shot('24-halt'); await press('Beenden');
+  await press('Anna ist da'); const n = await titled(/^Um \d\d:\d\d bei Ben$/); await sleep(800); await shot('24-halt'); await press('Beenden');
   await until('Mitteilung weg', () => !notice(), 10_000); sh('cmd statusbar collapse'); await front(); await sleep(2500); if (notice()) throw new Error('kam wieder'); return say(n);
 });
 await check('Mitfahrerin: Abholung, Bin da, Ich kann nicht', async () => {
   await js(`import('/js/state.js').then((m) => m.update((s) => { s.ui.me = s.persons.find((p) => p.name === 'Anna').id; }))`); await js(`window.nativeApp.glance.remind(30)`);
-  const n = await titled(/^Max holt dich um \d\d:\d\d ab$/); await home(); await shade('25-abholung'); await press('Bin da');
+  const n = await titled(/^Um \d\d:\d\d holt Max dich ab$/); await home(); await shade('25-abholung'); await press('Bin da');
   await until('Teilen-Fenster', () => /chooser|resolver|intentresolver/i.test(focus()), 15_000); await sleep(1000); await shot('26-bin-da'); await back(); await shade(); await press('Ich kann nicht');
   await until('Absagen', () => js(`document.querySelector('#sheet[open] h1')?.textContent === 'Wann kannst du nicht?'`), 15_000); await sleep(800); await shot('27-absagen'); return say(n);
 });

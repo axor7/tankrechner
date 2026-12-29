@@ -66,8 +66,8 @@ function ride(date, dir, mine) {
   return {
     id: `${date}|${dir}`, date, dir, role: drives ? 'driver' : 'rider', start, end: stops.at(-1)?.at ?? null, stops,
     lines, short: drives && !back && n ? lines[1] : lines.join(' '), // breites und kleines Widget
-    // Mitteilung: die Uhrzeit setzt das Gerät für {zeit} ein
-    title: drives ? `Du fährst um {zeit} ${back ? 'zurück' : 'los'}` : `${nameOf(driver)} ${back ? 'fährt um {zeit} zurück' : 'holt dich um {zeit} ab'}`,
+    // Mitteilung: die Uhrzeit setzt das Gerät für {zeit} ein. Sie steht vorn, weil zugeklappt nur der Anfang zu sehen ist
+    title: `Um {zeit} ${drives ? `fährst du ${back ? 'zurück' : 'los'}` : back ? `fährt ${nameOf(driver)} zurück` : `holt ${nameOf(driver)} dich ab`}`,
     text: drives ? (back ? '' : guests) : back ? `Treffpunkt ${stops[0]?.name || 'am Ziel'}` : town || '',
     nav: drives ? navigationLink(raw) : '',
     here: drives ? '' : `Ich bin da und warte${back || !town ? '' : ` (${town})`}.`,
