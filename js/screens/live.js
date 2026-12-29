@@ -1,34 +1,31 @@
 // Standort beim Fahren: einmal zustimmen (am Steuer) und das Auto auf der Karte (als Mitfahrer).
 /* global L */
-import { h, icon, btn, sheet, registerSheet, backSheet, closeSheet, dot, list, banner, toast, initials, personColor } from '../kit.js';
+import { h, icon, btn, sheet, registerSheet, openSheet, backSheet, closeSheet, dot, list, banner, toast, initials, personColor } from '../kit.js';
 import { me } from '../actions.js';
 import { locate, makeLine, clockOf } from '../live.js';
-import { canShare, consent, setConsent, startSharing, startDemo, stopDemo, demoView, liveTest, liveNow, setLiveHooks } from '../liveride.js';
+import { consent, setConsent, goesAlone, alwaysLabel, askPhone, startSharing, startDemo, stopDemo, demoView, liveTest, liveNow, setLiveHooks } from '../liveride.js';
 import { addBaseMap } from '../basemap.js';
 import { escapeHtml } from '../map.js';
 import { color } from '../look.js';
 import { openLink } from '../platform.js';
-import { navigationLink } from '../navigate.js';
-import { dayTrip } from '../dayroute.js';
 import { nameOf } from '../plan.js';
 
 // ---------- Am Steuer ----------
 
 const point = (ic, title, text) => h('div', { class: 'why' }, dot(ic), h('span', {}, h('strong', {}, title), h('span', {}, text)));
 
-/** go: Link zur Navigation – dann geht es nach der Antwort gleich los. Ohne go kommt die Seite aus den Einstellungen. */
+/** go: Link zur Navigation – dann geht es nach den Antworten gleich los. Ohne go kommt die Seite aus den Einstellungen. */
 registerSheet('live-consent', ({ date, go }) => {
-  const mine = me();
-  const answer = (yes) => {
-    setConsent(mine, yes);
-    if (!go) backSheet();
-    else { closeSheet(); if (yes) leave(date, go); else openLink(go); }
+  const answer = async (yes) => {
+    setConsent(me(), yes);
+    if (yes && await askPhone() && !goesAlone()) openSheet('live-always', { date, go });
+    else proceed(date, go);
   };
   return sheet({
     title: 'Dürfen deine Mitfahrer sehen, wo du bist?', sub: 'So wissen alle, wann sie raus müssen, und du musst niemandem schreiben.',
     body: [
-      point('clock', 'Erst 10 Minuten vorher', 'Bis dahin erfahren sie nur, dass du losgefahren bist und wann du da bist.'),
-      point('users', 'Nur wer gleich einsteigt', 'Ist jemand eingestiegen, sieht dich diese Person nicht mehr.'),
+      point('navigation', 'Es geht von selbst los', 'Spritfair nutzt deinen Standort auch, wenn die App geschlossen ist, und merkt so, dass du zuhause wegfährst. Nur an deinen Fahrtagen, rund um die Abfahrt.'),
+      point('clock', 'Auf der Karte erst 10 Minuten vorher', 'Und nur für die Person, die gleich einsteigt. Bis dahin steht dort nur, wann du da bist.'),
       point('eye-off', 'Nichts wird gespeichert', 'Nach dem letzten Halt schaltet es sich selbst aus. Nur auf der Hinfahrt.'),
       point('circle-stop', 'Du kannst es jederzeit beenden', 'Solange es läuft, steht das in deinen Mitteilungen.'),
     ],
@@ -38,17 +35,33 @@ registerSheet('live-consent', ({ date, go }) => {
   });
 });
 
+/** Android fragt danach nicht in einem Fenster, sondern öffnet eine Seite in den Einstellungen. Deshalb vorher sagen, was dort zu tun ist. */
+registerSheet('live-always', ({ date, go }) => {
+  const done = () => { if (!go) backSheet(); proceed(date, go); }; // auch die Frage davor ist erledigt
+  const on = async () => { if (await askPhone({ always: true })) toast('Fertig. Ab jetzt geht es von selbst.', 'ok'); done(); };
+  return sheet({
+    title: 'Noch ein Schritt', sub: `Wähle auf der nächsten Seite „${alwaysLabel()}“ und geh dann zurück.`,
+    body: [
+      point('map-pin', 'Wofür?', 'Nur damit merkt Spritfair bei geschlossener App, dass du losfährst.'),
+      point('car', 'Und ohne?', 'Dann tippst du vor jeder Fahrt auf „Losfahren“.'),
+    ],
+    foot: h('div', { class: 'stack' },
+      btn('Weiter', { kind: 'primary', full: true, onClick: on }),
+      btn('Ich tippe lieber selbst', { full: true, onClick: done })),
+  });
+});
+
+function proceed(date, go) {
+  if (!go) { backSheet(); return; }
+  closeSheet();
+  if (consent(me())) leave(date, go);
+  else openLink(go);
+}
+
 /** „Losfahren“ mit Standort: erst das Teilen starten (dafür muss die App zu sehen sein), dann die Navigation öffnen. */
 export async function leave(date, go) { if (await startSharing(date)) openLink(go); }
 
-/** „Losfahren“ in der Mitteilung angetippt, mit Zustimmung: Die App kommt kurz nach vorn, damit das Teilen starten darf. */
-export function leaveFor(date) {
-  const go = navigationLink(dayTrip(date, 'hin')?.stops);
-  if (go && canShare(date, 'hin') && consent(me())) leave(date, go);
-  else if (go) openLink(go);
-}
-
-export const consentText = () => (consent(me()) ? 'Mitfahrer sehen dich 10 Minuten vorher' : 'Aus');
+export const consentText = () => (!consent(me()) ? 'Aus' : goesAlone() ? 'Geht von selbst los, wenn du wegfährst' : 'Geht los, wenn du auf „Losfahren“ tippst');
 
 // ---------- Testfahrt ----------
 

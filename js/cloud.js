@@ -1,7 +1,7 @@
 // Supabase: Anmeldung, Fahrgemeinschaften, Speichern und Live-Updates.
 // Die Bibliothek wird erst geladen, wenn sie gebraucht wird – ohne Anmeldung bleibt alles lokal.
 
-import { publicUrl, post, liveNative } from './platform.js';
+import { publicUrl } from './platform.js';
 
 // Öffentliche Projektdaten (der "publishable" Key ist dafür gedacht, im Browser zu stehen;
 // geschützt wird über die Zugriffsregeln in supabase/setup.sql).
@@ -13,25 +13,7 @@ const AUTH_KEY = 'tankrechner-auth';
 export const NO_NET = 'Keine Verbindung zum Server.';
 
 /** Beim Schließen der App lässt der Browser nur Anfragen mit keepalive zu Ende laufen (höchstens 64 KB). */
-const appFetch = (url, options = {}) => (document.hidden && liveNative() && url.includes('/auth/v1/token') ? refreshHidden(url, options)
-  : fetch(url, document.hidden && String(options.body || '').length < 60_000 ? { ...options, keepalive: true } : options));
-
-/**
- * Anmeldung erneuern, während der Standort geteilt wird und die Navigation vorne ist. Die Seite ist dann angehalten, Anfragen
- * und Zeitgeber laufen nicht. Deshalb über das Gerät, und nach einem Funkloch neu beim nächsten Standort oder wenn die App wieder vorne ist.
- */
-let again = () => {};
-async function refreshHidden(url, options) {
-  while (document.hidden) {
-    try {
-      const { status, data } = await post(url, Object.fromEntries(new Headers(options.headers)), JSON.parse(options.body));
-      if (status < 500) return { ok: status < 300, status, headers: new Headers(), json: async () => data };
-    } catch { /* kein Netz */ }
-    await new Promise((r) => { again = r; });
-  }
-  return fetch(url, options);
-}
-globalThis.document?.addEventListener('visibilitychange', () => again());
+const appFetch = (url, options = {}) => fetch(url, document.hidden && String(options.body || '').length < 60_000 ? { ...options, keepalive: true } : options);
 
 let clientPromise = null;
 let loadTries = 0;
@@ -299,19 +281,27 @@ const rideTopic = (groupId, driver, rider) => `ride/${groupId}/${driver}/${rider
 
 /** Nachrichten an die Mitfahrer: list: [{ to, event, state, pos }]. Fehler, wenn sie nicht hinausgehen. */
 export async function sendRide(groupId, driver, list) {
-  again();
+  const messages = list.map(({ to, ...payload }) => ({ topic: rideTopic(groupId, driver, to), event: 'ride', payload, private: true }));
+  await postAsMe('/realtime/v1/api/broadcast', { messages });
+}
+
+/** Mitteilungen an Mitfahrer, deren App zu ist (supabase/functions/ride-push): notes: [{ to, title, text }] */
+export const pushRide = (groupId, notes) => postAsMe('/functions/v1/ride-push', { group: groupId, notes });
+
+/** Dieses Handy für Mitteilungen anmelden oder abmelden (js/push.js). */
+export async function setPush({ fid, key }, on) {
+  const sb = await client();
+  await run(on ? sb.rpc('push_on', { p_fid: fid, p_key: key }) : sb.rpc('push_off', { p_fid: fid }));
+}
+
+/** JSON als angemeldete Person an den Server. */
+async function postAsMe(path, body) {
   const sb = await client();
   const { data } = await sb.auth.getSession();
   if (!data.session) throw new Error('Bitte melde dich neu an.');
-  const messages = list.map(({ to, ...payload }) => ({ topic: rideTopic(groupId, driver, to), event: 'ride', payload, private: true }));
-  const { status } = await post(`${SUPABASE_URL}/realtime/v1/api/broadcast`, { apikey: SUPABASE_KEY, Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' }, { messages });
-  if (status !== 202) throw new Error(`Standort nicht gesendet (${status})`);
-}
-
-/** Vor der Fahrt die Anmeldung erneuern: Sie gilt eine Stunde, das reicht meistens bis zur letzten Abholung. */
-export async function freshSession() {
-  const sb = await client();
-  await sb.auth.refreshSession();
+  const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' };
+  const res = await fetch(SUPABASE_URL + path, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`Nicht gesendet (${res.status})`);
 }
 
 /** Nachrichten zu meiner Abholung bekommen. Gibt eine Abmelde-Funktion zurück. */

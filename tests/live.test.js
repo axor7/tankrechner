@@ -50,6 +50,24 @@ test('Vor dem Losfahren geht nichts hinaus, auch wenn der Standort wackelt', () 
   assert.equal(t.pace, 'wait');
 });
 
+test('Zu Fuß um den Block ist nicht losgefahren, danach mit dem Auto schon', () => {
+  const t = createTracker(trip(), T0);
+  const walk = (i, speed) => t.update({ ...at(i * 0.02), accuracy: 10, at: T0 + i * 15_000, ...(speed == null ? {} : { speed }) }); // 20 m in 15 s
+  for (let i = 0; i < 20; i++) walk(i);
+  assert.equal(t.phase, 'waiting', 'ohne Tempo vom Gerät');
+  for (let i = 20; i < 30; i++) walk(i, 1.3);
+  assert.equal(t.phase, 'waiting', 'mit Tempo vom Gerät');
+  t.update({ ...at(0.05), accuracy: 10, speed: 9, at: T0 + 10 * MIN });
+  assert.equal(t.phase, 'waiting', 'noch vor der Haustür');
+  t.update({ ...at(0.4), accuracy: 10, speed: 9, at: T0 + 11 * MIN });
+  assert.equal(t.phase, 'driving');
+});
+
+test('Android meldet das Losfahren erst nach ein paar Minuten: Die Mitteilung kommt dann sofort', () => {
+  const log = drive(createTracker(trip(), T0), steady, { from: 3 });
+  assert.ok(log[0].event === 'started' && log[0].m < 3.5);
+});
+
 test('Standort geht nur an die Person, die in den nächsten 10 Minuten abgeholt wird', () => {
   const log = drive(createTracker(trip(), T0), steady);
   for (const x of log.filter((y) => y.pos)) assert.ok(x.state.minutes <= VISIBLE_MIN, `${x.to} sieht das Auto schon ${x.state.minutes} Minuten vorher`);

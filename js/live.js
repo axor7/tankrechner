@@ -10,7 +10,8 @@ import { joinNames } from './ui.js';
 export const VISIBLE_MIN = 10; // so lange vor der Abholung ist das Auto auf der Karte zu sehen, und es kommt „in 10 Minuten da“
 
 const MIN = 60_000;
-const LEFT_HOME = 150; // m: erst so weit weg vom Start gilt „losgefahren“ (nicht schon beim Tippen in der Küche)
+const LEFT_HOME = 150; // m von der Haustür und …
+const DRIVING = 4; // … m/s, etwa 15 km/h: erst dann gilt „losgefahren“, nicht schon beim Gassigehen
 const AT_STOP = 120; // m: angekommen
 const LEFT_STOP = 200; // m: wieder losgefahren
 const PASSED = 400; // m hinter dem Halt auf der Strecke: vorbeigefahren
@@ -97,7 +98,7 @@ export function createTracker(trip, startedAt) {
   const pickups = trip.stops.map((s, i) => ({ ...s, i, etaAt: s.plannedAt, arrived: false, done: false })).filter((s) => s.pickup);
   const lastPlanned = Math.max(startedAt, ...pickups.map((s) => s.plannedAt || 0));
   const sent = new Map(); // Person → was sie zuletzt bekommen hat
-  let origin = null;
+  let before = null; // letzter Standort vor dem Losfahren
   let pos = null;
   let d = 0;
   let onRoute = true;
@@ -129,6 +130,14 @@ export function createTracker(trip, startedAt) {
     }
   }
 
+  /** Ist die Person zuhause weg und sitzt im Auto? Ohne Tempo vom Gerät zählt der Weg seit dem letzten Standort, abzüglich der Ungenauigkeit. */
+  function leaves(p) {
+    const far = (a) => meters(a, p) - (a.accuracy || 0) - (p.accuracy || 0);
+    const speed = p.speed ?? (before ? (Math.max(0, far(before)) / Math.max(1, p.at - before.at)) * 1000 : 0);
+    before = p;
+    return far(trip.stops[0]) >= LEFT_HOME && speed >= DRIVING;
+  }
+
   /** Ankunft je Halt: Zeit bis zum Halt laut Strecke ab hier, je Halt davor eine Minute zum Einsteigen. */
   function predict(p) {
     const list = pickups.filter((s) => !s.done);
@@ -154,12 +163,11 @@ export function createTracker(trip, startedAt) {
     /** Wie oft wird der Standort gerade gebraucht? 'wait' (nur: fährt es los?) · 'slow' · 'fast' (jemand sieht zu) */
     get pace() { return phase === 'waiting' ? 'wait' : pickups.some((s) => sees(s, pos?.at)) ? 'fast' : 'slow'; },
 
-    /** Neuer Standort { lat, lng, accuracy, at } */
+    /** Neuer Standort { lat, lng, accuracy, speed, at }, speed in m/s, falls das Gerät es weiß */
     update(p) {
       if (phase === 'ended' || !(p.accuracy == null || p.accuracy <= 200)) return;
       if (phase === 'waiting') {
-        origin ||= p;
-        if (meters(origin, p) < LEFT_HOME + (p.accuracy || 0)) { api.tick(p.at); return; }
+        if (!leaves(p)) { api.tick(p.at); return; }
         phase = 'driving';
       }
       follow(p);
@@ -241,9 +249,11 @@ export function eventText(event, st) {
   return null;
 }
 
+export const WAITING = 'Dein Standort wird erst geteilt, wenn du unterwegs bist.'; // so auch in LocationShareService.java
+
 /** Was beim Fahren in der Mitteilung und in der App steht: Wer sieht mich gerade? */
 export function driverText(st, nameOf) {
-  if (st.phase === 'waiting') return { title: 'Bereit zum Losfahren', text: 'Dein Standort wird erst geteilt, wenn du unterwegs bist.' };
+  if (st.phase === 'waiting') return { title: 'Bereit zum Losfahren', text: WAITING };
   const stop = st.stops[st.myStop];
   if (st.phase === 'ended' || !stop) return { title: 'Dein Standort ist aus', text: 'Niemand sieht dich mehr.' };
   const next = `Nächster Halt: ${stop.place}, ${clockOf(stop.etaAt)}`;

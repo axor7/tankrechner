@@ -44,12 +44,8 @@ export async function saveFile(name, text, type) {
   URL.revokeObjectURL(a.href);
 }
 
-/** Standort beim Fahren: Den kann nur die App teilen, weil sie auch weiterläuft, wenn die Navigation vorne ist. Website: null. */
+/** Standort beim Fahren: Den kann nur die App teilen, weil sie auch geschlossen weiterläuft. Website: null. */
 export const liveNative = () => app()?.live || null;
 
-/** JSON senden → { status, data }. In der App über das Gerät, damit es auch klappt, wenn die Seite im Hintergrund angehalten ist. */
-export async function post(url, headers, data) {
-  if (app()?.post) return app().post(url, headers, data);
-  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(data) });
-  return { status: res.status, data: await res.json().catch(() => null) };
-}
+/** Mitteilungen bei geschlossener App: { state, on, off } – Website: null. */
+export const pushNative = () => app()?.push || null;

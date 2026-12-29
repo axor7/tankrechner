@@ -724,6 +724,9 @@ export async function signOut() {
   if (inGroup()) { await settleCurrent(); resetToLocal(); }
   if (guest) { pendingAccount = {}; await cloud.clearAccount(); } // sonst lägen Name, Adresse und PayPal für immer auf dem Server
   else await pushAccountNow();
+  const last = []; // was vorher noch angemeldet erledigt werden muss
+  document.dispatchEvent(new CustomEvent('signing-out', { detail: last }));
+  await Promise.allSettled(last);
   await cloud.signOut();
   forgetRoutes();
   user = null;

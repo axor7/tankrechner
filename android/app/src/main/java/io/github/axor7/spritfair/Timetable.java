@@ -15,6 +15,7 @@ public class Timetable extends BroadcastReceiver {
 
     private static final String WIDGETS = "widgets";
     private static final String NOTICE = "notice";
+    private static final String DEPARTURE = "departure";
     static final String GONE = "gone";
     static final String PASS = "pass";
 
@@ -29,14 +30,18 @@ public class Timetable extends BroadcastReceiver {
         String about = intent.getStringExtra("about");
         if (action.equals(GONE)) {
             RideNotice.end(context, about);
-            LocationShareService.stop("user");
+            LocationShareService.stop();
         }
         if (action.equals(PASS)) RideNotice.pass(context, about);
         if (action.equals(GONE) || action.equals(PASS) || action.equals(NOTICE)) {
             planNotice(context);
         } else if (action.equals(WIDGETS)) {
             planWidgets(context);
+        } else if (action.equals(DEPARTURE)) {
+            planDeparture(context);
         } else { // Neustart, Update, andere Uhrzeit
+            Departure.forget(context);
+            planDeparture(context);
             planNotice(context);
             planWidgets(context);
         }
@@ -44,9 +49,18 @@ public class Timetable extends BroadcastReceiver {
 
     /** Mitteilung auf den Stand von jetzt bringen und den nächsten Wecker stellen. */
     static void planNotice(Context context) {
-        long next = RideNotice.refresh(context, System.currentTimeMillis());
+        wake(context, NOTICE, RideNotice.refresh(context, System.currentTimeMillis()));
+    }
+
+    /** Rund um die nächste eigene Abfahrt darauf achten, dass es losgeht (Departure). */
+    static void planDeparture(Context context) {
+        wake(context, DEPARTURE, Departure.refresh(context, System.currentTimeMillis()));
+    }
+
+    /** next: 0 = nie */
+    private static void wake(Context context, String action, long next) {
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
-        PendingIntent wake = intent(context, NOTICE, null);
+        PendingIntent wake = intent(context, action, null);
         if (next == 0) alarms.cancel(wake);
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, wake);
     }

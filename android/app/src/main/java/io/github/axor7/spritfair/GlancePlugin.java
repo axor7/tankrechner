@@ -23,7 +23,6 @@ import org.json.JSONException;
 /**
  * Widgets und Mitteilungen aus Sicht der Seite: nimmt den Ausblick entgegen (js/glance.js) und schaltet die Erinnerung.
  * Ereignis „open“ { screen, date }: Jemand hat ein Widget oder „Ich kann nicht“ angetippt.
- * Mit screen „leave“: „Losfahren“ in der Mitteilung, und die Person am Steuer teilt ihren Standort.
  */
 @CapacitorPlugin(name = "Glance", permissions = @Permission(strings = { Manifest.permission.POST_NOTIFICATIONS }, alias = "notices"))
 public class GlancePlugin extends Plugin {
@@ -32,11 +31,8 @@ public class GlancePlugin extends Plugin {
 
     /** Öffnet die App in einem Bereich. date: dort gleich für diesen Tag absagen, sonst null. */
     static PendingIntent open(Context context, String screen, String date) {
-        return PendingIntent.getActivity(context, (screen + date).hashCode(), openIntent(context, screen, date), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
-
-    static Intent openIntent(Context context, String screen, String date) {
-        return new Intent(context, MainActivity.class).setAction(OPEN).putExtra("screen", screen).putExtra("date", date).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent intent = new Intent(context, MainActivity.class).setAction(OPEN).putExtra("screen", screen).putExtra("date", date).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(context, (screen + date).hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     @Override
@@ -62,6 +58,7 @@ public class GlancePlugin extends Plugin {
         }
         Timetable.planWidgets(getContext());
         Timetable.planNotice(getContext());
+        Timetable.planDeparture(getContext());
         call.resolve();
     }
 

@@ -25,11 +25,9 @@ public class DepartActivity extends Activity {
         super.onCreate(state);
         String id = getIntent().getAction();
         JSONObject ride = Outlook.load(this).ride(id);
-        if (ride != null && id.endsWith("|hin") && LiveRidePlugin.allowed(this)) {
-            // Den Standort teilen kann nur die Seite, und starten darf der Dienst nur bei sichtbarer App. Die Navigation öffnet sie dann selbst.
-            startActivity(GlancePlugin.openIntent(this, "leave", ride.optString("date")));
-        } else if (ride != null) {
+        if (ride != null) {
             RideNotice.depart(this, id);
+            share(ride);
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ride.optString("nav"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (ActivityNotFoundException e) {
@@ -37,5 +35,15 @@ public class DepartActivity extends Activity {
             }
         }
         finish();
+    }
+
+    /** Wer zugestimmt hat, teilt jetzt auch den Standort. Geht es nicht, öffnet sich trotzdem die Navigation. */
+    private void share(JSONObject ride) {
+        if (!ride.optString("id").endsWith("|hin") || !LiveRidePlugin.allowed(this)) return;
+        try {
+            LocationShareService.start(this, ride.optString("date"));
+        } catch (IllegalStateException e) {
+            // Erlaubnis fehlt inzwischen oder der Standort ist aus
+        }
     }
 }

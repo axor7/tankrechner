@@ -26,9 +26,9 @@ import './screens/people.js';
 import { openTripCalc } from './screens/tripcalc.js';
 import { onBackButton, systemBars } from './platform.js';
 import { setLiveHooks, startLive } from './liveride.js';
-import { leaveFor } from './screens/live.js';
 import { isDark, colorAt, onLookChange } from './look.js';
 import { initGlance, passOutlook } from './glance.js';
+import { initPush } from './push.js';
 
 const $ = (id) => document.getElementById(id);
 const TABS = [
@@ -203,9 +203,8 @@ function openWanted() {
   const { screen, date } = wanted;
   wanted = null;
   closeSheet();
-  update((s) => { s.ui.screen = screen === 'leave' ? 'rides' : screen; });
-  if (screen === 'leave') leaveFor(date);
-  else if (date) openSheet('cancel', { date });
+  update((s) => { s.ui.screen = screen; });
+  if (date) openSheet('cancel', { date });
 }
 
 function render() {
@@ -288,6 +287,7 @@ function init() {
   initAccount();
   requestRender();
   startLive();
+  initPush(requestRender);
   startAutoRefresh();
   // Sperrungen: Admins (Hinweis auf „Fahrt“) und alle auf „Strecke“
   startTrafficRefresh(() => !!state.destination?.lat && (isAdmin() || state.ui.screen === 'route'));

@@ -43,6 +43,9 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core:$rootProject.ext.androidxCoreVersion" // ProgressStyle und Live-Mitteilungen
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion" // unsichtbare Seite (DrivePage)
+    implementation "com.google.android.gms:play-services-location:21.4.0" // merkt das Verlassen von zuhause (Departure)
+    implementation "com.google.firebase:firebase-messaging:26.0.3" // Mitteilungen bei geschlossener App (PushService), ohne Analytics
     implementation project(':capacitor-android')
 }
 
@@ -54,5 +57,5 @@ try {
         apply plugin: 'com.google.gms.google-services'
     }
 } catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+    logger.warn("google-services.json fehlt: gebaut ohne Mitteilungen bei geschlossener App (README, Android-App)")
 }
