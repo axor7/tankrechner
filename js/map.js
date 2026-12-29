@@ -36,7 +36,7 @@ export class MapView {
   constructor(el, handlers) {
     this.h = handlers;
     this.map = L.map(el, { zoomControl: true, maxZoom: 19, zoomSnap: 0.5 }).setView([51.1, 10.4], 6);
-    addBaseMap(this.map);
+    this.base = addBaseMap(this.map);
     this.stopLayer = L.layerGroup().addTo(this.map);
     this.routeLayer = L.layerGroup().addTo(this.map);
     this.incidentLayer = L.layerGroup().addTo(this.map);
@@ -72,6 +72,7 @@ export class MapView {
     this.stopLayer.clearLayers();
     const valid = stops.filter((s) => s.lat != null);
     const count = valid.filter((s) => !s.via).length;
+    this.base.avoid({ stops: valid.map((s) => [s.lat, s.lng]) });
     let k = 0;
     for (const s of valid) {
       const ic = s.via ? badgeIcon(s.wp ? 'map-pin' : 'signpost', s.wp ? 'detour wp' : 'detour') : stopIcon(s);
@@ -87,6 +88,7 @@ export class MapView {
   setRoute(route) {
     this.routeLayer.clearLayers();
     this.route = route;
+    this.base.avoid({ route: route?.coords || [] });
     if (!route?.coords) return;
     L.polyline(route.coords, { color: '#fff', weight: 9, opacity: 0.9, interactive: false }).addTo(this.routeLayer);
     L.polyline(route.coords, { color: color('route'), weight: 6, opacity: 0.95, interactive: false }).addTo(this.routeLayer);
@@ -148,7 +150,7 @@ export class MapView {
     const pts = route ? route.coords : stops.filter((s) => s.lat != null).map((s) => [s.lat, s.lng]);
     if (!pts.length) return;
     if (pts.length === 1) this.map.setView(pts[0], 13);
-    else this.map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [40, 136], paddingBottomRight: [40, 60] }); // oben liegen die Knöpfe
+    else this.map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [40, 176], paddingBottomRight: [40, 60] }); // oben liegen die Knöpfe, links auch die zum Zoomen
   }
 }
 

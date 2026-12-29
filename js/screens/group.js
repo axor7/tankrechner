@@ -89,7 +89,7 @@ function mapHead(admin) {
   const pins = stops.map((s) => (s.id === 'dest' ? { lat: s.lat, lng: s.lng, cls: 'dest' }
     : s.pids?.length ? { lat: s.lat, lng: s.lng, color: personColor(s.pids[0]), text: initials(nameOf(s.pids[0])) } : null)).filter(Boolean);
   return h('div', { class: 'group-map' },
-    miniMap({ id: 'group', still: true, pad: [94, 44, 52, 44], key: [stops.map((s) => `${s.lat},${s.lng}`).join(';'), r?.key, r?.distance].join('|'), stops: pins, coords: r?.coords }),
+    miniMap({ id: 'group', still: true, pad: [114, 44, 52, 44], key: [stops.map((s) => `${s.lat},${s.lng}`).join(';'), r?.key, r?.distance].join('|'), stops: pins, coords: r?.coords }),
     h('button', { type: 'button', class: 'gm-open', 'aria-label': 'Strecke ansehen', onclick: toRoute }), head);
 }
 
