@@ -35,7 +35,7 @@ registerSheet('notices', () => sheet({
     list(
       switchRow({ title: 'Vor der Fahrt erinnern', sub: 'Mit Countdown bis zur Abfahrt oder Abholung', checked: phone.minutes > 0, onChange: (on) => remind(on ? 30 : 0) }),
       phone.minutes && phone.live === 'off' ? row({ title: 'Oben in der Statusleiste zeigen', sub: 'Schalte dafür auf der nächsten Seite Live-Infos ein', onClick: () => glance().settings(true) }) : null,
-      canPush() ? switchRow({ title: 'Wenn du abgeholt wirst', sub: 'Losgefahren und 10 Minuten vorher, auch wenn die App zu ist', checked: pushState().on, onChange: push }) : null),
+      canPush() ? switchRow({ title: 'Wenn du abgeholt wirst', sub: 'Wenn dein Fahrer losfährt und 10 Minuten bevor er da ist, auch bei geschlossener App', checked: pushState().on, onChange: push }) : null),
     phone.minutes ? h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Wie lange vorher?'), seg(TIMES, phone.minutes, remind)) : null,
     note('Die Zeiten kommen aus eurem Plan. Sagt jemand ab, ändert sich die Mitteilung, sobald du die App öffnest.'),
   ],

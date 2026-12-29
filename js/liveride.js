@@ -51,7 +51,7 @@ export function setConsent(pid, yes) {
   onChange();
 }
 
-/** Teilt dieses Handy von selbst, sobald ich an einem Fahrtag zuhause wegfahre? */
+/** Teilt dieses Handy von selbst, sobald ich an einem Fahrtag zu Hause wegfahre? */
 export const goesAlone = () => phone.auto && consent(me()) === true;
 /** So heißt „Immer zulassen“ in den Einstellungen dieses Handys. */
 export const alwaysLabel = () => phone.always;
@@ -97,7 +97,7 @@ export async function startSharing(date) {
     return true;
   } catch (e) {
     noShare = true;
-    toast(`${PROBLEM[e.code] || 'Der Standort lässt sich gerade nicht teilen.'} Tipp noch einmal auf „Losfahren“, dann geht es ohne los.`, 'error');
+    toast(`${PROBLEM[e.code] || 'Der Standort lässt sich gerade nicht teilen.'} Tippe noch einmal auf „Losfahren“, dann startest du ohne Standort.`, 'error');
     onChange();
     return false;
   }
@@ -110,7 +110,7 @@ export function stopSharing() {
 
 function ended(reason) {
   own = null;
-  toast(reason === 'done' ? 'Alle sind eingestiegen. Dein Standort ist wieder aus.' : 'Dein Standort wird nicht mehr geteilt.', 'ok');
+  toast(reason === 'done' ? 'Alle sind eingestiegen. Dein Standort wird nicht mehr geteilt.' : 'Dein Standort wird nicht mehr geteilt.', 'ok');
   onChange();
 }
 
@@ -184,7 +184,7 @@ export const demoView = () => demo;
 /** Die nächste Hinfahrt im Zeitraffer, gesehen von der ersten Person, die zusteigt ('rider'), oder von der am Steuer ('driver'). */
 export async function startDemo(role) {
   const date = Array.from({ length: 21 }, (_, k) => addDays(todayIso(), k)).find((d) => rideOf(d));
-  if (!date) { toast('Dafür braucht es eine geplante Hinfahrt mit Adressen und Uhrzeit.', 'error'); return; }
+  if (!date) { toast('Dafür muss eine Hinfahrt mit Adressen und Uhrzeiten geplant sein.', 'error'); return; }
   for (let i = 0; i < 40 && !rideOf(date).exact; i++) await new Promise((r) => { setTimeout(r, 200); }); // Strecke wird gerade geladen
   const ride = rideOf(date);
   const where = simulate(ride);

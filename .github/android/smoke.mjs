@@ -251,8 +251,8 @@ await check('App zu, „Losfahren“ in der Mitteilung teilt auch, nach der letz
   while (!ended && Date.now() - start < 240_000) { trip.car(((Date.now() - start) / 200_000) * trip.last); await sleep(3000); if (!sharing()) ended = Math.round((Date.now() - start) / 1000); }
   if (!ended) throw new Error('teilt immer noch'); const n = await titled(/^Um \d\d:\d\d am Ziel: /); await shade('39-ziel'); await press('Beenden'); await until('Mitteilung weg', () => !notice(), 10_000); return `${f}, nach ${ended} s von selbst aus, ${say(n)}`;
 });
-// Android prüft das Verlassen von zuhause nur alle paar Minuten
-await check('App zu, zuhause wegfahren: das Teilen geht von selbst los', async () => {
+// Android prüft das Verlassen von zu Hause nur alle paar Minuten
+await check('App zu, zu Hause wegfahren: das Teilen geht von selbst los', async () => {
   await front(); await connect(); trip = await nextDrive(); await sleep(20_000); await home(); sh(`am kill ${PKG}`); await until('App zu', () => { try { return !sh(`pidof ${PKG}`); } catch { return true; } }, 10_000);
   for (let i = 0; i < 12; i++) { trip.car(0); await sleep(5000); } if (sharing()) throw new Error('teilt schon vor der Haustür');
   const start = Date.now(); let on = 0;

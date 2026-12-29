@@ -264,7 +264,7 @@ export function renderRide(el, { wide = false, upright = false } = {}) {
         live?.role === 'rider'
           ? h('p', { class: 'clocks single' }, h('span', { class: 'clock-name' }, 'Bei dir um'), h('span', { class: 'on' }, h('span', { class: 'clock-time' }, clockOf(live.etaAt))))
           : clocks(date, dirs, dir, mine, info, pick),
-        live ? h('p', { class: 'ride-line live-line' }, live.role === 'driver' ? [h('strong', {}, live.title), h('span', {}, live.text)] : `Ab ${clockOf(live.visibleAt)} auf der Karte zu sehen`)
+        live ? h('p', { class: 'ride-line live-line' }, live.role === 'driver' ? [h('strong', {}, live.title), h('span', {}, live.text)] : `Ab ${clockOf(live.visibleAt)} Uhr auf der Karte zu sehen`)
         : total > 0.004
           ? h('button', { type: 'button', class: 'ride-line', onclick: () => openSheet('costs', { date, dir }) }, h('span', {}, text), h('span', { class: 'ride-share' }, share > 0.004 ? fmtEuro(share) : 'Kosten', icon('chevron-right', { size: 20 })))
           : h('p', { class: 'ride-line' }, text)),

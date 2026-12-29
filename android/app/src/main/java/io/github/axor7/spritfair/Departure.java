@@ -16,7 +16,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Merkt von selbst, dass die Person am Steuer zuhause wegfährt, und startet dann das Teilen (LocationShareService), auch bei
+ * Merkt von selbst, dass die Person am Steuer zu Hause wegfährt, und startet dann das Teilen (LocationShareService), auch bei
  * geschlossener App. Nur mit Zustimmung und „Immer zulassen“, nur an eigenen Fahrtagen und nur rund um die geplante Abfahrt: Vorher
  * und nachher fragt niemand nach dem Standort. Android sieht alle zwei bis drei Minuten nach. Ob wirklich gefahren und nicht nur
  * spazieren gegangen wird, prüft danach js/live.js.

@@ -122,6 +122,6 @@ test('Von selbst geht es nur mit Zustimmung und „Immer zulassen“', async () 
 test('Ohne Erlaubnis: ein Hinweis, danach fährt man ohne Standort los', async () => {
   refuse = 'LOCATION';
   assert.equal(await startSharing(date), false);
-  assert.match(toasts.at(-1), /darf deinen Standort nicht sehen.*ohne los/);
+  assert.match(toasts.at(-1), /darf deinen Standort nicht sehen.*startest du ohne Standort/);
   assert.equal(canShare(date, 'hin'), false);
 });

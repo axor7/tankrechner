@@ -1,5 +1,5 @@
 // Die unsichtbare Seite der App (app/fahrt.html), die eine Fahrt begleitet. Der Dienst (LocationShareService.java) öffnet sie, wenn
-// die Person am Steuer zuhause wegfährt oder auf „Losfahren“ tippt, auch bei geschlossener App. Android hält sie nie an, anders als
+// die Person am Steuer zu Hause wegfährt oder auf „Losfahren“ tippt, auch bei geschlossener App. Android hält sie nie an, anders als
 // die sichtbare Seite, die nach 5 Minuten im Hintergrund stillsteht. Den Stand auf dem Gerät liest sie nur (siehe js/lesend.js).
 import { initAccount, groupId, claims } from './account.js';
 import { sendRide, pushRide } from './cloud.js';

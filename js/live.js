@@ -130,7 +130,7 @@ export function createTracker(trip, startedAt) {
     }
   }
 
-  /** Ist die Person zuhause weg und sitzt im Auto? Ohne Tempo vom Gerät zählt der Weg seit dem letzten Standort, abzüglich der Ungenauigkeit. */
+  /** Ist die Person zu Hause weg und sitzt im Auto? Ohne Tempo vom Gerät zählt der Weg seit dem letzten Standort, abzüglich der Ungenauigkeit. */
   function leaves(p) {
     const far = (a) => meters(a, p) - (a.accuracy || 0) - (p.accuracy || 0);
     const speed = p.speed ?? (before ? (Math.max(0, far(before)) / Math.max(1, p.at - before.at)) * 1000 : 0);
@@ -240,12 +240,14 @@ const round5 = (v) => Math.round(v * 1e5) / 1e5; // etwa 1 m
 /** „06:24“ zu einem Zeitpunkt */
 export const clockOf = (ms) => new Date(Math.round(ms / MIN) * MIN).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
+const SEE = 'Du siehst das Auto jetzt auf der Karte.';
+
 /** Texte der Mitteilungen – in der App, als Push und in der Live-Mitteilung gleich. */
 export function eventText(event, st) {
   const stop = st.stops[st.myStop];
   const inMin = `in ${st.minutes} ${st.minutes === 1 ? 'Minute' : 'Minuten'}`;
-  if (event === 'soon') return { title: `${st.driverName} ist ${inMin} da`, text: `${stop.place}, um ${clockOf(st.etaAt)}. Jetzt auf der Karte zu sehen.` };
-  if (event === 'started') return { title: `${st.driverName} ist losgefahren`, text: st.visible ? `${inMin.replace('in', 'In')} in ${stop.place}. Jetzt auf der Karte zu sehen.` : `Etwa um ${clockOf(st.etaAt)} in ${stop.place}` };
+  if (event === 'soon') return { title: `${st.driverName} ist ${inMin} da`, text: `Um ${clockOf(st.etaAt)} Uhr in ${stop.place}. ${SEE}` };
+  if (event === 'started') return { title: `${st.driverName} ist losgefahren`, text: st.visible ? `${inMin.replace('in', 'In')} in ${stop.place}. ${SEE}` : `Etwa um ${clockOf(st.etaAt)} Uhr in ${stop.place}.` };
   return null;
 }
 
@@ -259,7 +261,7 @@ export function driverText(st, nameOf) {
   const next = `Nächster Halt: ${stop.place}, ${clockOf(stop.etaAt)}`;
   const who = st.seenBy.map(nameOf);
   if (who.length) return { title: `${joinNames(who)} ${who.length > 1 ? 'sehen' : 'sieht'}, wo du bist`, text: next };
-  return { title: 'Noch sieht dich niemand', text: `${next}. Auf der Karte ab ${clockOf(st.visibleAt)}.` };
+  return { title: 'Noch sieht dich niemand', text: `${next}. Auf der Karte ab ${clockOf(st.visibleAt)} Uhr.` };
 }
 
 /** Testfahrt: fährt die Strecke genau nach Plan ab, mit einer Minute je Halt. Gibt eine Funktion zurück: Minuten seit der Abfahrt → Ort. */

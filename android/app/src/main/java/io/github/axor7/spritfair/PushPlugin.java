@@ -70,7 +70,7 @@ public class PushPlugin extends Plugin {
             })
             .addOnFailureListener((e) -> {
                 messaging.setAutoInitEnabled(false);
-                call.reject("Einschalten hat nicht geklappt. Bist du online?", e);
+                call.reject("Das Einschalten hat nicht geklappt. Bitte prüfe deine Internetverbindung.", e);
             });
     }
 

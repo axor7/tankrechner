@@ -94,7 +94,7 @@ test('Beginnt die Fahrt kurz vor der Abholung, kommt nur „losgefahren“', () 
   const log = drive(createTracker(t, T0), (m) => Math.min(20, m * 5), { until: 4 });
   const told = log.filter((x) => x.to === 'anna' && x.event);
   assert.deepEqual(told.map((x) => x.event), ['started']);
-  assert.match(eventText('started', told[0].state).text, /^In \d Minuten in Ettlingen\. Jetzt auf der Karte zu sehen\.$/);
+  assert.match(eventText('started', told[0].state).text, /^In \d Minuten in Ettlingen\. Du siehst das Auto jetzt auf der Karte\.$/);
 });
 
 test('Nach dem letzten Halt ist Schluss: ein „ended“ je Person, danach nichts mehr', () => {

@@ -24,7 +24,7 @@ import org.json.JSONObject;
 
 /**
  * Standort während der Fahrt. Läuft nur, nachdem die Person am Steuer dem Teilen zugestimmt hat, und nur, wenn sie an einem Fahrtag
- * zuhause wegfährt (Departure) oder auf „Losfahren“ tippt. So lange steht die Mitteilung zur Fahrt da (RideNotice), mit „Beenden“.
+ * zu Hause wegfährt (Departure) oder auf „Losfahren“ tippt. So lange steht die Mitteilung zur Fahrt da (RideNotice), mit „Beenden“.
  * Der Dienst speichert und sendet nichts: Er gibt den Standort an die unsichtbare Seite weiter (DrivePage), und js/live.js
  * entscheidet, wer ihn sehen darf.
  */
@@ -77,7 +77,7 @@ public class LocationShareService extends Service implements DrivePage.Host {
 
     /**
      * Darf nur aufgerufen werden, solange die App zu sehen ist, nach einem Tippen in der Mitteilung oder, mit der Erlaubnis
-     * „Immer zulassen“, wenn das Handy das Verlassen von zuhause meldet (Regel von Android für Standort-Dienste).
+     * „Immer zulassen“, wenn das Handy das Verlassen von zu Hause meldet (Regel von Android für Standort-Dienste).
      */
     static void start(Context context, String date) {
         if (isRunning()) return;

@@ -22,11 +22,11 @@ registerSheet('live-consent', ({ date, go }) => {
     else proceed(date, go);
   };
   return sheet({
-    title: 'Dürfen deine Mitfahrer sehen, wo du bist?', sub: 'So wissen alle, wann sie raus müssen, und du musst niemandem schreiben.',
+    title: 'Dürfen deine Mitfahrer sehen, wo du bist?', sub: 'So wissen alle, wann sie rausmüssen, und du musst niemandem schreiben.',
     body: [
-      point('navigation', 'Es geht von selbst los', 'Spritfair nutzt deinen Standort auch, wenn die App geschlossen ist, und merkt so, dass du zuhause wegfährst. Nur an deinen Fahrtagen, rund um die Abfahrt.'),
-      point('clock', 'Auf der Karte erst 10 Minuten vorher', 'Und nur für die Person, die gleich einsteigt. Bis dahin steht dort nur, wann du da bist.'),
-      point('eye-off', 'Nichts wird gespeichert', 'Nach dem letzten Halt schaltet es sich selbst aus. Nur auf der Hinfahrt.'),
+      point('navigation', 'Es geht von selbst los', 'Spritfair nutzt deinen Standort auch, wenn die App geschlossen ist, und merkt so, dass du zu Hause wegfährst. Das passiert nur an deinen Fahrtagen, rund um die Abfahrt.'),
+      point('clock', 'Auf der Karte erst 10 Minuten vorher', 'Dein Auto sieht nur die Person, die als Nächstes einsteigt. Vorher steht dort nur, wann du da bist.'),
+      point('eye-off', 'Nichts wird gespeichert', 'Nach dem letzten Halt schaltet sich das Teilen von selbst aus. Es läuft nur auf der Hinfahrt.'),
       point('circle-stop', 'Du kannst es jederzeit beenden', 'Solange es läuft, steht das in deinen Mitteilungen.'),
     ],
     foot: h('div', { class: 'stack' },
@@ -61,7 +61,7 @@ function proceed(date, go) {
 /** „Losfahren“ mit Standort: erst das Teilen starten (dafür muss die App zu sehen sein), dann die Navigation öffnen. */
 export async function leave(date, go) { if (await startSharing(date)) openLink(go); }
 
-export const consentText = () => (!consent(me()) ? 'Aus' : goesAlone() ? 'Geht von selbst los, wenn du wegfährst' : 'Geht los, wenn du auf „Losfahren“ tippst');
+export const consentText = () => (!consent(me()) ? 'Aus' : goesAlone() ? 'Startet von selbst, wenn du wegfährst' : 'Startet, wenn du auf „Losfahren“ tippst');
 
 // ---------- Testfahrt ----------
 
@@ -70,10 +70,10 @@ export function demoBanner() {
   if (!liveTest()) return null;
   const d = demoView();
   if (d) {
-    return banner({ ic: 'clock', title: `Testfahrt, ${clockOf(liveNow())} Uhr`, text: `So sieht es ${nameOf(d.viewer)}. 20-mal so schnell wie in echt.`, buttons: [btn('Testfahrt beenden', { small: true, onClick: stopDemo })] });
+    return banner({ ic: 'clock', title: `Testfahrt, ${clockOf(liveNow())} Uhr`, text: `So sieht es ${nameOf(d.viewer)}, nur 20-mal so schnell wie in Wirklichkeit.`, buttons: [btn('Testfahrt beenden', { small: true, onClick: stopDemo })] });
   }
   return banner({
-    ic: 'car', title: 'Testfahrt ansehen', text: 'Mit nachgestellter Fahrt. Es wird nichts verschickt.',
+    ic: 'car', title: 'Testfahrt ansehen', text: 'Die Fahrt ist nur nachgestellt. Es wird nichts verschickt.',
     buttons: [btn('Als Mitfahrer', { kind: 'primary', small: true, onClick: () => startDemo('rider') }), btn('Am Steuer', { small: true, onClick: () => startDemo('driver') })],
   });
 }
@@ -171,7 +171,7 @@ export function liveScreen(v, { actions, cls }) {
   return h('section', { class: `ride is-live ${cls}` },
     h('div', { class: 'live-map' }, h('div', { class: 'live-canvas' }, liveMap(v)), h('div', { class: 'live-top' }, livePill(v.age || 0), demoView() ? btn('Testfahrt beenden', { kind: 'white', small: true, onClick: stopDemo }) : null)),
     h('div', { class: 'live-panel' },
-      h('h1', {}, here ? `${name} ist` : `${name} ist da in`),
+      h('h1', {}, here ? `${name} ist` : `${name} kommt in`),
       h('p', { class: 'live-big' }, here ? 'da' : `${v.minutes} Min.`),
       h('p', {}, here ? `Wartet in ${v.place} auf dich` : `${v.place}, ${clockOf(v.etaAt)}${late}`),
       h('div', { class: 'ride-actions' }, actions)));
