@@ -75,10 +75,11 @@ Eine Frage pro Bildschirm. Fahrer: Wohin fahrt ihr (Schule/Ausbildung, Arbeit, e
   1. `supabase/live.sql` einspielen
   2. Firebase-Projekt ohne Analytics anlegen, Android-App `io.github.axor7.spritfair` hinzufügen, `google-services.json` nach `android/app/` legen (steht in `.gitignore`)
   3. In Firebase unter Dienstkonten einen privaten Schlüssel erzeugen und den Inhalt in Supabase als Secret `FIREBASE_SERVICE_ACCOUNT` eintragen (nie ins Repository), dann `supabase/functions/ride-push` veröffentlichen
-  4. Datenschutzerklärung ergänzen (Standort im Hintergrund, Firebase) und in der App verlinken
-  5. Rechte, Dienst und `Departure` aus `android/app/src/debug/AndroidManifest.xml` nach `src/main` verschieben
-  6. In der Play Console den Standort im Hintergrund, den Vordergrunddienst und den genauen Standort begründen, mit Video. Lehnt Google den Hintergrund ab, bleibt „Losfahren“ zum Tippen
-  7. `ON = true` in `js/drive.js`
+  4. Rechtliches vorher prüfen lassen, auch ob der Standort im Hintergrund eine Datenschutz-Folgenabschätzung braucht. Für Firebase den Vertrag zur Auftragsverarbeitung von Google annehmen
+  5. Datenschutzerklärung ergänzen (Standort im Hintergrund, Firebase) und in der App verlinken
+  6. Rechte, Dienst und `Departure` aus `android/app/src/debug/AndroidManifest.xml` nach `src/main` verschieben
+  7. In der Play Console den Standort im Hintergrund, den Vordergrunddienst und den genauen Standort begründen, mit Video. Lehnt Google den Hintergrund ab, bleibt „Losfahren“ zum Tippen
+  8. `ON = true` in `js/drive.js`
 
 ### Wie die App rechnet
 

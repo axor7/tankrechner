@@ -1,7 +1,7 @@
 // „Max ist losgefahren“ und „Max ist in 10 Minuten da“ bei geschlossener App (nur Android). Wer das einschaltet, bekommt vom Handy
 // eine zufällige Kennung bei Google und einen Schlüssel. Beides kennt auch unser Server, damit nur dieses Handy die Texte lesen kann.
 import { setPush } from './cloud.js';
-import { isLoggedIn, myUserId } from './account.js';
+import { accountReady, isLoggedIn, myUserId } from './account.js';
 import { pushNative } from './platform.js';
 import { ON } from './drive.js';
 
@@ -31,7 +31,9 @@ export async function switchPush(on) {
 
 /** Beim Start und nach dem Anmelden: Kennt der Server dieses Handy noch? Google vergibt manchmal eine neue Kennung. */
 async function check() {
-  if (!isLoggedIn() || !phone.on || known === `${myUserId()}|${phone.fid}`) return;
+  if (!phone.on || !accountReady()) return;
+  if (!isLoggedIn()) { await switchPush(false); return; } // woanders abgemeldet oder das Konto gelöscht: auch bei Google abmelden
+  if (known === `${myUserId()}|${phone.fid}`) return;
   known = `${myUserId()}|${phone.fid}`;
   try { await setPush(phone, true); } catch { known = ''; }
 }
