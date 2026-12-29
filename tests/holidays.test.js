@@ -9,11 +9,14 @@ const ERF = { label: 'Erfurt', lat: 50.9848, lng: 11.0299 };
 const P = (start, end, name) => ({ start, end, name });
 
 test('Bundesland aus der Adresssuche: Länder, Stadtstaaten, Ausland', () => {
-  for (const [code, name] of STATES) assert.equal(stateCode({ countrycode: 'DE', state: name, city: 'Irgendwo' }), code);
-  assert.equal(stateCode({ countrycode: 'DE', name: 'Berlin Hauptbahnhof', city: 'Berlin' }), 'DE-BE'); // ohne „state“
-  assert.equal(stateCode({ countrycode: 'DE', name: 'Bremerhaven', state: 'Freie Hansestadt Bremen' }), 'DE-HB');
-  assert.equal(stateCode({ countrycode: 'AT', state: 'Salzburg', city: 'Salzburg' }), null);
-  assert.equal(stateCode({ countrycode: 'DE', city: 'Musterstadt' }), null);
+  for (const [code, name] of STATES) {
+    assert.equal(stateCode({ country: 'DEU', state: name, city: 'Irgendwo' }), code);
+    assert.equal(stateCode({ country: 'DEU', state: 'Bavaria', stateCode: code.slice(3) }), code); // Name in anderer Sprache
+  }
+  assert.equal(stateCode({ country: 'DEU', city: 'Berlin' }), 'DE-BE'); // ohne „state“
+  assert.equal(stateCode({ country: 'DEU', state: 'Freie Hansestadt Bremen', city: 'Bremerhaven' }), 'DE-HB');
+  assert.equal(stateCode({ country: 'AUT', state: 'Salzburg', stateCode: 'SH', city: 'Salzburg' }), null);
+  assert.equal(stateCode({ country: 'DEU', city: 'Musterstadt' }), null);
   assert.equal(stateCode(undefined), null);
   assert.equal(stateName(''), '');
 });

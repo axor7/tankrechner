@@ -33,8 +33,8 @@ Auf dem Handy liegen die Bereiche unten. Große Bildschirme zeigen Fahrt, Woche 
 
 ### Strecke, Umleitungen, Sperrungen
 
-- **Eigener Weg** (Admins): „Weg ändern“, auf die gewünschte Straße tippen, „Hier entlangfahren“. Auf „Strecke“ gilt der Wegpunkt ab heute je Richtung, auf der Seite eines Tages nur für diese Fahrt, auch rückwirkend. Solche Strecken rechnet Valhalla, weil OSRM z. B. Straßen mit Gewichtsgrenze unter 2 t auslässt und dann kurz vor dem Wegpunkt wendet.
-- **Sperrungen** (Autobahn GmbH): Ein roter Hinweis erscheint nur für Admins und nur, wenn eure Route in dieser Richtung wirklich hindurchführt. Unter „Umleitung wählen“ meidet Valhalla die Sperrung, und jede Variante wird als ganze Fahrt nachgerechnet.
+- **Eigener Weg** (Admins): „Weg ändern“, auf die gewünschte Straße tippen, „Hier entlangfahren“. Auf „Strecke“ gilt der Wegpunkt ab heute je Richtung, auf der Seite eines Tages nur für diese Fahrt, auch rückwirkend. Auf dem Teilstück mit Wegpunkt darf der Routenplaner nicht wenden (`continue_straight`), an Abholpunkten schon.
+- **Sperrungen** (Autobahn GmbH): Ein roter Hinweis erscheint nur für Admins und nur, wenn eure Route in dieser Richtung wirklich hindurchführt. Unter „Umleitung wählen“ sucht der Routenplaner Wege an der Sperrung vorbei, und jede Variante wird als ganze Fahrt nachgerechnet. Bei mehr als 150 km Luftlinie geht das nicht (Grenze des Anbieters).
 - **Aktualisieren:** Bei offener App alle 15 Minuten und beim Zurückkommen, nach einem Fehler schon nach 2 Minuten. Admins laden immer, alle anderen nur auf „Strecke“.
 - **Kosten ausrechnen** (über das Plus) ändert nichts an der Abrechnung und den Einstellungen der Gruppe.
 
@@ -110,6 +110,15 @@ Für Live-Preise brauchst du einen kostenlosen API-Key von [Tankerkönig](https:
 Der Key wird nur in deinem Browser gespeichert. Ohne Key funktioniert alles mit einem manuell eingegebenen Preis.
 Neue Preise holt die App beim Öffnen und beim Zurückkommen, höchstens einmal pro Stunde. Tankerkönig bittet darum, nicht nach Zeitplan abzufragen.
 
+### Routen und Adressen
+
+Strecken und Adresssuche kommen von [openrouteservice](https://openrouteservice.org) (HeiGIT, Heidelberg). Die App fragt nicht dort, sondern unsere Zwischenstelle `supabase/functions/wege` (Supabase Edge Function): Sie kennt den Schlüssel, prüft jede Anfrage, gibt nur Koordinaten und Suchtext weiter und schickt eine kleine Antwort zurück. Gespeichert wird dort nichts.
+
+- **Schlüssel:** kostenloses Konto unter [account.heigit.org](https://account.heigit.org/signup), in Supabase unter Edge Functions → Secrets als `ORS_KEY` eintragen. Er gehört weder in die App noch ins Repository.
+- **Veröffentlichen:** `npx supabase functions deploy wege --no-verify-jwt --project-ref xuiexfvmirbnvfffbunn`. Ohne `--no-verify-jwt` könnten Leute ohne Anmeldung keine Strecken berechnen; dass nur die App fragt, prüft die Zwischenstelle am öffentlichen Schlüssel, und sie bremst ab 60 Anfragen in der Minute je Absender.
+- **Grenzen** (kostenlos, für alle zusammen): 2.000 Strecken, 3.000 Adressabfragen und 500 Reihenfolgen am Tag, 40 Strecken in der Minute. Ist ein Kontingent erschöpft, macht die Zwischenstelle eine Pause, und die App versucht es einmal neu.
+- Die App nennt den Anbieter unter Gruppe → Einstellungen → Daten und Infos, das verlangen seine Bedingungen.
+
 ## Android-App
 
 Die App ist dieselbe Oberfläche wie die Website, verpackt mit [Capacitor](https://capacitorjs.com). Aus demselben Projekt lässt sich später mit `npx cap add ios` auch die iOS-App bauen (dafür braucht es einen Mac).
@@ -134,11 +143,11 @@ Nur neu bauen, ohne zu starten: `npm run android:sync`, danach den Ordner `andro
 
 Ohne Anmeldung liegen alle Daten (Personen, Fahrten, Einstellungen) nur im `localStorage` deines Browsers. In einer Fahrgemeinschaft liegen die gemeinsamen Daten in der Supabase-Datenbank; lesen und ändern können sie nur deren Mitglieder. Tankerkönig-Key und Messwerte bleiben immer auf dem Gerät.
 Unter Gruppe → Einstellungen → Daten und Infos kannst du sie als Datei sichern (ohne Tankerkönig-Key) und wieder laden, z. B. um sie auf ein anderes Gerät zu übertragen. Vor dem Laden wird die Datei geprüft und nachgefragt.
-Externe Dienste: OpenFreeMap (Kartendaten aus OpenStreetMap, gezeichnet auf dem Gerät mit protomaps-leaflet in eigenen Farben, siehe `js/basemap.js`), OSRM (Routing), Valhalla/FOSSGIS (Umleitungen um Sperrungen, Strecken mit eigenen Wegpunkten), Photon (Adresssuche), Tankerkönig (Preise), OpenHolidays (Schulferien, Feiertage), jsDelivr (QR-Code-Bibliothek), Autobahn GmbH des Bundes (Sperrungen & Baustellen, [verkehr.autobahn.de](https://verkehr.autobahn.de/o/autobahn/)).
+Externe Dienste: OpenFreeMap (Kartendaten aus OpenStreetMap, gezeichnet auf dem Gerät mit protomaps-leaflet in eigenen Farben, siehe `js/basemap.js`), openrouteservice von HeiGIT (Strecken, Umleitungen, Adresssuche), Tankerkönig (Preise), OpenHolidays (Schulferien, Feiertage), jsDelivr (QR-Code-Bibliothek), Autobahn GmbH des Bundes (Sperrungen & Baustellen, [verkehr.autobahn.de](https://verkehr.autobahn.de/o/autobahn/)).
 
 Berechnete Strecken merkt sich das Gerät 30 Tage (höchstens 80, Zwischenspeicher `spritfair-strecken`), damit dieselbe Strecke nicht immer wieder abgefragt wird. Beim Abmelden und bei „Alles löschen“ wird der Speicher geleert.
 
-Sperrungen auf Bundes-, Landes- und Kreisstraßen gibt es nicht als offene Echtzeitdaten. Der Routenplaner (OSRM) kennt nur Sperrungen, die in OpenStreetMap eingetragen sind (meist längere Baustellen) – für alles andere eine Umleitung eintragen.
+Sperrungen auf Bundes-, Landes- und Kreisstraßen gibt es nicht als offene Echtzeitdaten. Der Routenplaner kennt nur Sperrungen, die in OpenStreetMap eingetragen sind (meist längere Baustellen) – für alles andere eine Umleitung eintragen.
 
 ## Tests
 
@@ -196,7 +205,7 @@ js/account.js         Konto (meine Angaben), Gruppen anlegen/wechseln/verlassen/
 js/cloud.js           Supabase-Anbindung
 js/pay.js             PayPal.me-Links und Nachrichten (getestet)
 js/slim.js            Routen klein speichern: überflüssige Kartenpunkte weglassen (getestet)
-js/detours.js         Umleitungen: Sperrung meiden (Valhalla), nachrechnen (OSRM), aussortieren (getestet)
+js/detours.js         Umleitungen: Sperrung meiden, nachrechnen, aussortieren (getestet)
 js/traffic.js         Sperrungen & Baustellen (Autobahn GmbH): Zeiten, Strecke und Fahrtrichtung zuordnen (getestet)
 js/platform.js        Unterschiede zwischen Website und App (Links, Zurück-Taste, Datei speichern, Version)
 js/swipe.js           Woche: seitlich blättern
@@ -207,5 +216,6 @@ scripts/build-app.js  Baut www/ für die App (Website + Bibliotheken als Dateien
 android/              Android-Projekt (App-Symbol, Berechtigungen, Speichern-Dialog)
 icons/                App-Zeichen für den Startbildschirm des iPhones
 supabase/setup.sql    Datenbank: Tabellen, Rollen, Zugriffsregeln, Funktionen
+supabase/functions/wege/ Zwischenstelle für Strecken und Adressen (getestet)
 tests/                Tests (node --test)
 ```

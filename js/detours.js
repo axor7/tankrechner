@@ -1,5 +1,5 @@
-// Ausweichrouten wie bei Google/Apple Karten: Valhalla rechnet Routen, die die Sperrung meiden,
-// der Abrechnungs-Routenplaner (OSRM) rechnet sie nach. Geometrie ohne DOM – wird getestet;
+// Ausweichrouten wie bei Google/Apple Karten: Der Routenplaner sucht Wege, die die Sperrung meiden,
+// und rechnet jeden als ganze Fahrt nach. Geometrie ohne DOM – wird getestet;
 // die Routenplaner bekommt searchAlternatives übergeben.
 import { insertDetours } from './calc.js';
 
@@ -94,23 +94,27 @@ export function newRoads(refs = {}, mainRefs = {}) {
     .map(([k]) => k);
 }
 
-/** Sperrfläche für den Routenplaner: schmaler Streifen um das mittlere Stück des gesperrten Abschnitts
- *  (nicht die Enden – die liegen oft schon auf der Hauptfahrbahn, die nicht gesperrt ist). */
-export function closurePolygon(coords, m = 8) {
-  const n = coords.length;
-  const mid = n > 4 ? coords.slice(Math.floor(n * 0.3), Math.ceil(n * 0.7)) : coords;
-  const pts = mid.length > 1 ? mid : [mid[0], [mid[0][0] + 1e-5, mid[0][1] + 1e-5]];
-  const dLat = m / M_PER_DEG_LAT;
-  const dLng = m / mPerDegLng(pts[0][0]);
-  const left = pts.map(([lat, lng]) => [lng - dLng, lat + dLat]);
-  const right = pts.map(([lat, lng]) => [lng + dLng, lat - dLat]).reverse();
-  return [...left, ...right, left[0]];
+/** Kleine Fläche um einen Punkt (Quadrat, m Meter in jede Richtung) → Ring aus [lng, lat] */
+function box([lat, lng], m) {
+  const a = m / M_PER_DEG_LAT;
+  const b = m / mPerDegLng(lat);
+  return [[lng - b, lat - a], [lng + b, lat - a], [lng + b, lat + a], [lng - b, lat + a], [lng - b, lat - a]];
 }
 
-/** Sperrung als „meiden“-Angabe für Valhalla: Abschnitt → Fläche, Stelle → nächste Straße dort. */
-export const avoidFor = (closure) => (!closure ? {} : closure.coords?.length > 1
-  ? { polygons: [closurePolygon(closure.coords)] }
-  : { locations: [closure.coords?.length ? { lat: closure.coords[0][0], lng: closure.coords[0][1] } : closure] });
+/**
+ * Sperrflächen für den Routenplaner. Abschnitt: kleine Flächen auf seinem mittleren Stück (die Enden liegen oft
+ * schon auf der Hauptfahrbahn, die nicht gesperrt ist). Angetippte Stelle: eine etwas größere, der Finger trifft nicht genau.
+ */
+export function avoidFor(closure) {
+  if (!closure) return [];
+  const c = closure.coords;
+  if (!(c?.length > 1)) return [box(c?.length ? c[0] : [closure.lat, closure.lng], 25)];
+  return [0.3, 0.4, 0.5, 0.6, 0.7].map((f) => {
+    const i = (c.length - 1) * f;
+    const [p, q] = [c[Math.floor(i)], c[Math.ceil(i)]];
+    return box([0, 1].map((k) => p[k] + (q[k] - p[k]) * (i % 1)), 10);
+  });
+}
 
 /** Mögliche Wegpunkte entlang des abweichenden Stücks (Mitte zuerst). */
 function viaCandidates(route, base) {
@@ -127,19 +131,19 @@ function viaCandidates(route, base) {
 
 /**
  * Ausweichrouten für eine Fahrt (stops in Fahrtrichtung), wie bei Google/Apple Karten.
- * 1. Valhalla rechnet die beste Route ohne die Sperrung und je Teilstück bis zu 3 Alternativen.
- * 2. Jede wird als Umleitungs-Wegpunkt (mit Fahrtrichtung) mit dem Abrechnungs-Routenplaner (OSRM) als komplette Fahrt
- *    nachgerechnet: sie muss an der Sperrung vorbeiführen, ohne Feldwege – angezeigt werden genau diese km und Minuten.
+ * 1. fetchOptions: die beste Route ohne die Sperrung und je Teilstück bis zu 3 Alternativen.
+ * 2. Jede wird als Umleitungs-Wegpunkt (mit Fahrtrichtung) als komplette Fahrt nachgerechnet (fetchRoute):
+ *    sie muss an der Sperrung vorbeiführen, ohne Feldwege – angezeigt werden genau diese km und Minuten.
  * closure: { coords } gesperrter Abschnitt (Autobahn-Meldung) oder { lat, lng } (auf der Karte angetippt), optional.
  * → { base: { km, min, usesClosure }, list: [{ lat, lng, bearing, coords, km, min, extraKm, extraMin, roads }] }
  */
-export async function searchAlternatives(stops, { dir = 'hin', closure = null, fetchRoute, valhallaRoute, onProgress, max = 5 } = {}) {
+export async function searchAlternatives(stops, { dir = 'hin', closure = null, fetchRoute, fetchOptions, onProgress, max = 5 } = {}) {
   let done = 0;
   const tick = (total) => onProgress?.(++done, total);
   const [base] = await fetchRoute(stops, { steps: true });
   const avoid = avoidFor(closure);
   const blocked = (coords) => (closure ? usesClosure(coords, closure) : false);
-  // Kandidaten von Valhalla: ganze Fahrt ohne Sperrung + Alternativen je Teilstück (bei Sperrung nur das betroffene)
+  // Kandidaten: ganze Fahrt ohne Sperrung + Alternativen je Teilstück (bei Sperrung nur das betroffene)
   const legs = stops.slice(1).map((b, i) => ({ a: stops[i], b, i }));
   let legList = legs;
   if (closure) {
@@ -149,13 +153,13 @@ export async function searchAlternatives(stops, { dir = 'hin', closure = null, f
   }
   const total = 1 + legList.length + 12;
   const cands = [];
-  try { cands.push(...(await valhallaRoute(stops, { avoid })).slice(0, 1)); } catch { /* weiter mit den Teilstücken */ }
+  try { cands.push(...(await fetchOptions(stops, { avoid })).slice(0, 1)); } catch { /* weiter mit den Teilstücken */ }
   tick(total);
   for (const l of legList) {
-    try { cands.push(...await valhallaRoute([l.a, l.b], { alternates: 3, avoid })); } catch { /* nichts */ }
+    try { cands.push(...await fetchOptions([l.a, l.b], { alternatives: 3, avoid })); } catch { /* nichts */ }
     tick(total);
   }
-  // Nachrechnen mit OSRM (Abrechnung)
+  // Als ganze Fahrt nachrechnen
   const out = [];
   for (const c of cands) {
     if (out.length >= max + 2) break;
