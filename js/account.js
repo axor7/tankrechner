@@ -10,7 +10,7 @@
 import { state, update, sharedData, applyRemote, onChange, COLORS, defaultState, setProfiles, setServerCopy, serverCopyOf, personById, newDataGen, todayIso } from './state.js';
 import * as cloud from './cloud.js';
 import { NO_NET } from './cloud.js';
-import { googleOn, googleStart, googleReturn } from './signin.js';
+import { googleStart, googleReturn } from './signin.js';
 import { rejoined } from './model.js';
 import { createSync, profilesToLoad } from './sync.js';
 import { same } from './merge.js';
@@ -666,7 +666,7 @@ let options = null;
 /** Welche Wege gibt es außer E-Mail und Passwort? → { guest, google }. Leer, bis der Server geantwortet hat. */
 export function signInWays() {
   options ??= cloud.signInOptions()
-    .then((o) => { options = { guest: o.guest, google: o.google && googleOn() && !globalThis.nativeApp }; changed(); }) // in der App fehlt noch der Rückweg von Google
+    .then((o) => { options = { guest: o.guest, google: o.google && !globalThis.nativeApp }; changed(); }) // in der App fehlt noch der Rückweg von Google
     .catch(() => { options = null; }); // ohne Netz: beim nächsten Mal
   return options;
 }
