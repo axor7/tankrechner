@@ -11,11 +11,11 @@ import { miniMap } from '../minimap.js';
 import { formatVersion, loadedVersion } from '../version.js';
 import { legalPages } from '../legal.js';
 import { theme, setTheme } from '../look.js';
-import { h, icon, section, list, row, switchRow, seg, btn, note, banner, field, avatar, dot, initials, personColor, roundBtn, registerSheet, onLeave, openSheet, backSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
+import { h, icon, section, list, row, switchRow, seg, btn, note, banner, field, avatar, lead, dot, initials, personColor, roundBtn, registerSheet, onLeave, openSheet, backSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
 import { landscape } from '../road.js';
 import { groupList, joinForm } from './start.js';
 import { nameOf, absenceText, upcomingFree, span } from '../plan.js';
-import { fmtPrice, fmtDuration, joinNames } from '../ui.js';
+import { fmtPrice, fmtDuration, joinNames, dec, comma, WD_LONG } from '../ui.js';
 import { placeName } from '../dayroute.js';
 import { accountRows } from './signin.js';
 import { orderSeq, orderText } from './route.js';
@@ -23,8 +23,6 @@ import { phoneRows } from './phone.js';
 import { carName, carText, ctPerKm, needsPrice } from './people.js';
 import { STATES, stateName, withRegion } from '../holidays.js';
 
-const lead = (ic) => icon(ic, { size: 24 });
-const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 function driverText() {
   const v = driverPlanAt(state, todayIso());
@@ -223,7 +221,6 @@ registerSheet('drivers', () => {
   }
   const pick = (value, onChange, none) => h('select', { class: 'mini-select', disabled: !admin, onchange: (e) => { onChange(e.target.value || null); rerender(); } },
     none ? h('option', { value: '' }, '–') : null, people.map((p) => h('option', { value: p.id, selected: p.id === value }, p.name)));
-  const WD = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'];
   const save = () => {
     const plan = drv.mode === 'weekday' ? { mode: 'weekday', ids: drv.ids } : drv.mode === 'rotate' ? { mode: 'rotate', ids: drv.rot.filter(Boolean) } : { id: drv.id };
     if (plan.mode === 'rotate' && plan.ids.length < 2) { toast('Zum Abwechseln braucht ihr mindestens zwei Fahrer.', 'error'); return; }
@@ -236,7 +233,7 @@ registerSheet('drivers', () => {
     body: [
       seg([['fixed', 'Immer gleich'], ['weekday', 'Nach Wochentag'], ['rotate', 'Abwechselnd']], drv.mode, (v) => { drv.mode = v; rerender(); }, { disabled: !admin }),
       drv.mode === 'fixed' ? list(row({ title: 'Fahrer', trail: pick(drv.id, (v) => { drv.id = v; }) }))
-        : drv.mode === 'weekday' ? list(...WD.map((d, i) => row({ title: d, trail: pick(drv.ids[i], (v) => { drv.ids[i] = v; }, true) })))
+        : drv.mode === 'weekday' ? list(...WD_LONG.slice(0, 5).map((d, i) => row({ title: d, trail: pick(drv.ids[i], (v) => { drv.ids[i] = v; }, true) })))
           : list(...drv.rot.map((id, k) => row({ title: k === 0 ? 'Diese Woche' : k === 1 ? 'Nächste Woche' : `In ${k} Wochen`, trail: h('span', { class: 'row-inline' }, pick(id, (v) => { drv.rot[k] = v; }),
             drv.rot.length > 1 && admin ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Entfernen', onclick: () => { drv.rot.splice(k, 1); rerender(); } }, icon('x', { size: 22 })) : null) })),
           admin ? h('button', { type: 'button', class: 'row add-row', onclick: () => { drv.rot.push(people.find((p) => !drv.rot.includes(p.id))?.id || people[0].id); rerender(); } }, h('span', { class: 'row-main' }, h('span', { class: 'row-title link' }, 'Fahrer hinzufügen'))) : null),
@@ -293,7 +290,7 @@ registerSheet('fuel', () => {
     body: [
       seg([['manual', 'Fester Preis'], ['cheapest', 'Automatisch']], auto ? 'cheapest' : 'manual', (v) => set((s) => { s.price.mode = v; applyPriceMode(s); }, v === 'manual' ? 'Spritpreis: fest' : 'Spritpreis: automatisch')),
       !auto || !(state.price.current > 0) ? field(auto ? 'Ersatzpreis in Euro pro Liter' : 'Euro pro Liter', h('input', { type: 'number', min: 0, step: 0.001, inputmode: 'decimal', value: state.price.manual, 'data-focus-key': 'fuel-price',
-        onchange: (e) => attempt(() => { const v = checkedPrice(e.target.value || 0); adminSet((s) => { s.price.manual = v; }, `Spritpreis: ${String(v).replace('.', ',')} €/l`); }).then((ok) => ok || rerender()) })) : null,
+        onchange: (e) => attempt(() => { const v = checkedPrice(e.target.value || 0); adminSet((s) => { s.price.manual = v; }, `Spritpreis: ${comma(v)} €/l`); }).then((ok) => ok || rerender()) })) : null,
       auto ? [
         !fuel ? note(`Für ${FUELS[state.car.fuel]?.label} gibt es keine Live-Preise.`) : null,
         fuel ? field('Tankerkönig-Schlüssel', h('input', { type: 'text', value: state.apiKey, placeholder: 'kostenlos bei tankerkoenig.de', spellcheck: false, autocapitalize: 'off', onchange: (e) => update((s) => { s.apiKey = e.target.value.trim(); }) }), 'Bleibt nur auf diesem Gerät') : null,
@@ -417,7 +414,7 @@ registerSheet('members', () => sheet({
   body: list(...members().map((m) => row({
     lead: m.person_id && personById(m.person_id) ? avatar(m.person_id, 44) : dot('users'),
     title: h('span', {}, m.display_name || 'Unbekannt', m.user_id === myUserId() ? ' (du)' : ''),
-    sub: m.person_id ? `Platz „${nameOf(m.person_id)}“` : 'hat noch keinen Platz',
+    sub: personById(m.person_id) ? `Platz „${nameOf(m.person_id)}“` : 'hat noch keinen Platz',
     trail: h('span', { class: 'row-inline' },
       h('label', { class: 'mini-switch' }, 'Admin', h('input', { type: 'checkbox', class: 'switch', checked: m.role === 'admin', onchange: (e) => attempt(() => setRole(m.user_id, e.target.checked ? 'admin' : 'member')) })),
       m.user_id !== myUserId() ? h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': 'Entfernen', onclick: () => { if (confirm(`${m.display_name} aus der Gruppe entfernen? Der Platz bleibt erhalten.`)) attempt(() => removeMember(m.user_id)); } }, icon('x', { size: 22 })) : null),
@@ -436,7 +433,7 @@ const logText = (action) => String(action || '').replace(/: krank (?=\d)/, ': ab
 /** „Ben hat die Gruppe verlassen“ ist ein ganzer Satz, alles andere eine Notiz: Dann steht der Name unten beim Zeitpunkt. */
 function logRow({ actor, action, at }) {
   const text = logText(action);
-  const who = actor || '?';
+  const who = !actor || actor === 'Mitfahrer' ? 'Ein Mitfahrer' : actor; // ohne Konto und noch ohne Namen
   const when = new Date(at).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   return /^(hat|ist) /.test(text) ? row({ title: h('span', {}, h('strong', {}, who), ' ', text), sub: when }) : row({ title: text, sub: `${who}, ${when}` });
 }

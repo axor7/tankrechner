@@ -11,11 +11,9 @@ import { dirsNow, dirsOn, tripResult } from '../derived.js';
 import { h, icon, section, list, row, switchRow, seg, btn, note, field, avatar, dot, noApp, personColor, registerSheet, onLeave, openSheet, backSheet, sheet, attempt, toast } from '../kit.js';
 import { ring } from '../road.js';
 import { longDay, span, nameOf, absencesOf, REASONS, timedStops, personTime } from '../plan.js';
-import { fmtDate, fmtEuro, joinNames } from '../ui.js';
+import { fmtDate, fmtEuro, joinNames, dec, cap, DIR, WD } from '../ui.js';
 
-const DIR = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
 
-const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 // ---------- Fenster: ein Tag ----------
 
@@ -36,7 +34,6 @@ function boarding(pids, mine, how) {
   if (pids.includes(mine)) return `du steigst${others.length ? ` mit ${joinNames(others)}` : ''} ${how}`;
   return `${joinNames(others)} ${others.length > 1 ? 'steigen' : 'steigt'} ${how}`;
 }
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /** Markierung eines Halts: Person (Kreis in ihrer Farbe), Ziel (gelber Ring) oder Umleitung. */
 function stopPin(st) {
@@ -214,7 +211,6 @@ registerSheet('day', ({ date, dir: wanted }) => {
 
 // ---------- Rhythmus ----------
 
-const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const draft = { pid: null };
 onLeave(['rhythm'], () => { draft.pid = null; });
 

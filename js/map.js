@@ -2,7 +2,7 @@
 /* global L */
 import { icon } from './icons.js';
 import { h } from './ui.js';
-import { tone } from './colors.js';
+import { tone, routeColor } from './colors.js';
 import { addBaseMap } from './basemap.js';
 import { color } from './look.js';
 
@@ -119,9 +119,8 @@ export class MapView {
   /** Vorschläge für Ausweichrouten: gestrichelt und nummeriert; closure = markierte Sperrung. */
   setSuggestions(list, closure) {
     this.suggestLayer.clearLayers();
-    const colors = ['#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ca8a04'];
     list.forEach((x, k) => {
-      const color = colors[k % colors.length];
+      const color = routeColor(k);
       L.polyline(x.coords, { color: '#fff', weight: 8, opacity: 0.8, interactive: false }).addTo(this.suggestLayer);
       L.polyline(x.coords, { color, weight: 5, opacity: 0.95, dashArray: '10 8' })
         .bindTooltip(plain(`Vorschlag ${k + 1}: über ${x.place || ''}`), { sticky: true }).addTo(this.suggestLayer);

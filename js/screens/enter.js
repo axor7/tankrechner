@@ -8,12 +8,9 @@ import { me, setDay, setDriver, volunteerDrive } from '../actions.js';
 import { dirsNow, myBalance } from '../derived.js';
 import { h, icon, btn, seg, note, field, avatar, registerSheet, onLeave, openSheet, closeSheet, sheet, attempt, toast } from '../kit.js';
 import { landscape } from '../road.js';
-import { nameOf, nextRideDate, longDay, timedStops } from '../plan.js';
-import { joinNames } from '../ui.js';
+import { nameOf, nextRideDate, longDay, relWhen, timedStops } from '../plan.js';
+import { joinNames, cap } from '../ui.js';
 import { openTripCalc } from './tripcalc.js';
-
-const relWhen = (date) => (date === todayIso() ? 'heute' : date === addDays(todayIso(), 1) ? 'morgen' : `am ${longDay(date).split(',')[0]}`);
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /** Zu einem der Bereiche wechseln (und alles schließen). */
 export function goTo(screen) {

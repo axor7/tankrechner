@@ -1,5 +1,6 @@
 // Bezahl-Links (PayPal.me mit vorausgefülltem Betrag) und Nachrichtentexte.
 // Reine Funktionen ohne DOM – werden auch getestet.
+import { fmtEuro } from './ui.js';
 
 /** PayPal.me-Namen aus Eingabe holen: "name", "paypal.me/name", "https://www.paypal.com/paypalme/name/5" … */
 export function paypalUser(input) {
@@ -18,8 +19,6 @@ export function paypalLink(user, amount) {
   return amount > 0 ? `https://paypal.me/${u}/${amount.toFixed(2)}EUR` : `https://paypal.me/${u}`;
 }
 
-const euro = (v) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(v);
-
 /**
  * Nachricht an eine Person, die Geld überweisen soll.
  * items: [{ label, amount, details }] – eine oder mehrere Wochen.
@@ -30,11 +29,11 @@ export function paymentMessage({ fromName, toName, items, paypal }) {
   const lines = [`Hi ${fromName}! 👋`];
   if (items.length === 1) {
     const [x] = items;
-    lines.push(`Deine Tankkosten für ${inText(x.label)}: *${euro(x.amount)}*${x.details ? ` (${x.details})` : ''}`);
+    lines.push(`Deine Tankkosten für ${inText(x.label)}: *${fmtEuro(x.amount)}*${x.details ? ` (${x.details})` : ''}`);
   } else {
     lines.push('Deine offenen Tankkosten:');
-    for (const x of items) lines.push(`• ${x.label}: ${euro(x.amount)}${x.details ? ` (${x.details})` : ''}`);
-    lines.push(`*Gesamt: ${euro(total)}*`);
+    for (const x of items) lines.push(`• ${x.label}: ${fmtEuro(x.amount)}${x.details ? ` (${x.details})` : ''}`);
+    lines.push(`*Gesamt: ${fmtEuro(total)}*`);
   }
   const link = paypalLink(paypal, total);
   if (link) lines.push('', `Bitte schick das Geld per PayPal an ${toName}, am besten als *„Freunde und Familie“*:`, link);

@@ -10,10 +10,9 @@ import { h, icon, section, list, row, btn, note, banner, avatar, noApp, isPlaceh
 import { moneyLanes, pairLane, ring, landscape } from '../road.js';
 import { nameOf } from '../plan.js';
 import { weekName } from './week.js';
-import { fmtEuro, fmtKm, fmtDate, joinNames } from '../ui.js';
+import { fmtEuro, fmtKm, fmtDate, joinNames, comma, DIR, VIA_TEXT } from '../ui.js';
 
 const VIA = { cash: 'Bar', paypal: 'PayPal', bank: 'Überweisung' };
-const VIA_TEXT = { cash: 'bar', paypal: 'per PayPal', bank: 'per Überweisung' };
 
 // ---------- PayPal: Betrag kopieren, kurz zeigen, dann öffnen ----------
 // Die PayPal-App übernimmt den Betrag aus dem Link oft nicht. Deshalb liegt er beim Öffnen schon in der
@@ -53,7 +52,7 @@ function paypalButton(key, amount, link, onPicked) {
     type: 'button', class: 'btn primary full pp-btn',
     onclick: async (e) => {
       const el = e.currentTarget;
-      const copying = copyQuiet(amount.toFixed(2).replace('.', ','));
+      const copying = copyQuiet(comma(amount.toFixed(2)));
       Object.assign(ppCopied, { key, until: Date.now() + PP_SHOW, ok: true });
       el.classList.replace('primary', 'success');
       el.replaceChildren(...done(true));
@@ -277,7 +276,7 @@ registerSheet('weektrips', ({ pid, week }) => {
   return sheet({
     title: weekName(week), sub: `${pid === mine ? 'Deine Fahrten' : `Fahrten von ${nameOf(pid)}`}. Jedes Stück der Strecke zahlen alle gemeinsam, die dort im Auto sitzen.`,
     body: trips.length ? list(...trips.map((t) => row({
-      title: `${fmtDate(t.date, { weekday: true })}, ${t.direction === 'hin' ? 'Hinfahrt' : 'Rückfahrt'}`, sub: fmtKm(t.result.kmPerPerson[pid] || 0),
+      title: `${fmtDate(t.date, { weekday: true })}, ${DIR[t.direction]}`, sub: fmtKm(t.result.kmPerPerson[pid] || 0),
       value: h('strong', { class: 'amount' }, fmtEuro(t.result.shares[pid] || 0)), onClick: () => openSheet('costs', { date: t.date, dir: t.direction }),
     }))) : note('Keine Fahrten in dieser Woche.'),
   });

@@ -1,6 +1,7 @@
 // Sperrungen & Baustellen auf Autobahnen – offene Daten der Autobahn GmbH des Bundes (verkehr.autobahn.de, ohne Schlüssel).
 // Für Bundes-, Landes- und Kreisstraßen gibt es keine offenen Echtzeitdaten; dafür trägt man eine Umleitung ein.
 // Die Rechenfunktionen hier sind ohne DOM und werden getestet.
+import { WD } from './ui.js';
 
 const API = 'https://verkehr.autobahn.de/o/autobahn';
 
@@ -120,7 +121,6 @@ export function isCurrent(times, now = new Date(), days = 14) {
 
 // ---------- Texte ----------
 
-const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const pad = (n) => String(n).padStart(2, '0');
 
 /** „Do, 08.10., 05:00 Uhr“ – Jahr nur, wenn es nicht das aktuelle ist; Uhrzeit nur, wenn nicht Mitternacht. */
@@ -128,7 +128,7 @@ export function fmtWhen(d, now = new Date(), { time: withTime = true } = {}) {
   if (!d) return '';
   const year = d.getFullYear() !== now.getFullYear() ? String(d.getFullYear()) : '';
   const time = withTime && (d.getHours() || d.getMinutes()) ? `, ${pad(d.getHours())}:${pad(d.getMinutes())} Uhr` : '';
-  return `${WD[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${year}${time}`;
+  return `${WD[(d.getDay() + 6) % 7]}, ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${year}${time}`;
 }
 
 /** „noch 18 Std.“ / „noch 52 Tage“ */

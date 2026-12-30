@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.util.SizeF;
 import android.widget.RemoteViews;
 import java.time.LocalDate;
@@ -71,7 +72,7 @@ public abstract class Widgets extends AppWidgetProvider {
 
     @Override
     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
-        manager.updateAppWidget(id, views(context, kind(), options));
+        show(context, manager, id, kind(), options);
     }
 
     /** Zeichnet alle Widgets neu. Gibt zurück, ob es überhaupt welche gibt. */
@@ -80,28 +81,44 @@ public abstract class Widgets extends AppWidgetProvider {
         boolean any = false;
         for (Kind kind : Kind.values()) {
             for (int id : manager.getAppWidgetIds(new ComponentName(context, kind.provider))) {
-                manager.updateAppWidget(id, views(context, kind, manager.getAppWidgetOptions(id)));
+                show(context, manager, id, kind, manager.getAppWidgetOptions(id));
                 any = true;
             }
         }
         return any;
     }
 
+    /**
+     * Android lehnt zu große Bilder mit einem Fehler ab, der die App beenden würde. Die Grenze sind anderthalb Bildschirme,
+     * gemessen beim Einschalten des Handys. Nach dem Aufklappen oder mit einer höheren Auflösung reicht das nicht mehr,
+     * dann gröber zeichnen.
+     */
+    private static void show(Context context, AppWidgetManager manager, int id, Kind kind, Bundle options) {
+        for (float share = 1; share > 0.1f; share /= 2) {
+            try {
+                manager.updateAppWidget(id, views(context, kind, options, share));
+                return;
+            } catch (IllegalArgumentException e) {
+                Log.w("Widgets", kind + " bei " + share + " Bildschirmen: " + e.getMessage());
+            }
+        }
+    }
+
     // ---------- Aufbau ----------
 
-    private static RemoteViews views(Context context, Kind kind, Bundle options) {
+    /** share: So viele Bildschirme dürfen alle Bilder zusammen belegen. */
+    private static RemoteViews views(Context context, Kind kind, Bundle options, float share) {
         long now = System.currentTimeMillis();
         Outlook outlook = Outlook.load(context);
         WidgetArt day = new WidgetArt(context, false, outlook, now);
         WidgetArt night = new WidgetArt(context, true, outlook, now);
         String spoken = describe(kind, outlook, now);
         List<SizeF> sizes = sizes(kind, options);
-        // Alle Bilder eines Widgets zusammen dürfen höchstens anderthalb Bildschirme belegen, wir bleiben bei einem
         float density = context.getResources().getDisplayMetrics().density;
         float area = 0;
         for (SizeF size : sizes) area += 2 * size.getWidth() * size.getHeight();
         float screen = context.getResources().getDisplayMetrics().widthPixels * (float) context.getResources().getDisplayMetrics().heightPixels;
-        float scale = Math.min(Math.min(density, 3), (float) Math.sqrt(screen / area));
+        float scale = Math.min(Math.min(density, 3), (float) Math.sqrt(share * screen / area));
 
         Map<SizeF, RemoteViews> bySize = new LinkedHashMap<>();
         for (SizeF size : sizes) {
