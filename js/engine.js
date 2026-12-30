@@ -1,7 +1,7 @@
 // Arbeit im Hintergrund (ohne Oberfläche): Route und beste Abholreihenfolge, Teilstrecken für die Abrechnung,
 // Sperrungen & Baustellen, Ausweichrouten, Schulferien/Feiertage, Wochen einfrieren, Daten sichern.
 import { state, update, model, personById, allRoutes, todayIso, replaceState, defaultState, dataGen } from './state.js';
-import { forgetRoutes, reverseGeocode, fetchRoute, fetchRouteInfo, valhallaRoute, optimizeOrder, stateAt, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
+import { forgetRoutes, reverseGeocode, fetchRoute, fetchRouteInfo, fetchOptions, roadsAlong, optimizeOrder, stateAt, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
 import { regionKey, regionOpen, withRegion, mergePeriods, stateName } from './holidays.js';
 import { plannedStops, pointKey, routeKey, mondayOf, addDays, toISODate, hasOwners, insertDetours } from './calc.js';
 import { searchAlternatives, usesClosure } from './detours.js';
@@ -225,7 +225,7 @@ export async function findDetours(dir, closure = null) {
     const stops = fullStops(dir, []);
     if (stops.length < 2) throw new Error('Start und Ziel fehlen');
     const res = await searchAlternatives(stops, {
-      dir, closure, fetchRoute, valhallaRoute,
+      dir, closure, fetchRoute, fetchOptions, roadsAlong,
       onProgress: (done, total) => { if (gen === dataGen() && suggestions) { suggestions.done = done; suggestions.total = total; rerender(); } },
     });
     if (gen !== dataGen()) return;
