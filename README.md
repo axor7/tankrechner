@@ -128,6 +128,7 @@ Nur neu bauen, ohne zu starten: `npm run android:sync`, danach den Ordner `andro
 - **App-Kennung:** `io.github.axor7.spritfair`. Nach der ersten Veröffentlichung im Play Store lässt sie sich nicht mehr ändern.
 - **Test-Schlüssel:** `android/app/debug.keystore` ist nur für Test-APKs (Standard-Passwörter, nicht geheim). Der Schlüssel für den Store gehört nicht ins Repository.
 - **Alte Handys:** Ist „Android System WebView“ älter als Version 98, zeigt die App `app/veraltet.html` mit dem Hinweis zum Aktualisieren (`minWebViewVersion` in `capacitor.config.json`).
+- **Widgets und Mitteilungen:** Die App legt nach jeder Änderung einen Ausblick auf dem Gerät ab (`js/glance.js`: Fahrten der nächsten zwei Wochen, drei Wochen, Kasse). Daraus zeichnet `WidgetArt.java` die vier Widgets, und `RideNotice.java` baut die Erinnerung vor der Fahrt, ab Android 16 als Live-Mitteilung mit den Minuten in der Statusleiste. Es fragt niemand den Server: Was andere ändern, kommt beim nächsten Öffnen der App an, bis dahin steht „Stand Mo“ dabei. Die Wecker (`Timetable.java`) sind ungenau und brauchen kein Sonderrecht. Was später zu Pro gehören soll, steht in einer Zeile (`PRO_PARTS`), bis dahin ist alles frei. Die Namen der Widgets im Manifest nach der Veröffentlichung nicht mehr ändern.
 - **Einladungslinks** aus der App zeigen auf die Website und öffnen sich dort; in der App tritt man mit dem Code bei.
 
 ## Daten & Datenschutz
@@ -161,6 +162,7 @@ js/theme.js           Hell oder dunkel festlegen, bevor das erste Bild erscheint
 js/colors.js          Personenfarben so abdunkeln, dass weiße Schrift lesbar bleibt (getestet)
 js/kit.js             Bausteine: Abschnitt, Liste, Zeile, Schalter, Segmente, Knöpfe, Hinweise, Personen-Kreise, Seiten
 js/road.js            Die Straße: Fahrt, Fortschritt, Spuren in der Kasse, Ziel-Ring, Landschaft
+js/glance.js          Ausblick für Widgets und Mitteilungen der Android-App (getestet)
 js/navigate.js        Link zu Google Maps mit allen Halten (getestet)
 js/basemap.js         Schlichte Karte (OpenFreeMap) für alle Karten
 js/legal.js           Adressen von Impressum und Datenschutz; leer = keine Links
@@ -173,6 +175,7 @@ js/screens/ride.js    Fahrt: nächste Fahrt als Straße, Hinweise, Losfahren, Bi
 js/screens/week.js    Woche: Kreise je Person und Tag
 js/screens/money.js   Kasse: Betrag, Spuren, bezahlen, bestätigen, Verlauf
 js/screens/group.js   Gruppe: Karte, Mitfahrer, Einstellungen, Rechte, Einladen, Verlauf, Daten und Infos
+js/screens/phone.js   Nur in der App: Erinnerung vor der Fahrt, Widgets hinzufügen
 js/screens/enter.js   Plus: Ich kann nicht, Extrafahrt, Geld bekommen
 js/screens/day.js     Ein Tag: wer fährt mit, Karte, Weg für diese Fahrt; Rhythmus und Abwesenheit
 js/screens/costs.js   Wer zahlt was auf dieser Fahrt

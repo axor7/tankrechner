@@ -19,6 +19,7 @@ import { fmtPrice, fmtDuration, joinNames, dec, comma, WD_LONG } from '../ui.js'
 import { placeName } from '../dayroute.js';
 import { accountRows } from './signin.js';
 import { orderSeq, orderText } from './route.js';
+import { phoneRows } from './phone.js';
 import { carName, carText, ctPerKm, needsPrice } from './people.js';
 import { STATES, stateName, withRegion } from '../holidays.js';
 
@@ -143,6 +144,7 @@ registerSheet('settings', () => {
         row({ lead: lead('hand-coins'), title: 'Aufteilung', sub: state.split.mode === 'segment' ? 'Jeder zahlt seine Strecke' : 'Alle zahlen gleich viel', onClick: admin ? () => openSheet('split') : null }),
         inGroup() && admin ? row({ lead: lead('users'), title: 'Rechte', sub: `${joinNames(admins) || 'Admins'} ${admins.length === 1 ? 'darf' : 'dürfen'} alles ändern`, onClick: () => openSheet('members') }) : null,
         admin && inGroup() ? row({ lead: lead('clock'), title: 'Verlauf', sub: 'Wer was geändert hat', onClick: () => openSheet('log') }) : null,
+        ...phoneRows(),
         row({ lead: lead('moon'), title: 'Aussehen', sub: THEMES.find(([k]) => k === theme())[1], onClick: () => openSheet('look') }),
         row({ lead: lead('download'), title: 'Daten und Infos', sub: 'Sichern, laden, Quellen', onClick: () => openSheet('about') })),
       inGroup() ? list(

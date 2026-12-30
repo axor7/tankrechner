@@ -13,6 +13,9 @@ export const appVersion = () => app()?.version || null;
 /** Zurück-Taste bzw. Zurück-Wischen in der App. fn gibt true zurück, wenn es etwas zu schließen gab. Website: false, dort gilt back.js. */
 export function onBackButton(fn) { app()?.onBackButton(fn); return !!app(); }
 
+/** Widgets und Mitteilungen des Handys: { set, state, remind, addWidget, settings, depart, onOpen } – auf der Website null. */
+export const glance = () => app()?.glance || null;
+
 let bars = '';
 /**
  * Status- und Navigationsleiste an die Seite anpassen: gleiche Farbe dahinter, Symbole hell oder dunkel.

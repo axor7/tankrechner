@@ -10,6 +10,7 @@ import { dirsNow, tripResult } from '../derived.js';
 import { relevantClosures, getTraffic, refreshTraffic } from '../engine.js';
 import { cleanTitle, trafficStamp } from '../traffic.js';
 import { navigationLink } from '../navigate.js';
+import { glance } from '../platform.js';
 import { h, icon, btn, banner, avatar, dot, openSheet, attempt, toast, shareText } from '../kit.js';
 import { road, ring, landscape } from '../road.js';
 import { nameOf, nextRideDate, longDay, weekdayLong, relWhen, driverGaps, datesText, REASONS, shortLabel } from '../plan.js';
@@ -226,7 +227,7 @@ export function renderRide(el, { wide = false, upright = false } = {}) {
       btn(info.regular === mine ? 'Doch fahren' : 'Doch mitfahren', { kind: 'yellow', onClick: join })]
     : [btn('Ich kann nicht', { kind: 'glass', onClick: () => openSheet('cancel', { date }) }),
       canTake ? btn('Ich fahre', { kind: 'yellow', ic: 'steering-wheel', onClick: () => attempt(() => volunteerDrive(mine, [date], true)) })
-        : go ? btn('Losfahren', { kind: 'yellow', ic: 'navigation', href: go })
+        : go ? btn('Losfahren', { kind: 'yellow', ic: 'navigation', href: go, onClick: () => glance()?.depart(`${date}|${dir}`) })
           : driver && driver !== mine && inDir ? btn('Bin da', { kind: 'yellow', ic: 'map-pin', onClick: () => shareText({ title: 'Spritfair', text: `Ich bin da und warte${place ? ` (${place})` : ''}.` }) }) : null];
 
   el.append(h('section', { class: `ride is-${dir} ${wide ? 'is-wide' : ''}` }, landscape({ trees: !upright }), head, notes,

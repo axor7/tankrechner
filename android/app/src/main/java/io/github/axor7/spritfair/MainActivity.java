@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         SplashScreen.installSplashScreen(this);
         registerPlugin(SaveFilePlugin.class);
         registerPlugin(LookPlugin.class);
+        registerPlugin(GlancePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Kein weißes Aufblitzen im Dunkelmodus, bis die Seite gezeichnet ist
