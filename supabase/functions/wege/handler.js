@@ -43,7 +43,7 @@ export function createHandler({ key, appKeys, fetch = globalThis.fetch, now = Da
     });
     if (res.status === 429 || res.status === 403) {
       // 429: zu viele in dieser Minute, 403: Tag aufgebraucht oder Schlüssel falsch. Nicht weiterfragen, sonst sperrt der Anbieter den Schlüssel.
-      const day = res.status === 403 && /quota/i.test(await res.text());
+      const day = res.headers.get('x-ratelimit-remaining') === '0' || /quota/i.test(await res.text());
       const wait = Math.min(3600, Number(res.headers.get('retry-after')) || (day ? 600 : 20));
       pausedUntil.set(service, now() + wait * 1000);
       throw new Busy(wait, day || res.status === 429 ? 'Kontingent aufgebraucht' : 'Schlüssel abgelehnt');

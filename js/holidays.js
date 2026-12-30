@@ -7,11 +7,11 @@ export const STATES = [['DE-BW', 'Baden-Württemberg'], ['DE-BY', 'Bayern'], ['D
 
 export const stateName = (code) => STATES.find(([c]) => c === code)?.[1] || '';
 
-/** Bundesland aus den Angaben der Adresssuche → 'DE-BY' oder null. Ohne Kürzel zählt der Name, bei Stadtstaaten notfalls die Stadt. */
-export function stateCode({ country, state, stateCode: short, city } = {}) {
-  if (country !== 'DEU') return null;
-  const land = String(state || city || '').replace(/^(Freie und Hansestadt|Freie Hansestadt|Freistaat|Land) /, '');
-  return STATES.find(([code, name]) => code === `DE-${short}` || name === land)?.[0] || null;
+/** Bundesland aus den Angaben der Adresssuche (Photon) → 'DE-BY' oder null. Bei Stadtstaaten fehlt oft „state“, dann zählt die Stadt. */
+export function stateCode({ countrycode, state, city, name } = {}) {
+  if (countrycode !== 'DE') return null;
+  const land = String(state || city || name || '').replace(/^(Freie und Hansestadt|Freie Hansestadt|Freistaat|Land) /, '');
+  return STATES.find(([, n]) => n === land)?.[0] || null;
 }
 
 /** Kennung des Ziels, für das das Bundesland bestimmt wurde (auf etwa 100 m genau). */

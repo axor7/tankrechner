@@ -134,7 +134,9 @@ Strecken und Adresssuche kommen von [openrouteservice](https://openrouteservice.
 
 - **Schlüssel:** kostenloses Konto unter [account.heigit.org](https://account.heigit.org/signup), in Supabase unter Edge Functions → Secrets als `ORS_KEY` eintragen. Er gehört weder in die App noch ins Repository.
 - **Veröffentlichen:** `npx supabase functions deploy wege --no-verify-jwt --project-ref xuiexfvmirbnvfffbunn`. Ohne `--no-verify-jwt` könnten Leute ohne Anmeldung keine Strecken berechnen; dass nur die App fragt, prüft die Zwischenstelle am öffentlichen Schlüssel, und sie bremst ab 60 Anfragen in der Minute je Absender.
-- **Grenzen** (kostenlos, für alle zusammen): 2.000 Strecken, 3.000 Adressabfragen und 500 Reihenfolgen am Tag, 40 Strecken in der Minute. Ist ein Kontingent erschöpft, macht die Zwischenstelle eine Pause, und die App versucht es einmal neu.
+- **Straßennummern** (für Sperrungen und die Namen der Umleitungen) kommen aus einer eigenen Anfrage mit höchstens 100 Punkten entlang der Strecke. Die Fahranweisungen des Anbieters taugen dafür nicht, dort fehlt eine Autobahn oft ganz.
+- **Adresssuche** ist Photon unter `api.heigit.org/photon/v1`. Der Vorgänger Pelias wird am 31. März 2027 abgeschaltet.
+- **Grenzen** (kostenlos, für alle zusammen): 2.000 Strecken, 2.000 Abfragen von Straßen, 3.000 Adressabfragen und 500 Reihenfolgen am Tag, 40 Strecken in der Minute. Ist ein Kontingent erschöpft, macht die Zwischenstelle eine Pause, und die App versucht es einmal neu.
 - Die App nennt den Anbieter unter Gruppe → Einstellungen → Daten und Infos, das verlangen seine Bedingungen.
 
 ## Android-App

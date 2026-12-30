@@ -38,21 +38,27 @@ test('Weitergegeben werden nur Koordinaten und Suchtext', async () => {
   await post({ task: 'search', q: ' Hauptstr. 5 ', near: { lat: 48.98765, lng: 8.41234, label: 'Zuhause' } });
   const sent = JSON.stringify(asked);
   for (const secret of ['Anna', 'Hauptstraße 5', 'Zuhause', '203.0.113.7', '48.98765']) assert.ok(!sent.includes(secret), secret);
-  assert.equal(asked[1].query.text, 'Hauptstr. 5');
-  assert.equal(asked[1].query['focus.point.lat'], '48.99'); // auf etwa 1 km genau
+  assert.equal(asked[1].query.q, 'Hauptstr. 5');
+  assert.equal(asked[1].query.lat, '48.99'); // auf etwa 1 km genau
 });
 
-test('Strecke: klein, mit Straßen und Schleichwegen', async () => {
+test('Strecke: klein, mit Metern auf Feldwegen', async () => {
   const { post, asked } = relay({ answer: () => ({ data: { routes: [{
     summary: { distance: 5200, duration: 700 }, way_points: [0, 9], geometry: 'abc',
-    segments: [{ distance: 5200, duration: 700, steps: [
-      { distance: 4000, duration: 200, name: 'A 8' }, { distance: 200, duration: 100, name: 'Feldweg' }, { distance: 900, duration: 60, name: 'Hauptstraße, B 10' }, { distance: 100, duration: 10, name: '-' },
-    ] }] }] } }) });
+    segments: [{ distance: 5200, duration: 700, steps: [{ distance: 5200, duration: 700, name: 'Hauptstraße' }] }],
+    extras: { waytypes: { summary: [{ value: 1, distance: 4000 }, { value: 3, distance: 800 }, { value: 5, distance: 200.2 }, { value: 9, distance: 200 }] } },
+  }] } }) });
   const { result } = await post({ task: 'route', stops: [{ ...A, bearing: -90 }, B] });
-  assert.deepEqual(result, [{ distance: 5200, duration: 700, legs: [{ distance: 5200, duration: 700 }], roads: { 'A 8': 4000, Feldweg: 200, Hauptstraße: 900, 'B 10': 900 }, slow: 200, line: 'abc', at: [0, 9] }]);
+  assert.deepEqual(result, [{ distance: 5200, duration: 700, legs: [{ distance: 5200, duration: 700 }], slow: 200, line: 'abc', at: [0, 9] }]);
   assert.deepEqual(asked[0].body.coordinates, [[8.4, 48.9], [8.5, 49]]); // erst Länge, dann Breite
   assert.deepEqual(asked[0].body.bearings, [[270, 60], []]);
   assert.ok(!('continue_straight' in asked[0].body));
+});
+
+test('Straßen an Punkten: Name und Nummer getrennt, ohne Treffer leer', async () => {
+  const { post } = relay();
+  assert.deepEqual((await post({ task: 'roads', points: [A, B, A, B] })).result, [['Hauptstraße'], ['Waldautobahn', 'A 8'], ['Waldautobahn', 'A 8'], []]);
+  for (const points of [[], Array(101).fill(A), 'x']) assert.equal((await post({ task: 'roads', points })).status, 400);
 });
 
 test('Alternativen und Sperrflächen halten die Grenzen des Anbieters ein', async () => {
@@ -124,17 +130,19 @@ test('Reihenfolge, Straße am Punkt, Ort am Punkt', async () => {
   const snap = (await post({ task: 'snap', ...A })).result;
   assert.equal(snap.name, 'Hauptstraße'); // benannte Straße nebenan statt namenloser Einfahrt, Name vor Nummer
   assert.ok(Math.abs(snap.lng - A.lng) < 0.0005);
-  assert.deepEqual((await post({ task: 'place', ...A })).result, { label: 'Hauptstraße 5, 76137 Musterstadt', country: 'DEU', state: 'Baden-Württemberg', stateCode: 'BW', city: 'Musterstadt' });
-  assert.equal(asked.at(-1).query['point.lat'], '48.9');
+  assert.deepEqual((await post({ task: 'place', ...A })).result, { label: 'Hauptstraße 5, 76137 Musterstadt', countrycode: 'DE', state: 'Baden-Württemberg', city: 'Musterstadt' });
+  assert.equal(asked.at(-1).query.lat, '48.9');
   const nothing = relay({ answer: (path) => (path.includes('/snap/') ? { data: { locations: [null] } } : { data: { features: [] } }) });
   assert.equal((await nothing.post({ task: 'snap', ...A })).result, null);
   assert.equal((await nothing.post({ task: 'place', ...A })).result, null);
 });
 
-test('Bezeichnung einer Adresse', () => {
+test('Bezeichnung einer Adresse, Doppelte nur einmal', async () => {
   assert.equal(label(address.properties), 'Hauptstraße 5, 76137 Musterstadt');
-  assert.equal(label({ layer: 'venue', name: 'Hauptbahnhof', street: 'Bahnhofplatz', housenumber: '1', postalcode: '76137', locality: 'Musterstadt' }), 'Hauptbahnhof, Bahnhofplatz 1, 76137 Musterstadt');
-  assert.equal(label({ layer: 'street', name: 'Hauptstraße', street: 'Hauptstraße', locality: 'Musterstadt' }), 'Hauptstraße, Musterstadt');
-  assert.equal(label({ layer: 'locality', name: 'Musterstadt', locality: 'Musterstadt', county: 'Musterkreis' }), 'Musterstadt');
+  assert.equal(label({ name: 'Hauptbahnhof', street: 'Bahnhofplatz', housenumber: '1', postcode: '76137', city: 'Musterstadt' }), 'Hauptbahnhof, Bahnhofplatz 1, 76137 Musterstadt');
+  assert.equal(label({ name: 'Hauptstraße', street: 'Hauptstraße', city: 'Musterstadt' }), 'Hauptstraße, Musterstadt');
+  assert.equal(label({ name: 'Musterdorf', county: 'Musterkreis' }), 'Musterdorf, Musterkreis');
   assert.equal(label({}), 'Unbenannter Ort');
+  const { post } = relay({ answer: () => ({ data: { features: [address, address] } }) });
+  assert.equal((await post({ task: 'search', q: 'Hauptstr. 5' })).result.length, 1);
 });

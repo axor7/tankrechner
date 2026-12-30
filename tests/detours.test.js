@@ -45,23 +45,27 @@ test('Fahrtrichtung, abweichendes Stück, neue Straßen', () => {
 const stops = [{ lat: 49, lng: 8.4 }, { lat: 49, lng: 8.6 }];
 const fetchRoute = async (pts) => {
   const via = pts.find((p) => p.via);
-  if (via && via.lat > 49.01) return [{ coords: north, distance: 17000, duration: 1080, slow: 0, refs: { 'B 7': 12000 } }];
-  if (via && via.lat < 48.99) return [{ coords: south, distance: 16000, duration: 3000, slow: 4000, refs: {} }];
-  return [{ coords: baseCoords, distance: 14600, duration: 900, slow: 0, refs: { 'A 71': 14600 }, wpIdx: [0, 40] }];
+  if (via && via.lat > 49.01) return [{ coords: north, distance: 17000, duration: 1080, slow: 0 }];
+  if (via && via.lat < 48.99) return [{ coords: south, distance: 16000, duration: 3000, slow: 4000 }];
+  return [{ coords: baseCoords, distance: 14600, duration: 900, slow: 0, wpIdx: [0, 40] }];
 };
 const fetchOptions = async () => [
-  { coords: through, distance: 14800, duration: 950, refs: {} },
-  { coords: south, distance: 16000, duration: 1200, refs: { 'L 1': 12000 } },
-  { coords: north, distance: 16900, duration: 1100, refs: { 'B 7': 12000, 'A 71': 2000 } },
+  { coords: through, distance: 14800, duration: 950 },
+  { coords: south, distance: 16000, duration: 1200 },
+  { coords: north, distance: 16900, duration: 1100 },
 ];
 
+const roadsAlong = async (coords) => (coords === north ? { 'B 7': 12000, 'A 71': 2000 } : { 'A 71': 14600 });
+
 test('Ausweichrouten: nur an der Sperrung vorbei, ohne Feldwege, mit den nachgerechneten Zahlen', async () => {
-  const res = await searchAlternatives(stops, { dir: 'rueck', closure, fetchRoute, fetchOptions });
+  const res = await searchAlternatives(stops, { dir: 'rueck', closure, fetchRoute, fetchOptions, roadsAlong });
   assert.equal(res.base.usesClosure, true);
   assert.equal(res.list.length, 1);
   const [x] = res.list;
   assert.deepEqual(x.roads, ['B 7']);
   assert.equal(Math.round(x.extraKm * 10) / 10, 2.4); // Werte aus der Nachrechnung, nicht aus der Suche
   assert.equal(x.extraMin, 3);
+  const [y] = (await searchAlternatives(stops, { dir: 'rueck', closure, fetchRoute, fetchOptions, roadsAlong: async () => { throw new Error('Kontingent'); } })).list;
+  assert.deepEqual(y.roads, []); // Namen fehlen, der Vorschlag bleibt
   assert.ok(x.lat > 49.015 && Math.abs(x.bearing - 90) < 5); // Wegpunkt auf der Umfahrung, in Fahrtrichtung
 });

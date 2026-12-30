@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchRoute, fetchRouteInfo, fetchOptions, forgetRoutes, optimizeOrder, reverseGeocode, searchPlaces, stateAt } from '../js/api.js';
+import { fetchRoute, fetchRouteInfo, fetchOptions, forgetRoutes, optimizeOrder, reverseGeocode, roadsAlong, searchPlaces, stateAt } from '../js/api.js';
 import { SUPABASE_KEY } from '../js/cloud.js';
 import { createHandler } from '../supabase/functions/wege/handler.js';
 import { fakeOrs } from './fake-ors.js';
@@ -30,18 +30,32 @@ beforeEach(async () => {
 });
 const saved = () => new Promise((r) => setTimeout(r, 5));
 
-test('Eine Strecke: Karte und Straßen kommen aus einer Anfrage und bleiben klein auf dem Gerät', async () => {
+test('Eine Strecke: wird nur einmal berechnet und bleibt klein auf dem Gerät', async () => {
   const [[a], info] = await Promise.all([fetchRoute(stops), fetchRouteInfo(stops)]);
   await saved();
   const [b] = await fetchRoute(stops);
-  assert.equal(asked.length, 1);
+  await fetchRouteInfo(stops);
+  assert.deepEqual(asked.map((q) => q.path.split('/')[2]), ['directions', 'snap']); // Karte und Länge gemeinsam, dazu einmal die Straßen
   assert.deepEqual(b, a);
   assert.deepEqual(Object.keys(a).sort(), ['coords', 'distance', 'duration', 'legs', 'wpIdx']); // mehr wird nicht mit der Gruppe geteilt
   assert.deepEqual(a.coords, [[48.9, 8.4], [49, 8.5]]); // gerade Linie: Anfang und Ende reichen
   assert.deepEqual(info, { distance: 1000.4, duration: 60, refs: ['A 8'] });
   await forgetRoutes();
   await fetchRoute(stops);
-  assert.equal(asked.length, 2);
+  assert.equal(asked.length, 3);
+});
+
+test('Straßen entlang der Strecke: gleichmäßig verteilt, höchstens 100 Punkte', async () => {
+  const km = (n) => [[48, 8], [48 + n / 222.39, 8], [48 + n / 111.195, 8]]; // n km nach Norden
+  const short = await roadsAlong(km(4));
+  assert.deepEqual(asked[0].body.locations.map(([, lat]) => Math.round((lat - 48) * 111195)), [250, 750, 1250, 1750, 2250, 2750, 3250, 3750]);
+  assert.deepEqual(short, { Hauptstraße: 1000, Waldautobahn: 2000, 'A 8': 2000 });
+  await roadsAlong(km(300));
+  assert.equal(asked[1].body.locations.length, 99);
+  await roadsAlong(km(0.1));
+  assert.equal(asked[2].body.locations.length, 1);
+  assert.deepEqual(await roadsAlong([[48, 8], [48, 8]]), {});
+  assert.equal(asked.length, 3);
 });
 
 test('Eigener Wegpunkt: nur auf diesem Teilstück ohne Wenden, der Rest bleibt eine Anfrage', async () => {
@@ -55,7 +69,6 @@ test('Eigener Wegpunkt: nur auf diesem Teilstück ohne Wenden, der Rest bleibt e
   assert.deepEqual(r.wpIdx.map((i) => r.coords[i][0]), [48.1, 48.2, 48.3, 48.35, 48.4, 48.5]);
   assert.equal(r.wpIdx.at(-1), r.coords.length - 1);
   assert.equal(Math.round(r.distance), 5002);
-  assert.equal(r.refs['A 8'], 4500);
   // Anderer Wegpunkt auf demselben Teilstück: Die Abschnitte davor und danach sind schon berechnet
   await fetchRoute([P(48.1), P(48.2), P(48.3), P(48.36, { wp: true }), P(48.4), P(48.5)], { steps: true });
   assert.equal(asked.length, 4);

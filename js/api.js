@@ -8,7 +8,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './cloud.js';
 const WEGE = `${SUPABASE_URL}/functions/v1/wege`; // supabase/functions/wege: hält den Schlüssel für openrouteservice geheim
 const TK = 'https://creativecommons.tankerkoenig.de/json';
 
-/** Aufgabe an die Zwischenstelle: 'route' | 'order' | 'snap' | 'search' | 'place'. retry: kurz warten, wenn gerade zu viele fragen. */
+/** Aufgabe an die Zwischenstelle: 'route' | 'roads' | 'order' | 'snap' | 'search' | 'place'. retry: kurz warten, wenn gerade zu viele fragen. */
 async function ask(task, input, { signal, retry = false } = {}) {
   const res = await fetch(WEGE, { method: 'POST', signal, headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ task, ...input }) });
   const data = await res.json().catch(() => ({}));
@@ -74,10 +74,10 @@ export const stateAt = async (lat, lng) => stateCode(await ask('place', { lat, l
 
 const parts = new Map(); // berechnete Abschnitte: Die Suche nach Ausweichrouten braucht dieselben immer wieder
 
-/** Strecke von der Zwischenstelle → [{ distance (m), duration (s), legs, refs: { Straße: Meter }, slow (m), coords: [[lat, lng]], wpIdx }] */
+/** Strecke von der Zwischenstelle → [{ distance (m), duration (s), legs, slow (m) auf Feldwegen, coords: [[lat, lng]], wpIdx }] */
 async function askRoute(stops, extra) {
   const list = await ask('route', { stops: stops.map(({ lat, lng, bearing }) => ({ lat, lng, ...(bearing != null ? { bearing } : {}) })), ...extra }, { retry: true });
-  return list.map(({ line, at, roads, ...r }) => ({ ...r, refs: roads, coords: decodePolyline(line), wpIdx: at }));
+  return list.map(({ line, at, ...r }) => ({ ...r, coords: decodePolyline(line), wpIdx: at }));
 }
 
 /**
@@ -115,32 +115,49 @@ async function computeRoute(stops) {
   const sum = (key) => list.reduce((n, r) => n + r[key], 0);
   const coords = [];
   const wpIdx = [0];
-  const refs = {};
   for (const r of list) {
     const from = Math.max(0, coords.length - 1); // der Halt dazwischen steht in beiden Abschnitten
     coords.push(...(coords.length ? r.coords.slice(1) : r.coords));
     wpIdx.push(...r.wpIdx.slice(1).map((i) => i + from));
-    for (const [road, m] of Object.entries(r.refs)) refs[road] = (refs[road] || 0) + m;
   }
-  return { distance: sum('distance'), duration: sum('duration'), legs: list.flatMap((r) => r.legs), coords, wpIdx, refs, slow: sum('slow') };
+  return { distance: sum('distance'), duration: sum('duration'), legs: list.flatMap((r) => r.legs), coords, wpIdx, slow: sum('slow') };
 }
 
 const routeOf = (stops) => remembered('strecke', stops, async () => slimRoute(await computeRoute(stops)));
 
 /**
  * Route über alle Stopps: [{distance (m), duration (s), coords: [[lat,lng]], legs: [{distance, duration}], wpIdx: []}]
- * steps: auch befahrene Straßen (refs) und Schleichwege (slow), mit allen Kartenpunkten.
+ * steps: auch Meter auf Feldwegen (slow), mit allen Kartenpunkten.
  */
 export async function fetchRoute(stops, { steps = false } = {}) {
   if (steps) return [await computeRoute(stops)]; // Suche nach Ausweichrouten: viele Versuche, die niemand noch einmal braucht
-  const { refs, slow, ...r } = await routeOf(stops);
+  const { slow, ...r } = await routeOf(stops);
   return [r];
+}
+
+/** Befahrene Straßen mit ungefähren Metern: { 'A 71': 30500, 'Hersfelder Straße': 2000 } (Nummer und Name), alle 500 m nachgesehen, bei langen Strecken 100-mal */
+export async function roadsAlong(coords) {
+  const len = coords.slice(1).reduce((m, c, i) => m + haversine(coords[i], c) * 1000, 0);
+  const every = Math.max(500, len / 99);
+  const points = [];
+  let next = Math.min(every, len) / 2;
+  let at = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const [a, b] = [coords[i - 1], coords[i]];
+    const d = haversine(a, b) * 1000;
+    for (; d && next <= at + d; next += every) points.push({ lat: a[0] + ((b[0] - a[0]) * (next - at)) / d, lng: a[1] + ((b[1] - a[1]) * (next - at)) / d });
+    at += d;
+  }
+  const out = {};
+  if (points.length) for (const names of await ask('roads', { points }, { retry: true })) for (const n of new Set(names)) out[n] = Math.round((out[n] || 0) + every);
+  return out;
 }
 
 /** Länge, Fahrzeit und Straßennummern (z. B. „A 8“, „B 14“) einer Stoppfolge → { distance (m), duration (s), refs: [Straßennummern] } */
 export async function fetchRouteInfo(stops) {
-  const { distance, duration, refs } = await routeOf(stops);
-  return { distance, duration, refs: Object.keys(refs).filter((r) => /^[ABLKS] ?\d/.test(r)) };
+  const { distance, duration, coords } = await routeOf(stops);
+  const roads = await remembered('strassen', stops, () => roadsAlong(coords));
+  return { distance, duration, refs: Object.keys(roads).filter((r) => /^[ABLKS] ?\d/.test(r)) };
 }
 
 /** Strecken, die Sperrflächen meiden, dazu bis zu `alternatives` andere Wege (nur bei 2 Punkten). avoid: [Ring aus [lng, lat]] → wie askRoute, erste = beste */

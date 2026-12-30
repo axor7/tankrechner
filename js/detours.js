@@ -137,7 +137,7 @@ function viaCandidates(route, base) {
  * closure: { coords } gesperrter Abschnitt (Autobahn-Meldung) oder { lat, lng } (auf der Karte angetippt), optional.
  * → { base: { km, min, usesClosure }, list: [{ lat, lng, bearing, coords, km, min, extraKm, extraMin, roads }] }
  */
-export async function searchAlternatives(stops, { dir = 'hin', closure = null, fetchRoute, fetchOptions, onProgress, max = 5 } = {}) {
+export async function searchAlternatives(stops, { dir = 'hin', closure = null, fetchRoute, fetchOptions, roadsAlong, onProgress, max = 5 } = {}) {
   let done = 0;
   const tick = (total) => onProgress?.(++done, total);
   const [base] = await fetchRoute(stops, { steps: true });
@@ -172,10 +172,14 @@ export async function searchAlternatives(stops, { dir = 'hin', closure = null, f
       if (blocked(r.coords) || (r.slow || 0) - (base.slow || 0) > 150) continue;
       if (divergence(r.coords, base.coords).len < 500) continue; // landet doch auf der normalen Strecke
       if (out.some((o) => overlap(r.coords, o.coords) > 0.9 && overlap(o.coords, r.coords) > 0.9)) break; // schon dabei
-      out.push({ ...v, coords: r.coords, km: r.distance / 1000, min: r.duration / 60, extraKm: (r.distance - base.distance) / 1000, extraMin: (r.duration - base.duration) / 60, roads: newRoads(c.refs, base.refs).slice(0, 2) });
+      out.push({ ...v, coords: r.coords, km: r.distance / 1000, min: r.duration / 60, extraKm: (r.distance - base.distance) / 1000, extraMin: (r.duration - base.duration) / 60 });
       break;
     }
   }
   out.sort((a, b) => a.extraMin - b.extraMin || a.extraKm - b.extraKm);
-  return { base: { km: base.distance / 1000, min: base.duration / 60, usesClosure: blocked(base.coords) }, list: out.slice(0, max) };
+  const list = out.slice(0, max);
+  // Benannt nach den Straßen, die sonst nicht gefahren werden; ohne Antwort nennt die App den Ort
+  const names = await Promise.all((list.length ? [base, ...list] : []).map((r) => roadsAlong(r.coords).catch(() => ({}))));
+  list.forEach((x, i) => { x.roads = newRoads(names[i + 1], names[0]).slice(0, 2); });
+  return { base: { km: base.distance / 1000, min: base.duration / 60, usesClosure: blocked(base.coords) }, list };
 }

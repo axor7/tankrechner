@@ -24,16 +24,15 @@ export function directions({ coordinates, alternative_routes: alt }) {
   const at = [0];
   for (let i = 1; i < coordinates.length; i++) { line.push(...between(coordinates[i - 1], coordinates[i])); at.push(line.length - 1); }
   const segments = coordinates.slice(1).map(() => ({
-    distance: 1000.4, duration: 60,
-    steps: [{ distance: 900, duration: 40, name: 'Hauptstraße, A 8' }, { distance: 100.4, duration: 20, name: '-' }],
+    distance: 1000.4, duration: 60, steps: [{ distance: 1000.4, duration: 60, name: '-' }],
   }));
-  const route = { summary: { distance: 1000.4 * segments.length, duration: 60 * segments.length }, segments, way_points: at, geometry: encode(line) };
+  const route = { summary: { distance: 1000.4 * segments.length, duration: 60 * segments.length }, segments, way_points: at, geometry: encode(line), extras: { waytypes: { summary: [{ value: 1, distance: 900, amount: 90 }] } } };
   return { routes: Array.from({ length: alt?.target_count || 1 }, () => route) };
 }
 
 export const address = {
   type: 'Feature', geometry: { type: 'Point', coordinates: [8.4, 48.9] },
-  properties: { layer: 'address', name: 'Hauptstraße 5', street: 'Hauptstraße', housenumber: '5', postalcode: '76137', locality: 'Musterstadt', region: 'Baden-Württemberg', region_a: 'BW', country_a: 'DEU' },
+  properties: { type: 'house', street: 'Hauptstraße', housenumber: '5', postcode: '76137', city: 'Musterstadt', state: 'Baden-Württemberg', country: 'Deutschland', countrycode: 'DE' },
 };
 
 /** fetch-Ersatz. asked: alle Anfragen als { path, query, body, headers }. answer(path): eigene Antwort { status, headers, data } */
@@ -48,7 +47,8 @@ export function fakeOrs({ answer = () => null } = {}) {
     if (own) return new Response(JSON.stringify(own.data ?? {}), { status: own.status ?? 200, headers: own.headers });
     let data = { features: [address] };
     if (q.path.includes('/directions/')) data = directions(q.body);
-    if (q.path.includes('/snap/')) data = { locations: q.body.locations.map((location, i) => (i === 3 ? { location, name: 'Hauptstraße, K 12', snapped_distance: 0 } : i === 0 ? { location } : null)) };
+    if (q.path.includes('/snap/') && q.body.radius === 20) data = { locations: q.body.locations.map((location, i) => (i % 4 === 3 ? null : { location, name: i % 4 ? 'Waldautobahn, A 8' : 'Hauptstraße, 12' })) };
+    else if (q.path.includes('/snap/')) data = { locations: q.body.locations.map((location, i) => (i === 3 ? { location, name: 'Hauptstraße, K 12', snapped_distance: 0 } : i === 0 ? { location } : null)) };
     if (q.path.startsWith('vroom/')) data = { routes: [{ steps: [{ type: 'start' }, ...q.body.jobs.map((j) => ({ type: 'job', id: j.id })).reverse(), { type: 'end' }] }] };
     return new Response(JSON.stringify(data));
   };
