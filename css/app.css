@@ -150,6 +150,9 @@ img, svg { display: block; }
   height: calc(var(--tabs-h) + var(--safe-b)); padding: 0 6px var(--safe-b); background: var(--bar); border-radius: 28px 28px 0 0; box-shadow: 0 -1px 0 var(--bar-line);
 }
 body[data-mode="flow"] :is(.tabs, .rail) { display: none; }
+/* Bis die App geladen ist: dieselbe Farbe wie das Startbild, sonst blitzen eine weiße Seite und eine leere Leiste auf */
+body:not([data-mode]) { background: var(--ride); }
+body:not([data-mode]) .tabs { display: none; }
 .nav-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; height: 64px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .nav-ic { position: relative; display: grid; place-items: center; width: 60px; height: 34px; border-radius: 17px; }
 .nav-item.on { color: var(--link); font-weight: 700; }
@@ -591,7 +594,7 @@ body:has(.route.is-empty) .map-host { display: none; }
 dialog.sheet { position: fixed; inset: 0; width: 100vw; max-width: none; height: calc(100 * var(--vh)); max-height: none; margin: 0; padding: 0; border: 0; background: var(--page); color: var(--text); overflow: hidden; }
 dialog.sheet[open] { display: flex; flex-direction: column; }
 dialog.sheet::backdrop { background: rgb(5 15 35 / .62); }
-dialog.sheet:focus-visible { outline: none; box-shadow: none; }
+:is(dialog.sheet, .sheet h1):focus-visible { outline: none; box-shadow: none; }
 .sh-head { flex: none; display: flex; align-items: center; justify-content: space-between; height: calc(56px + var(--safe-t)); padding: var(--safe-t) 8px 0; }
 .sh-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
 .sh-hero { position: relative; flex: none; padding: 4px 20px 52px; }

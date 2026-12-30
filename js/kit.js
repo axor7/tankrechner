@@ -145,7 +145,11 @@ export function openSheet(kind, args = {}) {
   current = { kind, args };
   renderSheet({ keepScroll: same, force: true });
   if (d && !d.open && current) d.showModal();
-  if (!same) d?.querySelector('[data-autofocus]')?.focus();
+  if (same) return;
+  // Ohne Eingabefeld auf den Titel, sonst bekommt der Zurück-Pfeil einen Rand, wenn sich die Seite ohne Tippen öffnet
+  const title = d?.querySelector('h1');
+  if (title) title.tabIndex = -1;
+  (d?.querySelector('[data-autofocus]') || title)?.focus();
 }
 
 /** Eine Seite zurück; war es die letzte, schließt sich alles. */

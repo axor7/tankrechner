@@ -161,7 +161,7 @@ await check('Widgets auf dem Startbildschirm', async () => {
   sh('cmd uimode night yes'); try { await sleep(4000); await shot('17-widgets-dunkel-2'); await home(); await home(); await shot('17-widgets-dunkel-1'); } finally { sh('cmd uimode night no'); }
   // Je nach Platz liegen die Widgets auf der ersten oder zweiten Seite
   await sleep(2500); let seen = ''; for (const page of [1, 2]) { if (page > 1) { swipe(0.8, 0.2); await sleep(2500); } sh('uiautomator dump /sdcard/ui.xml'); seen += sh('cat /sdcard/ui.xml'); }
-  const spoken = [...new Set([...seen.matchAll(/content-desc="([^"]*(?: um \d\d:\d\d\.|Kasse:|Woche,|Keine Fahrt)[^"]*)"/g)].map((m) => m[1]))];
+  const spoken = [...new Set([...seen.matchAll(/content-desc="([^"]*(?: um \d\d:\d\d Uhr|Kasse:|Woche,|Keine Fahrt)[^"]*)"/g)].map((m) => m[1]))];
   if (!spoken.length) throw new Error('kein Widget gefunden'); return spoken.join(' | ');
 });
 await check('Erinnerung einschalten', async () => {
