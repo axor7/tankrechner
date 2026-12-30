@@ -1,6 +1,7 @@
 // Die Straße: das eine Motiv der App. Fahrten sind eine geschwungene Straße mit Halten, Geld läuft auf Spuren
 // zu einer Person, der gelbe Ring aus dem Logo ist immer das Ziel. Hier stehen nur Formen, keine Daten.
 import { h } from './ui.js';
+import { icon } from './icons.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, props = {}, ...children) => {
@@ -34,8 +35,9 @@ export const ring = (size = 48) => h('span', { class: 'ring-mark', 'aria-hidden'
 /**
  * Straße mit Halten. stops: [{ mark, time, text, kind: 'me' | 'goal' | 'small' | undefined }]
  * mark: Element (Person, Ring, Symbol) · width: Breite der Fläche · free: Höhe, die gefüllt werden soll
+ * car: Nummer des nächsten Halts – dann fährt das Auto gerade dorthin
  */
-export function road(stops, { width, free }) {
+export function road(stops, { width, free, car = null }) {
   const step = roadStep(stops.length, free);
   const left = Math.round(width * 0.19);
   const right = width - left;
@@ -48,6 +50,7 @@ export function road(stops, { width, free }) {
       svg('path', { d: path, class: 'road-shadow', transform: 'translate(0 7)' }),
       svg('path', { d: path, class: 'road-lane' }),
       svg('path', { d: path, class: 'road-dash' })),
+    points[car - 1] ? h('span', { class: 'road-car', 'aria-hidden': 'true', style: { left: `${(points[car - 1].x + points[car].x) / 2}px`, top: `${(points[car - 1].y + points[car].y) / 2}px` } }, icon('car', { size: 24 })) : null,
     h('ol', {}, stops.map((s, i) => {
       const { x, y } = points[i];
       const onRight = i % 2 === 1;

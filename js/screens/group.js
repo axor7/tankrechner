@@ -19,8 +19,12 @@ import { fmtPrice, fmtDuration, joinNames, dec, comma, WD_LONG } from '../ui.js'
 import { placeName } from '../dayroute.js';
 import { accountRows } from './signin.js';
 import { orderSeq, orderText } from './route.js';
+import { phoneRows } from './phone.js';
 import { carName, carText, ctPerKm, needsPrice } from './people.js';
 import { STATES, stateName, withRegion } from '../holidays.js';
+import { liveOn } from '../liveride.js';
+import { liveNative } from '../platform.js';
+import { consentText } from './live.js';
 
 
 function driverText() {
@@ -125,8 +129,12 @@ export function renderGroup(el) {
 
 // ---------- Einstellungen ----------
 
+/** Den eigenen Standort teilt nur die App, und nur, wer fahren kann. */
+const canGiveLive = (pid) => liveOn() && !!liveNative() && !!pid && model().canDrive(personById(pid));
+
 registerSheet('settings', () => {
   const admin = isAdmin();
+  const mine = me();
   const t = state.times || {};
   const drivers = persons().filter((p) => isActive(p) && carOf(p, state));
   const admins = members().filter((m) => m.role === 'admin').map((m) => m.display_name);
@@ -143,6 +151,8 @@ registerSheet('settings', () => {
         row({ lead: lead('hand-coins'), title: 'Aufteilung', sub: state.split.mode === 'segment' ? 'Jeder zahlt seine Strecke' : 'Alle zahlen gleich viel', onClick: admin ? () => openSheet('split') : null }),
         inGroup() && admin ? row({ lead: lead('users'), title: 'Rechte', sub: `${joinNames(admins) || 'Admins'} ${admins.length === 1 ? 'darf' : 'dürfen'} alles ändern`, onClick: () => openSheet('members') }) : null,
         admin && inGroup() ? row({ lead: lead('clock'), title: 'Verlauf', sub: 'Wer was geändert hat', onClick: () => openSheet('log') }) : null,
+        canGiveLive(mine) ? row({ lead: lead('navigation'), title: 'Standort beim Fahren', sub: consentText(), onClick: () => openSheet('live-consent') }) : null,
+        ...phoneRows(),
         row({ lead: lead('moon'), title: 'Aussehen', sub: THEMES.find(([k]) => k === theme())[1], onClick: () => openSheet('look') }),
         row({ lead: lead('download'), title: 'Daten und Infos', sub: 'Sichern, laden, Quellen', onClick: () => openSheet('about') })),
       inGroup() ? list(

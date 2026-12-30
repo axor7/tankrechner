@@ -122,6 +122,12 @@ export function dayTrip(date, dir) {
   return detail(r.trip, r.result, dir, week, date, true);
 }
 
+/** Nur die Halte einer Fahrt, ohne die Strecke für die Karte nachzuladen (für viele Tage auf einmal). */
+export function tripStops(date, dir) {
+  const r = tripResult(date, dir);
+  return r ? describeStops(resolveLegs(r.trip, r.trip.snap, dir), dir, r.trip.driver) : [];
+}
+
 /**
  * Dieselbe Fahrt mit dem normalen Fahrer (zum Vergleich, wenn jemand einspringt) oder null.
  * Der Einspringende sitzt dann nur im Auto, wenn er laut Plan ohnehin mitgefahren wäre.

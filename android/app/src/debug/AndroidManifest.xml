@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur in der Test-APK: Standort beim Fahren (js/liveride.js, noch ausgeschaltet). Google Play verlangt für diese Rechte
+     eigene Erklärungen mit Video. Deshalb kommen sie erst nach src/main/AndroidManifest.xml, wenn die Funktion eingeschaltet wird. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- „Immer zulassen“: nur wer fährt und zustimmt, siehe Departure.java -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
+    <application>
+        <service
+            android:name=".LocationShareService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+        <receiver
+            android:name=".Departure"
+            android:exported="false" />
+    </application>
+</manifest>

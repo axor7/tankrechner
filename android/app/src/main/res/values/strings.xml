@@ -3,4 +3,12 @@
     <string name="app_name">Spritfair</string>
     <string name="package_name">io.github.axor7.spritfair</string>
     <string name="custom_url_scheme">io.github.axor7.spritfair</string>
+    <string name="widget_ride_small">Nächste Fahrt</string>
+    <string name="widget_ride_small_info">Wann es losgeht</string>
+    <string name="widget_ride_wide">Nächste Fahrt mit Halten</string>
+    <string name="widget_ride_wide_info">Wer wann einsteigt</string>
+    <string name="widget_week">Woche</string>
+    <string name="widget_week_info">Wer an welchem Tag mitfährt</string>
+    <string name="widget_money">Kasse</string>
+    <string name="widget_money_info">Was du bekommst oder gibst</string>
 </resources>
