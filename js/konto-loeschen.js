@@ -1,7 +1,7 @@
 // Webseite „Konto löschen“ (konto-loeschen.html): ohne die App, mit E-Mail und Passwort oder mit Google.
 import { handleAuthRedirect, requestPasswordReset, signInOptions, signInWithGoogle, storedUser } from './cloud.js';
 import { deleteTexts, DELETE_WARNING, needsPassword, reallyDelete, deleteAccount } from './deleteaccount.js';
-import { googleOn, googleStart, googleReturn } from './signin.js';
+import { googleStart, googleReturn } from './signin.js';
 import { legalPages } from './legal.js';
 import { h, googleMark, toast } from './ui.js';
 
@@ -61,7 +61,7 @@ function signIn() {
       });
     }),
   );
-  if (googleOn()) signInOptions().then(({ google }) => google && fields.prepend(
+  signInOptions().then(({ google }) => google && fields.prepend(
     h('button', { type: 'button', class: 'btn google full', onclick: ({ currentTarget: button }) => busy(button, 'Einen Moment …', async () => location.assign(await googleStart())) }, googleMark(), 'Weiter mit Google'))).catch(() => {}); // ohne Netz geht hier ohnehin nichts
 }
 

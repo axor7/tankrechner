@@ -9,9 +9,6 @@
 /** Kennung der App bei Google (kein Geheimnis). */
 const GOOGLE_CLIENT_ID = '323751278255-4b23fjopdgpngg6ffd4mmgq851mumbrn.apps.googleusercontent.com';
 
-/** Den Knopf zeigen? Bis der Weg mit dem echten Google geprüft ist, nur mit ?google=1 in der Adresse. */
-export const googleOn = () => new URLSearchParams(location.search).has('google');
-
 const KEY = 'tankrechner:google';
 const MAX_AGE = 15 * 60_000;
 const FAILED = 'Die Anmeldung mit Google hat nicht geklappt. Bitte versuche es noch einmal.';
