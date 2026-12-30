@@ -47,9 +47,9 @@ Auf dem Handy liegen die Bereiche unten. Große Bildschirme zeigen Fahrt, Woche 
 - **Mitteilungen bei geschlossener App:** `js/push.js` meldet das Handy an (Tabelle `push_devices`), `supabase/functions/ride-push` verschickt über Firebase Cloud Messaging, `PushService.java` zeigt an. Der Text ist verschlüsselt, Google sieht nur die Kennung des Handys. Ein Standort geht nie über Firebase.
 - **Ansehen:** Website mit `?live=test` öffnen, unter „Fahrt“ gibt es dann eine Testfahrt im Zeitraffer. In der App: mit `LIVE=1 npm run android:sync` bauen. In beiden Fällen verlässt nichts das Gerät. Auf dem virtuellen Handy prüfen: `node .github/android/smoke.mjs <apk> <ordner> standort`.
 - **Einschalten:**
-  1. `supabase/live.sql` einspielen
-  2. Firebase-Projekt ohne Analytics anlegen, Android-App `io.github.axor7.spritfair` hinzufügen, `google-services.json` nach `android/app/` legen (steht in `.gitignore`)
-  3. In Firebase unter Dienstkonten einen privaten Schlüssel erzeugen und den Inhalt in Supabase als Secret `FIREBASE_SERVICE_ACCOUNT` eintragen (nie ins Repository), dann `supabase/functions/ride-push` veröffentlichen
+  1. `supabase/live.sql` einspielen (erledigt am 30.12.2026)
+  2. Firebase-Projekt ohne Analytics anlegen, Android-App `io.github.axor7.spritfair` hinzufügen, `google-services.json` nach `android/app/` legen (steht in `.gitignore`, erledigt)
+  3. In Firebase unter Dienstkonten einen privaten Schlüssel erzeugen und den Inhalt in Supabase als Secret `FIREBASE_SERVICE_ACCOUNT` eintragen (nie ins Repository), dann `supabase/functions/ride-push` mit JWT-Prüfung veröffentlichen (erledigt, echte Mitteilungen sind geprüft)
   4. Rechtliches vorher prüfen lassen, auch ob der Standort im Hintergrund eine Datenschutz-Folgenabschätzung braucht. Für Firebase den Vertrag zur Auftragsverarbeitung von Google annehmen
   5. Datenschutzerklärung ergänzen (Standort im Hintergrund, Firebase) und in der App verlinken
   6. Rechte, Dienst und `Departure` aus `android/app/src/debug/AndroidManifest.xml` nach `src/main` verschieben

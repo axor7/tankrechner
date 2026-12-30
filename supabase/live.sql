@@ -1,5 +1,5 @@
 -- Standort beim Fahren und „ist losgefahren“ bei geschlossener App.
--- NOCH NICHT AKTIV. Erst einspielen, wenn die Funktion eingeschaltet werden soll (README, „Standort beim Fahren“).
+-- Seit 30.12.2026 im echten Projekt eingespielt. In der App ist die Funktion noch ausgeschaltet (README, „Standort beim Fahren“).
 -- Das Skript kann gefahrlos mehrfach ausgeführt werden.
 
 -- ---------- Standort: wer in welchem Kanal senden und zuhören darf ----------
