@@ -7,7 +7,9 @@ import { Share } from '@capacitor/share';
 
 const SaveFile = registerPlugin('SaveFile'); // android/app/src/main/java/…/SaveFilePlugin.java
 const Look = registerPlugin('Look'); // …/LookPlugin.java
+const LiveRide = registerPlugin('LiveRide'); // …/LiveRidePlugin.java
 const Glance = registerPlugin('Glance'); // …/GlancePlugin.java
+const Push = registerPlugin('Push'); // …/PushPlugin.java
 
 Look.addListener('night', ({ night }) => { window.systemDark = night; window.applyTheme(); }); // js/theme.js
 
@@ -20,6 +22,19 @@ window.nativeApp = {
     for (const [bar, at] of [[SystemBarType.StatusBar, top], [SystemBarType.NavigationBar, bottom]]) if (at) SystemBars.setStyle({ bar, style: at.dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
   },
   saveFile: (name, text, type) => SaveFile.save({ name, text, type }),
+  // Standort beim Fahren (js/liveride.js). test: Test-APK mit LIVE=1 gebaut
+  live: {
+    test: __LIVE_TEST__,
+    allow: (on) => LiveRide.allow({ on }), // zugestimmt: Das Handy merkt dann auch bei geschlossener App, dass es losgeht
+    // state, ask: → { problem, auto, always, view }
+    state: () => LiveRide.state(),
+    ask: (always) => LiveRide.ask({ always }),
+    start: (date) => LiveRide.start({ date }),
+    stop: () => LiveRide.stop(),
+    on: (event, fn) => LiveRide.addListener(event, fn),
+  },
+  // Mitteilungen bei geschlossener App (js/push.js), alle → { possible, on, allowed, fid, key }
+  push: { state: () => Push.state(), on: () => Push.on(), off: () => Push.off() },
   glance: {
     set: (outlook) => Glance.set({ outlook }), // JSON aus js/glance.js
     // state, remind: → { minutes, allowed, live: 'on' | 'off' | 'none', canAdd }

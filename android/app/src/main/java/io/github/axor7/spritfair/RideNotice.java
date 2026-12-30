@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.graphics.drawable.IconCompat;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -37,6 +38,7 @@ final class RideNotice {
 
     /** Zeigt, ändert oder entfernt die Mitteilung, je nach Uhrzeit. Gibt zurück, wann das nächste Mal nachzusehen ist (0 = nie). */
     static long refresh(Context context, long now) {
+        if (LocationShareService.isRunning()) return 0; // solange füllt der Dienst die Mitteilung, danach ruft er wieder hier an
         SharedPreferences prefs = Outlook.prefs(context);
         Outlook outlook = Outlook.load(context);
         int remind = prefs.getInt("remind", 0);
@@ -100,6 +102,20 @@ final class RideNotice {
         return next;
     }
 
+    /** Das Teilen ging nicht von selbst los: „Losfahren“ zum Antippen, auch ohne Countdown, und noch einmal mit Ton. */
+    static void offer(Context context, JSONObject ride, long now) {
+        try {
+            JSONObject ask = new JSONObject(ride.toString())
+                .put("start", now)
+                .put("title", "Fährst du gerade los?")
+                .put("text", "Tippe auf „Losfahren“, damit du deinen Standort teilst.");
+            NotificationManagerCompat.from(context).cancel(ID);
+            show(context, build(context, ask, -1, now, now));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e); // kommt nicht vor, die Fahrt war schon JSON
+        }
+    }
+
     // ---------- Aufbau ----------
 
     private static void show(Context context, Notification notice) {
@@ -115,6 +131,14 @@ final class RideNotice {
      * next: Nummer des nächsten Halts, −1 = noch nicht losgefahren. asOf: von wann die Angaben sind.
      */
     static Notification build(Context context, JSONObject ride, int next, long asOf, long now) {
+        return build(context, ride, next, asOf, now, null);
+    }
+
+    /**
+     * sharing: Wer fährt, teilt gerade den Standort (LocationShareService). Der Satz sagt, wer ihn sieht. Halte hakt dann das
+     * Auto selbst ab, und „Beenden“ oder Wegwischen beendet auch das Teilen.
+     */
+    static Notification build(Context context, JSONObject ride, int next, long asOf, long now, String sharing) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         NotificationChannel channel = new NotificationChannel(CHANNEL, "Vor und während der Fahrt", NotificationManager.IMPORTANCE_DEFAULT);
         manager.createNotificationChannel(channel);
@@ -153,12 +177,13 @@ final class RideNotice {
         String then = after == null ? "" : "Danach " + after.optString("name") + " um " + Outlook.clock(after.optLong("at")) + " Uhr.";
         notice
             .setContentTitle("Um " + Outlook.clock(to.optLong("at")) + (next == last ? " Uhr am Ziel: " : " Uhr bei ") + to.optString("name"))
-            .setContentText(then.isEmpty() || place.isEmpty() ? place + then : place + ". " + then)
+            .setContentText(sharing != null ? sharing + " " + then : then.isEmpty() || place.isEmpty() ? place + then : place + ". " + then)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setWhen(to.optLong("at"))
-            .setTimeoutAfter(Math.max(Outlook.MINUTE, Outlook.over(ride) + GRACE - now))
             .setStyle(progress(context, stops, next));
-        if (next < last) notice.addAction(0, to.optString("done", "Weiter"), Timetable.intent(context, Timetable.PASS, to.optString("name")));
+        if (sharing != null) notice.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE);
+        else notice.setTimeoutAfter(Math.max(Outlook.MINUTE, Outlook.over(ride) + GRACE - now));
+        if (next < last && sharing == null) notice.addAction(0, to.optString("done", "Weiter"), Timetable.intent(context, Timetable.PASS, to.optString("name")));
         notice.addAction(0, "Beenden", Timetable.intent(context, Timetable.GONE, id));
         return live(notice);
     }

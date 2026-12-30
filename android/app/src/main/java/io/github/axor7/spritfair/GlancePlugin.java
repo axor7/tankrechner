@@ -58,6 +58,7 @@ public class GlancePlugin extends Plugin {
         }
         Timetable.planWidgets(getContext());
         Timetable.planNotice(getContext());
+        Timetable.planDeparture(getContext());
         call.resolve();
     }
 

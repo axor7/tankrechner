@@ -13,6 +13,9 @@ export const appVersion = () => app()?.version || null;
 /** Zurück-Taste bzw. Zurück-Wischen in der App. fn gibt true zurück, wenn es etwas zu schließen gab. Website: false, dort gilt back.js. */
 export function onBackButton(fn) { app()?.onBackButton(fn); return !!app(); }
 
+/** Seite außerhalb öffnen, z. B. die Navigation. */
+export const openLink = (url) => { window.open(url, '_blank', 'noopener'); };
+
 /** Widgets und Mitteilungen des Handys: { set, state, remind, addWidget, settings, depart, onOpen } – auf der Website null. */
 export const glance = () => app()?.glance || null;
 
@@ -40,3 +43,9 @@ export async function saveFile(name, text, type) {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+/** Standort beim Fahren: Den kann nur die App teilen, weil sie auch geschlossen weiterläuft. Website: null. */
+export const liveNative = () => app()?.live || null;
+
+/** Mitteilungen bei geschlossener App: { state, on, off } – Website: null. */
+export const pushNative = () => app()?.push || null;

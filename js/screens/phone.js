@@ -3,6 +3,7 @@
 import { glance } from '../platform.js';
 import { h, icon, lead, list, row, switchRow, seg, btn, note, banner, registerSheet, openSheet, sheet, attempt } from '../kit.js';
 import { rerender } from '../state.js';
+import { canPush, pushState, switchPush } from '../push.js';
 
 const TIMES = [[15, '15 Min.'], [30, '30 Min.'], [60, '60 Min.']];
 
@@ -17,9 +18,11 @@ if (glance()) {
 
 const remind = (minutes) => attempt(async () => { const next = await glance().remind(minutes); refused = minutes > 0 && !next.allowed; take(next); });
 
+const push = (on) => attempt(async () => { refused = !await switchPush(on); rerender(); });
+
 /** Zeilen für die Einstellungen, auf der Website keine. */
 export const phoneRows = () => (glance() ? [
-  row({ lead: lead('bell'), title: 'Mitteilungen', sub: phone.minutes ? `${phone.minutes} Minuten vor der Fahrt` : 'Aus', onClick: () => openSheet('notices') }),
+  row({ lead: lead('bell'), title: 'Mitteilungen', sub: [phone.minutes ? `${phone.minutes} Minuten vor der Fahrt` : '', canPush() && pushState().on ? 'Wenn du abgeholt wirst' : ''].filter(Boolean).join(', ') || 'Aus', onClick: () => openSheet('notices') }),
   row({ lead: lead('layout-grid'), title: 'Widgets', sub: 'Für den Startbildschirm', onClick: () => openSheet('widgets') }),
 ] : []);
 
@@ -29,7 +32,8 @@ registerSheet('notices', () => sheet({
     refused ? banner({ tone: 'warn', ic: 'bell', title: 'Dein Handy lässt keine Mitteilungen von Spritfair zu.', buttons: [btn('Erlauben', { kind: 'primary', small: true, onClick: () => glance().settings(false) })] }) : null,
     list(
       switchRow({ title: 'Vor der Fahrt erinnern', sub: 'Mit Countdown bis zur Abfahrt oder Abholung', checked: phone.minutes > 0, onChange: (on) => remind(on ? 30 : 0) }),
-      phone.minutes && phone.live === 'off' ? row({ title: 'Oben in der Statusleiste zeigen', sub: 'Schalte dafür auf der nächsten Seite „Live-Infos“ ein.', onClick: () => glance().settings(true) }) : null),
+      phone.minutes && phone.live === 'off' ? row({ title: 'Oben in der Statusleiste zeigen', sub: 'Schalte dafür auf der nächsten Seite „Live-Infos“ ein.', onClick: () => glance().settings(true) }) : null,
+      canPush() ? switchRow({ title: 'Wenn du abgeholt wirst', sub: 'Wenn dein Fahrer losfährt und 10 Minuten bevor er da ist, auch bei geschlossener App', checked: pushState().on, onChange: push }) : null),
     phone.minutes ? h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Wie lange vorher?'), seg(TIMES, phone.minutes, remind)) : null,
     note('Die Zeiten kommen aus eurem Plan. Sagt jemand ab, ändert sich die Mitteilung erst, wenn du die App öffnest.'),
   ],

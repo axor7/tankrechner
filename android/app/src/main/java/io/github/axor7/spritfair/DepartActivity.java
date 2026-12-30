@@ -27,6 +27,7 @@ public class DepartActivity extends Activity {
         JSONObject ride = Outlook.load(this).ride(id);
         if (ride != null) {
             RideNotice.depart(this, id);
+            share(ride);
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ride.optString("nav"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (ActivityNotFoundException e) {
@@ -34,5 +35,15 @@ public class DepartActivity extends Activity {
             }
         }
         finish();
+    }
+
+    /** Wer zugestimmt hat, teilt jetzt auch den Standort. Geht es nicht, öffnet sich trotzdem die Navigation. */
+    private void share(JSONObject ride) {
+        if (!ride.optString("id").endsWith("|hin") || !LiveRidePlugin.allowed(this)) return;
+        try {
+            LocationShareService.start(this, ride.optString("date"));
+        } catch (IllegalStateException e) {
+            // Erlaubnis fehlt inzwischen oder der Standort ist aus
+        }
     }
 }

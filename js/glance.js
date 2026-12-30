@@ -34,7 +34,7 @@ export function moment(date, minutes) {
 }
 
 /** Eine Fahrt, bei der ich dabei bin, sonst null. */
-function ride(date, dir, mine) {
+export function ride(date, dir, mine) {
   const info = model().dayInfo(date);
   const driver = info.driver[dir];
   const riders = info.riders[dir] || [];
@@ -70,6 +70,7 @@ function ride(date, dir, mine) {
     title: `Um {zeit} Uhr ${drives ? `fährst du ${back ? 'zurück' : 'los'}` : back ? `fährt ${nameOf(driver)} zurück` : `holt ${nameOf(driver)} dich ab`}`,
     text: drives ? (back ? '' : guests) : back ? `Treffpunkt ${stops[0]?.name || 'am Ziel'}` : town || '',
     nav: drives ? navigationLink(raw) : '',
+    home: drives && !back && raw[0]?.lat != null ? { lat: raw[0].lat, lng: raw[0].lng } : null, // hier merkt Departure.java, dass es losgeht
     here: drives ? '' : `Ich bin da und warte${back || !town ? '' : ` in ${town}`}.`,
   };
 }
