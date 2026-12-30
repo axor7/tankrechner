@@ -106,6 +106,13 @@ Offen: Solange „Confirm email“ aus ist, kann jemand ein Konto mit einer frem
 
 Angemeldet kann man das Passwort jederzeit unter Gruppe → Du → Konto → „Passwort ändern“ neu setzen.
 
+**Konto löschen:** in der App unter Gruppe → Du → Konto → „Konto löschen“, ohne App auf der Seite `konto-loeschen.html` (diese Adresse bei Google Play angeben). Beides fragt nach dem Passwort (mit Google oder ohne Konto nur „Wirklich?“) und braucht `delete_account()` aus `supabase/setup.sql` – **vor** dem Veröffentlichen der App das Skript also einmal erneut ausführen.
+- Gelöscht werden Konto, E-Mail, Name, Adresse, PayPal-Name, Autoname, Gründe von Abwesenheiten und die eigenen Einträge im Verlauf; Gruppen ohne weitere Mitglieder ganz.
+- Fahrten und Zahlungen bleiben für die Abrechnung der anderen, unter „Gelöschtes Konto“. Aus der Adresse wird ein zufälliger Punkt in der Nähe (Raster von etwa 1 km); die schon berechneten Kilometer und damit alle Beträge bleiben gleich.
+- Das übernimmt ein Trigger auf `auth.users`. Es gilt deshalb auch, wenn du ein Konto im Supabase-Dashboard löschst.
+- Für „Passwort vergessen“ auf der Seite ihre Adresse zusätzlich unter „Redirect URLs“ eintragen.
+- Wer ohne Konto mitfährt, kann nur in der App löschen (Konto → „Meine Daten löschen“), denn die Anmeldung liegt nur auf dem Gerät. Abmelden entfernt die Angaben nur aus der Anmeldung: Der Platz wird frei, Name und Adresse stehen dort weiter.
+
 ## Starten
 
 Es ist eine reine statische Website (HTML/CSS/JavaScript, keine Installation, kein Server-Code).
@@ -178,6 +185,13 @@ npm test
 
 Testet die Rechenlogik (Kosten, Einzelfahrt, Teilstrecken-Aufteilung, Umleitungen, Rhythmus, Abwesenheit, fahrfreie Zeiten, Fahrer-Plan und Vertretung, Auto je Fahrer mit Name, festem Preis und Verschleiß, Abholzeiten, Ausgleichszahlungen, Kalenderwochen, Tankzeiten) und das Auslesen/Zuordnen der Verkehrsmeldungen.
 
+Was beim Löschen eines Kontos passiert, prüft ein eigener Test auf einer echten Datenbank. Er legt Konten an und löscht sie, läuft deshalb nur auf dem eigenen Rechner (braucht Docker und `psql`):
+
+```bash
+npx supabase init && npx supabase start
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres npm run test:db
+```
+
 ## Aufbau
 
 Oberfläche und Logik sind getrennt: Die Bildschirme zeichnen nur und rufen Aktionen auf; gerechnet und gespeichert wird in den Logik-Modulen (diese sind getestet und unverändert datenkompatibel).
@@ -219,6 +233,7 @@ js/screens/people.js  Eigenes Profil, andere Personen, Autos
 js/screens/tripcalc.js Kosten ausrechnen
 js/screens/route.js   Strecke: Hin/Zurück, Sperrung & Umleitung, Halte und Reihenfolge, Baustellen
 js/screens/signin.js  Anmelden, Registrieren, Beitreten, Konto
+js/screens/deleteaccount.js Fenster „Konto löschen“
 js/screens/start.js   Abläufe im Vollbild: Willkommen, Übersicht ohne Gruppe, Einrichten, „Bist du Max?“ / „Wer bist du?“, erste Angaben
 js/actions.js         Alle Änderungen: Rechte, Speicherort (Profil/gemeinsam), Protokoll
 js/model.js           Datenmodell: Rhythmus, Tage, Abwesenheit, fahrfreie Zeiten, Fahrer-Plan, Strecke je Fahrt (getestet)
@@ -232,6 +247,8 @@ js/sync.js            Synchronisation mit Konfliktbehandlung und sicherem Gruppe
 js/merge.js           Zwei Stände zusammenführen (getestet)
 js/backup.js          Sicherungsdatei prüfen, Rückfrage vor dem Laden (getestet)
 js/account.js         Konto (meine Angaben), Gruppen anlegen/wechseln/verlassen/löschen, Rollen, Einladungen, Platz übernehmen
+js/deleteaccount.js   Konto löschen: Texte und Ablauf für App und Webseite
+js/konto-loeschen.js  Webseite `konto-loeschen.html` (Konto löschen ohne App)
 js/cloud.js           Supabase-Anbindung
 js/pay.js             PayPal.me-Links und Nachrichten (getestet)
 js/slim.js            Routen klein speichern: überflüssige Kartenpunkte weglassen (getestet)
@@ -248,5 +265,5 @@ android/              Android-Projekt (App-Symbol, Berechtigungen, Speichern-Dia
 icons/                App-Zeichen für den Startbildschirm des iPhones
 supabase/setup.sql    Datenbank: Tabellen, Rollen, Zugriffsregeln, Funktionen
 supabase/functions/wege/ Zwischenstelle für Strecken und Adressen (getestet)
-tests/                Tests (node --test)
+tests/                Tests (node --test); tests/db/ auf einer lokalen Supabase-Datenbank
 ```

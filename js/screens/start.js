@@ -14,6 +14,7 @@ import { landscape, progressRoad, crossRoad } from '../road.js';
 import { rhythmEditor } from './day.js';
 import { openTripCalc } from './tripcalc.js';
 import { signInWays, askSignOut } from './signin.js';
+import { deleteLabel } from './deleteaccount.js';
 import { nameOf, shortLabel, rhythmText } from '../plan.js';
 import { stateName } from '../holidays.js';
 import { legalPages } from '../legal.js';
@@ -78,7 +79,10 @@ function hub() {
       btn('Neue Gruppe', { kind: 'primary', full: true, ic: 'plus', onClick: () => update((s) => { s.ui.flow = 'newgroup'; }) }),
       joinForm(hubUi),
     ],
-    foot: h('button', { type: 'button', class: 'link-btn', onclick: askSignOut }, 'Abmelden'),
+    foot: [
+      h('button', { type: 'button', class: 'link-btn', onclick: askSignOut }, 'Abmelden'),
+      h('button', { type: 'button', class: 'link-btn danger', onclick: () => openSheet('delete-account') }, deleteLabel()),
+    ],
   });
 }
 

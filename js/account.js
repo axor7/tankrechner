@@ -721,13 +721,14 @@ export async function signUp(name, email, password) {
   await afterLogin();
 }
 
-export async function signOut() {
-  const guest = isGuest();
+/** deleted: Das Konto ist gerade gelöscht worden, der Server nimmt nichts mehr an. */
+export async function signOut({ deleted = false } = {}) {
+  const guest = isGuest() && !deleted;
   // Ohne Konto kommt niemand zurück: Plätze freigeben, damit sie mit der Einladung neu übernommen werden können
   if (guest) for (const g of await cloud.myGroups()) await leaveGroup(g.id);
-  if (inGroup()) { await settleCurrent(); resetToLocal(); }
+  if (inGroup()) { if (!deleted) await settleCurrent(); resetToLocal(); }
   if (guest) { pendingAccount = {}; await cloud.clearAccount(); } // sonst lägen Name, Adresse und PayPal für immer auf dem Server
-  else await pushAccountNow();
+  else if (!deleted) await pushAccountNow();
   const last = []; // was vorher noch angemeldet erledigt werden muss
   document.dispatchEvent(new CustomEvent('signing-out', { detail: last }));
   await Promise.allSettled(last);
