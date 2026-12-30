@@ -147,7 +147,7 @@ const say = (n) => `${n.title} | ${n.text}${n.live ? ' | live' : ''}`;
 await check('Widgets hinzufügen', async () => {
   await front(); await tab('Gruppe'); await expect('group'); await click('Einstellungen'); await expect('group+fenster'); await click('Für den Startbildschirm'); await sleep(500); await shot('15-widgets-seite');
   const placed = () => (sh('dumpsys appwidget').split(/^Hosts:/m)[0].split(/^Widgets:/m)[1] || '').split(PKG).length - 1;
-  for (const [i, sub] of ['Klein, mit Uhrzeit', 'Klein, was du', 'Breit, wer wann', 'Breit, wer an'].entries()) {
+  for (const [i, sub] of ['Klein: wann', 'Klein: was du', 'Breit: wer wann', 'Breit: wer an'].entries()) {
     const before = placed();
     await click(sub);
     await until('Fenster des Startbildschirms', () => tapNode(/text="(Add to home screen|Add automatically|Zum Startbildschirm hinzufügen)"/i), 20_000).catch(async (e) => { await shot(`15-anfrage-${i}`); throw e; });
@@ -159,8 +159,9 @@ await check('Widgets hinzufügen', async () => {
 await check('Widgets auf dem Startbildschirm', async () => {
   await home(); await sleep(1500); await shot('16-widgets-1'); swipe(0.8, 0.2); await sleep(1500); await shot('16-widgets-2');
   sh('cmd uimode night yes'); try { await sleep(4000); await shot('17-widgets-dunkel-2'); await home(); await home(); await shot('17-widgets-dunkel-1'); } finally { sh('cmd uimode night no'); }
-  await sleep(2500); sh('uiautomator dump /sdcard/ui.xml');
-  const spoken = [...new Set([...sh('cat /sdcard/ui.xml').matchAll(/content-desc="([^"]*(?: um \d\d:\d\d\.|Kasse:|Woche,|Keine Fahrt)[^"]*)"/g)].map((m) => m[1]))];
+  // Je nach Platz liegen die Widgets auf der ersten oder zweiten Seite
+  await sleep(2500); let seen = ''; for (const page of [1, 2]) { if (page > 1) { swipe(0.8, 0.2); await sleep(2500); } sh('uiautomator dump /sdcard/ui.xml'); seen += sh('cat /sdcard/ui.xml'); }
+  const spoken = [...new Set([...seen.matchAll(/content-desc="([^"]*(?: um \d\d:\d\d\.|Kasse:|Woche,|Keine Fahrt)[^"]*)"/g)].map((m) => m[1]))];
   if (!spoken.length) throw new Error('kein Widget gefunden'); return spoken.join(' | ');
 });
 await check('Erinnerung einschalten', async () => {
@@ -176,7 +177,7 @@ await check('Countdown vor der Abfahrt', async () => {
   await home(); const wake = sh('dumpsys alarm').split('\n').filter((l) => l.includes(PKG) && /tag=/.test(l)).length;
   sh('settings put global auto_time 0'); try { adb('root'); await sleep(3000); adb('wait-for-device'); } catch { /* geht auch ohne */ }
   sh(`cmd alarm set-time ${at - 20 * 60_000}`); const off = Math.abs(+sh('date +%s') * 1000 - (at - 20 * 60_000)); if (off > 60_000) throw new Error(`Uhr lässt sich nicht stellen (${off} ms daneben)`);
-  const n = await titled(/^Um \d\d:\d\d Uhr fährst du los$/); await sleep(1000); await shot('19-oben'); await shade('20-countdown'); return `${say(n)}, ${wake} Wecker`;
+  const n = await titled(/^Um \d\d:\d\d Uhr fährst du los$/); await shade('20-countdown'); sh('cmd statusbar collapse'); await sleep(2500); await shot('19-oben'); await shade(); return `${say(n)}, ${wake} Wecker`;
 });
 await check('Losfahren öffnet die Navigation, danach der nächste Halt', async () => {
   await press('Losfahren'); const n = await titled(/^Um \d\d:\d\d Uhr bei Anna$/);

@@ -1,11 +1,10 @@
 // Nur in der App: Erinnerung vor der Fahrt und Widgets für den Startbildschirm. Beides gilt nur für dieses Gerät,
 // deshalb merkt sich das Handy die Einstellung selbst (android/…/GlancePlugin.java).
 import { glance } from '../platform.js';
-import { h, icon, list, row, switchRow, seg, btn, note, banner, registerSheet, openSheet, sheet, attempt } from '../kit.js';
+import { h, icon, lead, list, row, switchRow, seg, btn, note, banner, registerSheet, openSheet, sheet, attempt } from '../kit.js';
 import { rerender } from '../state.js';
 import { canPush, pushState, switchPush } from '../push.js';
 
-const lead = (ic) => icon(ic, { size: 24 });
 const TIMES = [[15, '15 Min.'], [30, '30 Min.'], [60, '60 Min.']];
 
 let phone = { minutes: 0, allowed: true, live: 'none', canAdd: false }; // Antwort von GlancePlugin.state

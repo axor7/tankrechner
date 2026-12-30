@@ -101,10 +101,11 @@ function money(mine) {
   const owe = openPairs().filter((p) => p.from === mine);
   const get = openPairs().filter((p) => p.to === mine);
   const sum = (xs) => Math.round(xs.reduce((a, p) => a + p.total, 0) * 100) / 100;
+  const about = (xs) => (xs.some((p) => p.items.some((d) => d.estimated)) ? ' etwa' : ''); // Kilometer noch geschätzt
   if (!owe.length && !get.length) return { label: 'Kasse', amount: 'Alles quitt', sub: '', from: [], to: null };
-  if (sum(owe) > sum(get)) return { label: `Du gibst ${nameOf(owe[0].to)}`, amount: fmtEuro(owe[0].total), sub: '', from: [mark(mine)], to: mark(owe[0].to) };
+  if (sum(owe) > sum(get)) return { label: `Du gibst ${nameOf(owe[0].to)}${about([owe[0]])}`, amount: fmtEuro(owe[0].total), sub: '', from: [mark(mine)], to: mark(owe[0].to) };
   return {
-    label: 'Du bekommst', amount: fmtEuro(sum(get)), sub: get.length > 1 ? `von ${COUNT[get.length] || get.length} Leuten` : `von ${nameOf(get[0].from)}`,
+    label: `Du bekommst${about(get)}`, amount: fmtEuro(sum(get)), sub: get.length > 1 ? `von ${COUNT[get.length] || get.length} Leuten` : `von ${nameOf(get[0].from)}`,
     from: get.map((p) => mark(p.from)), to: mark(mine),
   };
 }
