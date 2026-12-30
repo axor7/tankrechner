@@ -30,7 +30,8 @@ const searched = new Map(); // zuletzt Gesuchtes – beim Löschen und Neutippen
 
 /** Vorschläge zur Adresse → [{ label, lat, lng }], Orte in der Nähe von near zuerst */
 export async function searchPlaces(q, { near, signal } = {}) {
-  const input = { q: q.trim(), ...(near ? { near: { lat: near.lat, lng: near.lng } } : {}) };
+  const text = q.trim().replace(/\bHbf\b\.?/gi, 'Hauptbahnhof'); // die Abkürzung kennt die Adresssuche kaum
+  const input = { q: text, ...(near ? { near: { lat: near.lat, lng: near.lng } } : {}) };
   const key = JSON.stringify(input);
   if (searched.has(key)) return searched.get(key);
   const places = await ask('search', input, { signal });
