@@ -505,3 +505,24 @@ begin
 end $fn$;
 revoke all on function public.clean_group_log() from public, anon, authenticated;
 select cron.schedule('verlauf-aufraeumen', '15 3 * * 1', 'select public.clean_group_log()'); -- gleicher Name ersetzt den alten Zeitplan
+
+-- ---------- Verlassene Anmeldungen ohne Konto löschen ----------
+
+-- Wer ohne Konto mitgefahren ist, in keiner Gruppe mehr ist und die App 30 Tage nicht benutzt hat, kommt an diese Anmeldung
+-- nicht mehr heran oder braucht sie nicht mehr. Der Trigger account_deleted macht sie auch in früheren Gruppen unkenntlich.
+-- Wer in einer Gruppe ist oder ein Konto hat (E-Mail, Google), bleibt immer. Täglich um 03:30 UTC.
+-- Abschalten: select cron.unschedule('mitfahrer-aufraeumen');
+create or replace function public.clean_guests() returns integer
+language plpgsql security definer set search_path = '' as $fn$
+declare n integer;
+begin
+  delete from auth.users u
+    where u.is_anonymous
+      and greatest(u.created_at, u.updated_at, u.last_sign_in_at) < now() - interval '30 days'
+      and not exists (select 1 from public.group_members m where m.user_id = u.id)
+      and not exists (select 1 from auth.sessions s where s.user_id = u.id and s.updated_at >= now() - interval '30 days');
+  get diagnostics n = row_count;
+  return n;
+end $fn$;
+revoke all on function public.clean_guests() from public, anon, authenticated;
+select cron.schedule('mitfahrer-aufraeumen', '30 3 * * *', 'select public.clean_guests()');
