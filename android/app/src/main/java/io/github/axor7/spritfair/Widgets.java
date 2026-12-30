@@ -171,7 +171,7 @@ public abstract class Widgets extends AppWidgetProvider {
             for (int i = 0; i < days.length(); i++) {
                 JSONObject day = days.optJSONObject(i);
                 int on = Outlook.list(day, "on").length();
-                text.append(". ").append(Outlook.dayName(Outlook.date(day), today, true)).append(": ").append(on).append(on == 1 ? " fährt mit" : " fahren mit");
+                text.append(". ").append(Outlook.dayName(Outlook.date(day), today, true)).append(": ").append(on == 0 ? "keine Fahrt" : on == 1 ? "1 fährt mit" : on + " fahren mit");
             }
             return text.toString();
         }
