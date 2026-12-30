@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.graphics.drawable.IconCompat;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -99,6 +100,20 @@ final class RideNotice {
         for (int i = 0; i < last; i++) if (stop(ride, i).optString("name").equals(passed)) next = i + 1;
         while (next < last && stop(ride, next).optLong("at") + LATE <= now) next++;
         return next;
+    }
+
+    /** Das Teilen ging nicht von selbst los: „Losfahren“ zum Antippen, auch ohne Countdown, und noch einmal mit Ton. */
+    static void offer(Context context, JSONObject ride, long now) {
+        try {
+            JSONObject ask = new JSONObject(ride.toString())
+                .put("start", now)
+                .put("title", "Fährst du gerade los?")
+                .put("text", "Tippe auf „Losfahren“, damit du deinen Standort teilst.");
+            NotificationManagerCompat.from(context).cancel(ID);
+            show(context, build(context, ask, -1, now, now));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e); // kommt nicht vor, die Fahrt war schon JSON
+        }
     }
 
     // ---------- Aufbau ----------

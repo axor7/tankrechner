@@ -53,12 +53,14 @@ const tab = (text) => js(`[...document.querySelectorAll('#tabs button')].find((x
 const screen = () => js(`document.body.dataset.screen + (document.getElementById('sheet').open ? '+fenster' : '')`);
 const painted = () => until('gezeichnet', async () => { const t = await js(`performance.getEntriesByName('first-contentful-paint')[0]?.startTime`); return t && `geladen nach ${await js(`Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)`)} ms, sichtbar nach ${Math.round(t)} ms`; });
 const back = async () => { sh('input keyevent 4'); await sleep(900); };
-const tapNode = (re) => {
-  sh('uiautomator dump /sdcard/ui.xml'); const xml = sh('cat /sdcard/ui.xml');
-  const node = xml.match(/<node [^>]*>/g).find((n) => re.test(n)); if (!node) return false;
-  const [, x1, y1, x2, y2] = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).map(Number);
-  sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`); return true;
+/** Mitte eines Knopfs außerhalb der App, oder null. */
+const node = (re) => {
+  sh('uiautomator dump /sdcard/ui.xml'); const found = sh('cat /sdcard/ui.xml').match(/<node [^>]*>/g).find((n) => re.test(n)); if (!found) return null;
+  const [x1, y1, x2, y2] = found.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number); return `${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`;
 };
+const tapNode = (re) => { const at = node(re); if (at) sh(`input tap ${at}`); return !!at; };
+/** Erst tippen, wenn sich nichts mehr bewegt, sonst landet der Finger beim Aufklappen daneben. */
+const tapStill = async (re) => { const at = node(re); if (!at) return false; await sleep(300); if (node(re) !== at) return false; sh(`input tap ${at}`); return true; };
 
 // Auf langsamen Testrechnern meldet Android gern „Pixel Launcher reagiert nicht“. Das Fenster verdeckt sonst die App.
 async function closeForeignErrors() {
@@ -127,7 +129,9 @@ await check('Tablet', async () => { sh('wm size 1600x2560'); sh('wm density 320'
 // ---------- Widgets und Mitteilungen ----------
 part = 'widgets';
 const home = async () => { sh('input keyevent 3'); await sleep(1500); };
-const front = async () => { sh(`am start -n ${PKG}/.MainActivity`); await until('App vorn', () => focus().includes(PKG), 15_000); };
+const front = async () => { sh('cmd statusbar collapse'); sh(`am start -n ${PKG}/.MainActivity`); await until('App vorn', () => focus().includes(PKG), 15_000); };
+/** Android beendet die App erst, wenn sie ganz im Hintergrund ist. */
+const closeApp = async () => { await home(); await until('App zu', () => { sh(`am kill ${PKG}`); try { return !sh(`pidof ${PKG}`); } catch { return true; } }, 15_000); };
 const swipe = (x1, x2) => { const [w, h] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number); sh(`input swipe ${w * x1} ${h / 2} ${w * x2} ${h / 2} 200`); };
 /** Unsere Mitteilung, wie Android sie kennt, oder null. */
 const notice = () => {
@@ -136,8 +140,8 @@ const notice = () => {
   return r ? { title: text('title'), text: text('text'), live: /PROMOTED_ONGOING/.test(r) } : null;
 };
 const titled = (re) => until(`Mitteilung ${re}`, () => { const n = notice(); if (!n || !re.test(n.title)) throw new Error(n ? n.title : 'keine'); return n; }, 20_000);
-const shade = async (name) => { sh('cmd statusbar expand-notifications'); await sleep(2000); if (name) await shot(name); };
-const press = (text) => until(text, async () => { if (tapNode(new RegExp(`text="${text}"`, 'i'))) return true; tapNode(/content-desc="Expand"/); await sleep(800); return false; }, 15_000);
+const shade = async (name) => { sh('cmd statusbar expand-notifications'); await sleep(2000 * Math.min(SLOW, 4)); if (name) await shot(name); };
+const press = (text) => until(text, async () => { if (await tapStill(new RegExp(`text="${text}"`, 'i'))) return true; tapNode(/content-desc="Expand"/); await sleep(800); return false; }, 15_000);
 const say = (n) => `${n.title} | ${n.text}${n.live ? ' | live' : ''}`;
 
 await check('Widgets hinzufügen', async () => {
@@ -247,18 +251,21 @@ await check('„Beenden“ in der Mitteilung hört sofort auf', async () => {
   sh('cmd statusbar collapse'); await front(); const v = await js(`Promise.all([import('/js/liveride.js'), import('/js/state.js'), import('/js/actions.js')]).then(([r, s, a]) => r.liveView(s.todayIso(), 'hin', a.me()))`); if (v) throw new Error(`Seite teilt noch: ${v.title}`);
 });
 await check('App zu, „Losfahren“ in der Mitteilung teilt auch, nach der letzten Abholung ist Schluss', async () => {
-  await js('window.nativeApp.glance.remind(30)'); trip = await nextDrive(); await sleep(1500); await home(); sh(`am kill ${PKG}`);
+  await js('window.nativeApp.glance.remind(30)'); trip = await nextDrive(); await sleep(1500); await closeApp();
   await titled(/^Um \d\d:\d\d Uhr fährst du los$/); await shade('37-countdown'); await press('Losfahren'); await until('Dienst', sharing, 40_000); const f = await outside(); await sleep(1500); await shot('38-navigation');
   const start = Date.now(); let ended = 0;
   while (!ended && Date.now() - start < 240_000) { trip.car(((Date.now() - start) / 200_000) * trip.last); await sleep(3000); if (!sharing()) ended = Math.round((Date.now() - start) / 1000); }
   if (!ended) throw new Error('teilt immer noch'); const n = await titled(/^Um \d\d:\d\d Uhr am Ziel: /); await shade('39-ziel'); await press('Beenden'); await until('Mitteilung weg', () => !notice(), 10_000); return `${f}, nach ${ended} s von selbst aus, ${say(n)}`;
 });
-// Android prüft das Verlassen von zu Hause nur alle paar Minuten
+// Android prüft das Verlassen von zu Hause nur alle paar Minuten. Danach hat die App 20 Sekunden, um das Teilen zu starten: Auf Handys ohne
+// Hardware-Beschleunigung ist die Test-App dafür zu langsam, dann ohne „debuggable“ bauen und mit „cmd package compile -m speed -f“ übersetzen. Ein virtuelles Handy kennt weder WLAN noch Funkzellen in der Nähe, Google hätte
+// also gar keinen Ort. Deshalb läuft Maps nebenher, wie bei jemandem, der die Navigation schon selbst gestartet hat.
 await check('App zu, zu Hause wegfahren: das Teilen geht von selbst los', async () => {
-  await front(); await connect(); trip = await nextDrive(); await sleep(20_000); await home(); sh(`am kill ${PKG}`); await until('App zu', () => { try { return !sh(`pidof ${PKG}`); } catch { return true; } }, 10_000);
-  for (let i = 0; i < 12; i++) { trip.car(0); await sleep(5000); } if (sharing()) throw new Error('teilt schon vor der Haustür');
+  await front(); await connect(); trip = await nextDrive(); await sleep(20_000); await closeApp();
+  sh('pm grant com.google.android.apps.maps android.permission.ACCESS_FINE_LOCATION'); sh('am start -a android.intent.action.VIEW -d geo:0,0 -p com.google.android.apps.maps'); await until('Maps', () => /maps/.test(focus())); await sleep(5000 * Math.min(SLOW, 4)); tapNode(/text="(SKIP|ÜBERSPRINGEN)"/i);
+  for (let i = 0; i < 15; i++) { trip.car(0); await sleep(5000); } if (sharing()) throw new Error('teilt schon vor der Haustür');
   const start = Date.now(); let on = 0;
-  while (!on && Date.now() - start < 480_000) { trip.car(Math.min(trip.last * 0.3, 1 + (Date.now() - start) / 60_000)); await sleep(5000); if (sharing()) on = Math.round((Date.now() - start) / 1000); }
+  while (!on && Date.now() - start < 480_000) { trip.car(Math.min(trip.last * 0.3, 1 + (Date.now() - start) / 60_000)); await sleep(5000); if (sharing()) on = Math.round((Date.now() - start) / 1000); else if (/gerade los/.test(notice()?.title)) throw new Error('zu langsam gestartet, dafür kam „Fährst du gerade los?“'); }
   if (!on) throw new Error('nach 8 Minuten noch nicht losgegangen'); const n = await titled(/^Um \d\d:\d\d Uhr bei /); await shade('40-von-selbst'); await press('Beenden'); await until('Dienst beendet', () => !sharing(), 15_000); return `nach ${on} s, ${say(n)}`;
 });
 if (!only || only === part) { sh('settings put global auto_time 1'); sh('cmd statusbar collapse'); await front().catch(() => {}); }

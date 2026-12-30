@@ -89,14 +89,14 @@ public class Departure extends BroadcastReceiver {
         if (event != null && !event.hasError() && event.getGeofenceTransition() == Geofence.GEOFENCE_TRANSITION_EXIT) left(context, System.currentTimeMillis());
     }
 
-    /** Zuhause verlassen. */
+    /** Zuhause verlassen. Ab dem Ereignis erlaubt Android den Start aus dem Hintergrund nur 20 Sekunden lang, also nichts davor schieben. */
     static void left(Context context, long now) {
         JSONObject ride = possible(context) ? next(context, now) : null;
         if (ride == null || Math.abs(ride.optLong("start") - now) > AROUND) return;
         try {
             LocationShareService.start(context, ride.optString("date"));
         } catch (IllegalStateException e) {
-            // Android lässt den Dienst gerade nicht starten: Dann bleibt „Losfahren“ in der Mitteilung
+            RideNotice.offer(context, ride, now); // Android lässt den Dienst gerade nicht starten, nach einem Tippen schon
         }
     }
 
