@@ -114,4 +114,8 @@ test('Adresssuche: dasselbe noch einmal getippt fragt nicht erneut', async () =>
   assert.deepEqual(a, { label: 'Hauptstraße 5, 76137 Musterstadt', lat: 48.9, lng: 8.4 });
   await searchPlaces('Hauptstr. 5 ', { near: stops[0] });
   assert.equal(asked.length, 1);
+  await searchPlaces('Karlsruhe Hbf');
+  assert.equal(asked[1].query.q, 'Karlsruhe Hauptbahnhof');
+  await searchPlaces('Hbfstr. 1');
+  assert.equal(asked[2].query.q, 'Hbfstr. 1');
 });
