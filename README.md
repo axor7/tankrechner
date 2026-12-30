@@ -79,7 +79,7 @@ Auf dem Handy liegen die Bereiche unten. Große Bildschirme zeigen Fahrt, Woche 
 
 ## Fahrgemeinschaft mit Login
 
-Technik: [Supabase](https://supabase.com) (Anmeldung, Datenbank, Live-Updates). Die Rechte setzt der Server durch: Gemeinsame Daten ändern nur Admins, Mitfahrer nur ihr eigenes Profil, den Verlauf lesen nur Admins. Jeder Platz gehört nur einem Konto, und eine Gruppe hat immer einen Admin. Nach dem Entfernen eines Mitglieds gilt der alte Einladungscode nicht mehr.
+Technik: [Supabase](https://supabase.com) (Anmeldung, Datenbank, Live-Updates). Die Rechte setzt der Server durch: Gemeinsame Daten ändern nur Admins, Mitfahrer nur ihr eigenes Profil, den Verlauf lesen nur Admins, und seine Einträge löscht die Datenbank nach 12 Monaten. Jeder Platz gehört nur einem Konto, und eine Gruppe hat immer einen Admin. Nach dem Entfernen eines Mitglieds gilt der alte Einladungscode nicht mehr.
 
 Einrichtung:
 1. `supabase/setup.sql` im SQL Editor ausführen (bei Nachfrage „Run without RLS“, das Skript schaltet RLS selbst ein). Nach jeder Änderung daran erneut ausführen. Das ist gefahrlos wiederholbar, und App und Skript vertragen sich in beliebiger Reihenfolge.

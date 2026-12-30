@@ -301,3 +301,19 @@ do $fn$ begin
   alter publication supabase_realtime add table public.member_profiles;
 exception when duplicate_object then null;
 end $fn$;
+
+-- ---------- Verlauf aufräumen ----------
+
+-- Einträge im Änderungsprotokoll nach 12 Monaten löschen, jeden Montag um 03:15 UTC. Fahrten, Beträge und Zahlungen
+-- liegen in groups und bleiben. Abschalten: select cron.unschedule('verlauf-aufraeumen');
+create extension if not exists pg_cron;
+create or replace function public.clean_group_log() returns integer
+language plpgsql security definer set search_path = '' as $fn$
+declare n integer;
+begin
+  delete from public.group_log where at < now() - interval '12 months';
+  get diagnostics n = row_count;
+  return n;
+end $fn$;
+revoke all on function public.clean_group_log() from public, anon, authenticated;
+select cron.schedule('verlauf-aufraeumen', '15 3 * * 1', 'select public.clean_group_log()'); -- gleicher Name ersetzt den alten Zeitplan
