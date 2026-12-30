@@ -65,8 +65,11 @@ function explain(error) {
   if (/^Einladung ungültig/.test(m)) return 'Einladung ungültig. Bitte lass dir eine neue schicken.';
   if (/^Nur Admins( können das ändern)?$/.test(m)) return 'Das können nur Admins ändern.';
   if (/^(Nur Admins|Es muss mindestens)/.test(m)) return `${m}.`;
+  if (/row-level security|permission denied/i.test(m)) return 'Das darfst du hier nicht ändern.';
   if (/Failed to fetch|NetworkError|Load failed|dynamically imported module/i.test(m)) return NO_NET;
-  return m;
+  if (error?.code === 'P0001') return m; // eigene Meldung aus setup.sql, schon auf Deutsch
+  console.warn('Server:', m);
+  return 'Das klappt gerade nicht. Bitte versuche es später noch einmal.';
 }
 
 async function run(promise) {
@@ -280,6 +283,45 @@ export async function watchGroup(groupId, fn, onLive = () => {}) {
   const channel = sb.channel(`group-${groupId}-${++channelNo}`)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'groups', filter: `id=eq.${groupId}`, select: ['id', 'version'] }, (p) => fn(p.new?.version ?? Infinity))
     .subscribe((status) => onLive(status === 'SUBSCRIBED'));
+  return () => sb.removeChannel(channel);
+}
+
+// ---------- Standort beim Fahren (js/liveride.js) ----------
+// Geht als kurze Nachricht direkt weiter und wird nirgends gespeichert. Je Mitfahrer ein eigener, geschlossener Kanal:
+// Hinein schreibt nur, wer fährt, lesen kann nur die eine Person (Regeln in supabase/live.sql).
+
+const rideTopic = (groupId, driver, rider) => `ride/${groupId}/${driver}/${rider}`;
+
+/** Nachrichten an die Mitfahrer: list: [{ to, event, state, pos }]. Fehler, wenn sie nicht hinausgehen. */
+export async function sendRide(groupId, driver, list) {
+  const messages = list.map(({ to, ...payload }) => ({ topic: rideTopic(groupId, driver, to), event: 'ride', payload, private: true }));
+  await postAsMe('/realtime/v1/api/broadcast', { messages });
+}
+
+/** Mitteilungen an Mitfahrer, deren App zu ist (supabase/functions/ride-push): notes: [{ to, title, text }] */
+export const pushRide = (groupId, notes) => postAsMe('/functions/v1/ride-push', { group: groupId, notes });
+
+/** Dieses Handy für Mitteilungen anmelden oder abmelden (js/push.js). */
+export async function setPush({ fid, key }, on) {
+  const sb = await client();
+  await run(on ? sb.rpc('push_on', { p_fid: fid, p_key: key }) : sb.rpc('push_off', { p_fid: fid }));
+}
+
+/** JSON als angemeldete Person an den Server. */
+async function postAsMe(path, body) {
+  const sb = await client();
+  const { data } = await sb.auth.getSession();
+  if (!data.session) throw new Error('Bitte melde dich neu an.');
+  const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' };
+  const res = await fetch(SUPABASE_URL + path, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`Nicht gesendet (${res.status})`);
+}
+
+/** Nachrichten zu meiner Abholung bekommen. Gibt eine Abmelde-Funktion zurück. */
+export async function watchRide(groupId, driver, rider, fn) {
+  const sb = await client();
+  await sb.realtime.setAuth();
+  const channel = sb.channel(rideTopic(groupId, driver, rider), { config: { private: true } }).on('broadcast', { event: 'ride' }, (m) => fn(m.payload)).subscribe();
   return () => sb.removeChannel(channel);
 }
 

@@ -8,9 +8,8 @@ import { dirsOn, tripResult } from '../derived.js';
 import { h, row, seg, note, avatar, personColor, registerSheet, openSheet, sheet } from '../kit.js';
 import { costArea, ring } from '../road.js';
 import { nameOf, longDay } from '../plan.js';
-import { fmtEuro, fmtPrice } from '../ui.js';
+import { fmtEuro, fmtPrice, dec, DIR } from '../ui.js';
 
-const dec = (v, d = 1) => Number(v || 0).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: d });
 
 /** Personen über der Fläche: jede dort, wo sie ein- bzw. aussteigt (mit Mindestabstand, damit nichts überlappt). */
 function strip(marks, width) {
@@ -65,7 +64,7 @@ registerSheet('costs', ({ date, dir: wanted }) => {
     body: [
       dirs.length > 1 ? seg([['hin', 'Hinfahrt'], ['rueck', 'Rückfahrt']], dir, (v) => openSheet('costs', { date, dir: v })) : null,
       h('div', { class: 'cost-picture' }, dir === 'hin' && marks.length && !equal ? strip(marks, width) : null,
-        costArea(legs, { width, height: 180, label: `Kosten der ${dir === 'hin' ? 'Hinfahrt' : 'Rückfahrt'}: ${people.map((p) => `${nameOf(p)} ${fmtEuro(result.shares[p])}`).join(', ')}` }),
+        costArea(legs, { width, height: 180, label: `Kosten der ${DIR[dir]}: ${people.map((p) => `${nameOf(p)} ${fmtEuro(result.shares[p])}`).join(', ')}` }),
         equal ? null : note(people.length > 1 ? 'Je mehr Leute im Auto sitzen, desto dünner wird jeder Streifen.' : 'Auf dieser Fahrt sitzt nur eine Person im Auto.')),
       h('div', { class: 'list' }, people.map((pid) => row({
         lead: avatar(pid, 44),
@@ -73,8 +72,8 @@ registerSheet('costs', ({ date, dir: wanted }) => {
         sub: pid === trip.driver ? 'am Steuer' : null,
         value: h('strong', { class: 'amount' }, fmtEuro(result.shares[pid])),
       }))),
-      h('div', { class: 'total-line' }, h('span', {}, dir === 'hin' ? 'Hinfahrt insgesamt' : 'Rückfahrt insgesamt'), h('strong', {}, fmtEuro(result.total))),
-      note(`${dt.estimated ? 'Ungefähr ' : ''}${dec(result.km, 0)} km ${car.own && car.name ? `mit „${car.name}“ (${dec(car.consumption)} l auf 100 km)` : `bei ${dec(car.consumption)} l auf 100 km`}, ${FUELS[car.fuel]?.label || 'Sprit'} für ${fmtPrice(car.price)} pro Liter${result.extraCost > 0.004 ? `, dazu ${dec(car.extraPerKm)} ct/km Verschleiß` : ''}.`),
+      h('div', { class: 'total-line' }, h('span', {}, `${DIR[dir]} insgesamt`), h('strong', {}, fmtEuro(result.total))),
+      note(`${dt.estimated ? 'Ungefähr ' : ''}${dec(result.km, 0)} km ${car.own && car.name ? `mit „${car.name}“ (${dec(car.consumption, 1, 0)} l auf 100 km)` : `bei ${dec(car.consumption, 1, 0)} l auf 100 km`}, ${FUELS[car.fuel]?.label || 'Sprit'} für ${fmtPrice(car.price)} pro Liter${result.extraCost > 0.004 ? `, dazu ${dec(car.extraPerKm, 1, 0)} ct/km Verschleiß` : ''}.`),
       h('div', { class: 'list' },
         row({ title: 'Karte und Ablauf', sub: date < todayIso() ? 'Wer dabei war und welche Strecke ihr gefahren seid' : 'Wer mitfährt und welche Strecke ihr fahrt', onClick: () => openSheet('day', { date, dir }) })),
       personById(trip.driver) && split.driverPays === false ? note(`${nameOf(trip.driver)} fährt und zahlt deshalb nichts.`) : null,

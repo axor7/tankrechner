@@ -2,6 +2,10 @@
 // dass die weißen Buchstaben auf jeder Farbe gut lesbar sind.
 
 // Die mitgelieferten Farben (COLORS in state.js) → ihre kräftigen, dunkleren Gegenstücke
+/** Linien für vorgeschlagene Umleitungen (Karte und Liste zeigen dieselbe Farbe). */
+const ROUTES = ['#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ca8a04'];
+export const routeColor = (k) => ROUTES[k % ROUTES.length];
+
 const TONES = {
   '#007aff': '#1d5fc4', '#ff2d55': '#b8235a', '#34c759': '#1b7a4b', '#ff9500': '#a85100', '#af52de': '#7a3fb8',
   '#30b0c7': '#0b6e82', '#ffcc00': '#7a5c00', '#5856d6': '#4a45b8', '#a2845e': '#6e5236', '#ff3b30': '#b3261e',

@@ -2,17 +2,22 @@ import { haversine } from './calc.js';
 import { stateCode } from './holidays.js';
 import { nearestOnLine } from './detours.js';
 import { slimRoute } from './slim.js';
-// Externe Dienste: Photon (Adresssuche), OSRM (Routing), Valhalla (Umleitungen um Sperrungen), Tankerkönig (Spritpreise).
+import { SUPABASE_URL, SUPABASE_KEY } from './cloud.js';
+// Externe Dienste: openrouteservice (Strecken, Adressen) über unsere Zwischenstelle, Tankerkönig (Spritpreise), OpenHolidays (Ferien).
 
-const PHOTON = 'https://photon.komoot.io';
-const OSRM = 'https://router.project-osrm.org';
-const VALHALLA = 'https://valhalla1.openstreetmap.de'; // FOSSGIS – kann gesperrte Stellen meiden
+const WEGE = `${SUPABASE_URL}/functions/v1/wege`; // supabase/functions/wege: hält den Schlüssel für openrouteservice geheim
 const TK = 'https://creativecommons.tankerkoenig.de/json';
 
-/** Fahrtrichtung an Wegpunkten (Umleitungen): sonst landet der Routenplaner evtl. auf der Gegenfahrbahn und muss wenden. */
-function bearingsParam(stops) {
-  if (!stops.some((s) => s.bearing != null)) return '';
-  return `bearings=${stops.map((s) => (s.bearing != null ? `${Math.round(((s.bearing % 360) + 360) % 360)},60` : '')).join(';')}&`;
+/** Aufgabe an die Zwischenstelle: 'route' | 'roads' | 'order' | 'snap' | 'search' | 'place'. retry: kurz warten, wenn gerade zu viele fragen. */
+async function ask(task, input, { signal, retry = false } = {}) {
+  const res = await fetch(WEGE, { method: 'POST', signal, headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ task, ...input }) });
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) return data.result;
+  if (retry && res.status === 429 && data.wait <= 30) {
+    await new Promise((r) => setTimeout(r, data.wait * 1000));
+    return ask(task, input, { signal });
+  }
+  throw new Error(data.error || `HTTP ${res.status}`);
 }
 
 async function getJSON(url, signal) {
@@ -21,26 +26,15 @@ async function getJSON(url, signal) {
   return res.json();
 }
 
-function photonLabel(p) {
-  const street = [p.street, p.housenumber].filter(Boolean).join(' ');
-  const city = [p.postcode, p.city || p.town || p.village || p.county].filter(Boolean).join(' ');
-  const name = p.name && p.name !== p.street ? p.name : '';
-  return [name, street, city].filter(Boolean).join(', ') || p.name || 'Unbenannter Ort';
-}
-
 const searched = new Map(); // zuletzt Gesuchtes – beim Löschen und Neutippen nicht noch einmal fragen
 
+/** Vorschläge zur Adresse → [{ label, lat, lng }], Orte in der Nähe von near zuerst */
 export async function searchPlaces(q, { near, signal } = {}) {
-  const params = new URLSearchParams({ q: q.trim(), limit: '6', lang: 'de' });
-  if (near) { params.set('lat', near.lat); params.set('lon', near.lng); }
-  const key = String(params);
+  const text = q.trim().replace(/\bHbf\b\.?/gi, 'Hauptbahnhof'); // die Abkürzung kennt die Adresssuche kaum
+  const input = { q: text, ...(near ? { near: { lat: near.lat, lng: near.lng } } : {}) };
+  const key = JSON.stringify(input);
   if (searched.has(key)) return searched.get(key);
-  const data = await getJSON(`${PHOTON}/api/?${key}`, signal);
-  const places = data.features.map((f) => ({
-    label: photonLabel(f.properties),
-    lat: f.geometry.coordinates[1],
-    lng: f.geometry.coordinates[0],
-  }));
+  const places = await ask('search', input, { signal });
   if (searched.size >= 50) searched.delete(searched.keys().next().value);
   searched.set(key, places);
   return places;
@@ -58,9 +52,7 @@ async function remembered(kind, stops, load) {
   const store = await globalThis.caches?.open(STORE).catch(() => null);
   const hit = await store?.match(url).then((r) => r?.json()).catch(() => null);
   if (hit && Date.now() - hit.at < KEEP_MS) return hit.value;
-  const note = { keep: true };
-  const value = await load(note);
-  if (!note.keep) return value;
+  const value = await load();
   store?.put(url, new Response(JSON.stringify({ at: Date.now(), value })))
     .then(() => store.keys())
     .then((all) => Promise.all(all.slice(0, Math.max(0, all.length - KEEP_MAX)).map((old) => store.delete(old))))
@@ -69,167 +61,114 @@ async function remembered(kind, stops, load) {
 }
 
 /** Gemerkte Strecken löschen (Abmelden, alles löschen) – sie enthalten Adressen als Koordinaten. */
-export const forgetRoutes = () => globalThis.caches?.delete(STORE).catch(() => {});
+export const forgetRoutes = () => { parts.clear(); return globalThis.caches?.delete(STORE).catch(() => {}); };
 
 export async function reverseGeocode(lat, lng) {
-  try {
-    const data = await getJSON(`${PHOTON}/reverse?lat=${lat}&lon=${lng}&lang=de`);
-    const f = data.features[0];
-    if (f) return photonLabel(f.properties);
-  } catch { /* ignorieren */ }
-  return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  const place = await ask('place', { lat, lng }).catch(() => null);
+  return place?.label || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 }
 
 /** Bundesland eines Orts → 'DE-BY' oder null (z. B. außerhalb Deutschlands). */
-export async function stateAt(lat, lng) {
-  const data = await getJSON(`${PHOTON}/reverse?lat=${lat}&lon=${lng}&lang=de`);
-  return stateCode(data.features[0]?.properties);
+export const stateAt = async (lat, lng) => stateCode(await ask('place', { lat, lng }) || {});
+
+// ---------- Strecken ----------
+
+const parts = new Map(); // berechnete Abschnitte: Die Suche nach Ausweichrouten braucht dieselben immer wieder
+
+/** Strecke von der Zwischenstelle → [{ distance (m), duration (s), legs, slow (m) auf Feldwegen, coords: [[lat, lng]], wpIdx }] */
+async function askRoute(stops, extra) {
+  const list = await ask('route', { stops: stops.map(({ lat, lng, bearing }) => ({ lat, lng, ...(bearing != null ? { bearing } : {}) })), ...extra }, { retry: true });
+  return list.map(({ line, at, ...r }) => ({ ...r, coords: decodePolyline(line), wpIdx: at }));
 }
 
-/** Index des Geometriepunkts, der p am nächsten ist (ab start). */
-function nearestIndex(coords, p, start = 0) {
-  let best = start;
-  let bestD = Infinity;
-  for (let i = start; i < coords.length; i++) {
-    const d = (coords[i][0] - p[0]) ** 2 + (coords[i][1] - p[1]) ** 2;
-    if (d < bestD) { bestD = d; best = i; }
-  }
-  return best;
-}
-
-/** Befahrene Straßen mit Metern: { 'A 71': 30500, 'Hersfelder Straße': 2200 } (Nummer und Name). */
-function roadMeters(legs) {
-  const out = {};
-  for (const l of legs) {
-    for (const st of l.steps || []) for (const k of new Set([st.ref, st.name].filter(Boolean))) out[k] = (out[k] || 0) + st.distance;
-  }
+/**
+ * Halte in Abschnitte teilen: Teilstücke mit eigenem Wegpunkt für sich, weil dort nicht gewendet werden darf –
+ * beim Abholen schon. Alles andere bleibt eine Anfrage.
+ */
+function sections(stops) {
+  const out = [];
+  let leg = [stops[0]];
+  stops.slice(1).forEach((s, i, rest) => {
+    leg.push(s);
+    if (s.wp && i < rest.length - 1) return;
+    const through = leg.length > 2;
+    if (!through && out.length && !out.at(-1).through) out.at(-1).stops.push(s);
+    else out.push({ stops: leg, through });
+    leg = [s];
+  });
   return out;
 }
 
-/** Meter auf Schleich-Abschnitten (Feld-/Waldwege u. ä., unter 20 km/h) – taugen nicht als Umleitung. */
-function slowMeters(legs) {
-  let m = 0;
-  for (const l of legs) for (const st of l.steps || []) if (st.distance > 100 && st.duration > 0 && (st.distance / st.duration) * 3.6 < 20) m += st.distance;
-  return m;
+function section({ stops, through }) {
+  const key = JSON.stringify([through, stops.map((s) => [s.lat, s.lng, s.bearing])]);
+  if (!parts.has(key)) {
+    if (parts.size >= 60) parts.delete(parts.keys().next().value);
+    const p = askRoute(stops, through ? { through } : {}).then(([r]) => r);
+    p.catch(() => parts.delete(key));
+    parts.set(key, p);
+  }
+  return parts.get(key);
 }
+
+/** Ganze Fahrt über alle Halte, mit allen Kartenpunkten */
+async function computeRoute(stops) {
+  const list = await Promise.all(sections(stops).map(section));
+  const sum = (key) => list.reduce((n, r) => n + r[key], 0);
+  const coords = [];
+  const wpIdx = [0];
+  for (const r of list) {
+    const from = Math.max(0, coords.length - 1); // der Halt dazwischen steht in beiden Abschnitten
+    coords.push(...(coords.length ? r.coords.slice(1) : r.coords));
+    wpIdx.push(...r.wpIdx.slice(1).map((i) => i + from));
+  }
+  return { distance: sum('distance'), duration: sum('duration'), legs: list.flatMap((r) => r.legs), coords, wpIdx, slow: sum('slow') };
+}
+
+const routeOf = (stops) => remembered('strecke', stops, async () => slimRoute(await computeRoute(stops)));
 
 /**
  * Route über alle Stopps: [{distance (m), duration (s), coords: [[lat,lng]], legs: [{distance, duration}], wpIdx: []}]
- * steps: auch befahrene Straßen (refs) und Schleichwege (slow), mit allen Kartenpunkten.
- * Mit eigenen Wegpunkten (wp): Valhalla – OSRM lässt z. B. Straßen mit Gewichtsgrenze unter 2 t aus
- * und wendet dann kurz vor dem Wegpunkt. Klappt Valhalla nicht, rechnet OSRM.
+ * steps: auch Meter auf Feldwegen (slow), mit allen Kartenpunkten.
  */
-export function fetchRoute(stops, opts = {}) {
-  if (opts.steps) return computeRoute(stops, opts); // Suche nach Ausweichrouten: viele Versuche, die niemand noch einmal braucht
-  return remembered('route', stops, async (note) => (await computeRoute(stops, opts, note)).map((r) => slimRoute(r)));
+export async function fetchRoute(stops, { steps = false } = {}) {
+  if (steps) return [await computeRoute(stops)]; // Suche nach Ausweichrouten: viele Versuche, die niemand noch einmal braucht
+  const { slow, ...r } = await routeOf(stops);
+  return [r];
 }
 
-/** note.keep = false: nur Ersatz, beim nächsten Mal wieder versuchen */
-async function computeRoute(stops, opts, note = {}) {
-  if (stops.some((s) => s.wp)) {
-    try { return [await valhallaStops(stops)]; } catch { note.keep = false; /* weiter mit OSRM */ }
+/** Befahrene Straßen mit ungefähren Metern: { 'A 71': 30500, 'Hersfelder Straße': 2000 } (Nummer und Name), alle 500 m nachgesehen, bei langen Strecken 100-mal */
+export async function roadsAlong(coords) {
+  const len = coords.slice(1).reduce((m, c, i) => m + haversine(coords[i], c) * 1000, 0);
+  const every = Math.max(500, len / 99);
+  const points = [];
+  let next = Math.min(every, len) / 2;
+  let at = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const [a, b] = [coords[i - 1], coords[i]];
+    const d = haversine(a, b) * 1000;
+    for (; d && next <= at + d; next += every) points.push({ lat: a[0] + ((b[0] - a[0]) * (next - at)) / d, lng: a[1] + ((b[1] - a[1]) * (next - at)) / d });
+    at += d;
   }
-  return osrmRoute(stops, opts);
+  const out = {};
+  if (points.length) for (const names of await ask('roads', { points }, { retry: true })) for (const n of new Set(names)) out[n] = Math.round((out[n] || 0) + every);
+  return out;
 }
 
-const STREETS_ONLY = { min_road_class: 'residential' }; // keine Einfahrten, Parkplätze, Feldwege
-
-/** Valhalla-Route über Stopps: eigene Wegpunkte ohne Wenden (break_through) und nur auf richtigen Straßen. */
-async function valhallaTrip(stops, directions = false) {
-  const body = {
-    locations: stops.map((s) => ({
-      lat: s.lat, lon: s.lng, type: s.wp ? 'break_through' : 'break',
-      ...(s.wp ? { search_filter: STREETS_ONLY } : {}),
-      ...(s.bearing != null ? { heading: Math.round(s.bearing), heading_tolerance: 60 } : {}),
-    })),
-    costing: 'auto', units: 'kilometers', language: 'de-DE', directions_type: directions ? 'maneuvers' : 'none',
-  };
-  const res = await fetch(`${VALHALLA}/route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json();
-  if (!data.trip) throw new Error(data.error || `Valhalla: HTTP ${res.status}`);
-  return data.trip;
+/** Länge, Fahrzeit und Straßennummern (z. B. „A 8“, „B 14“) einer Stoppfolge → { distance (m), duration (s), refs: [Straßennummern] } */
+export async function fetchRouteInfo(stops) {
+  const { distance, duration, coords } = await routeOf(stops);
+  const roads = await remembered('strassen', stops, () => roadsAlong(coords));
+  return { distance, duration, refs: Object.keys(roads).filter((r) => /^[ABLKS] ?\d/.test(r)) };
 }
 
-/** Wie osrmRoute, nur mit Valhalla: { distance, duration, coords, legs: [{ distance, duration }], wpIdx } */
-async function valhallaStops(stops) {
-  const t = await valhallaTrip(stops);
-  const coords = [];
-  const wpIdx = [];
-  for (const l of t.legs) {
-    const line = decodePolyline6(l.shape);
-    wpIdx.push(coords.length);
-    coords.push(...(coords.length ? line.slice(1) : line));
-  }
-  wpIdx.push(coords.length - 1);
-  return {
-    distance: t.summary.length * 1000, duration: t.summary.time, coords, wpIdx,
-    legs: t.legs.map((l) => ({ distance: l.summary.length * 1000, duration: l.summary.time })),
-  };
-}
+/** Strecken, die Sperrflächen meiden, dazu bis zu `alternatives` andere Wege (nur bei 2 Punkten). avoid: [Ring aus [lng, lat]] → wie askRoute, erste = beste */
+export const fetchOptions = (stops, { alternatives = 0, avoid = [] } = {}) => askRoute(stops, { alternatives, avoid });
 
-/**
- * Nächste richtige Straße zu einem angetippten Punkt (Valhalla): { lat, lng, name } oder null.
- * So landet ein Wegpunkt auf der gemeinten Straße statt in einer Einfahrt daneben.
- */
-export async function snapToStreet(lat, lng) {
-  const res = await fetch(`${VALHALLA}/locate`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ locations: [{ lat, lon: lng, search_filter: STREETS_ONLY }], costing: 'auto', verbose: true }),
-  });
-  const data = await res.json();
-  const e = data?.[0]?.edges?.find((x) => x.correlated_lat != null);
-  if (!e || e.distance > 150) return null;
-  return { lat: e.correlated_lat, lng: e.correlated_lon, name: (e.edge_info?.names || []).find((n) => !/^[A-Z]{1,2} ?\d/.test(n)) || e.edge_info?.names?.[0] || null };
-}
+/** Nächste Straße zu einem angetippten Punkt → { lat, lng, name } oder null. So landet ein Wegpunkt nicht in einer Einfahrt daneben. */
+export const snapToStreet = (lat, lng) => ask('snap', { lat, lng });
 
-async function osrmRoute(stops, { steps = false } = {}) {
-  const coords = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
-  const data = await getJSON(`${OSRM}/route/v1/driving/${coords}?${bearingsParam(stops)}overview=full&geometries=geojson&steps=${steps}&alternatives=false`);
-  if (data.code !== 'Ok') throw new Error(data.message || data.code);
-  const snapped = data.waypoints.map((w) => [w.location[1], w.location[0]]);
-  return data.routes.slice(0, 1).map((r) => {
-    const line = r.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-    const wpIdx = [];
-    let from = 0;
-    for (const p of snapped) { from = nearestIndex(line, p, from); wpIdx.push(from); }
-    return {
-      distance: r.distance,
-      duration: r.duration,
-      coords: line,
-      legs: r.legs.map((l) => ({ distance: l.distance, duration: l.duration })),
-      wpIdx,
-      refs: steps ? roadMeters(r.legs) : undefined,
-      slow: steps ? slowMeters(r.legs) : undefined,
-    };
-  });
-}
-
-/**
- * Länge, Fahrzeit und befahrene Straßen (z. B. „A 8“, „B 14“) einer Stoppfolge – ohne Geometrie, daher klein.
- * → { distance (m), duration (s), refs: [Straßennummern] }
- */
-export const fetchRouteInfo = (stops) => remembered('info', stops, (note) => computeRouteInfo(stops, note));
-
-async function computeRouteInfo(stops, note) {
-  if (stops.some((s) => s.wp)) {
-    try {
-      const t = await valhallaTrip(stops, true);
-      const refs = new Set();
-      for (const l of t.legs) for (const m of l.maneuvers || []) for (const n of m.street_names || []) if (/^[ABLKS] ?\d/.test(n)) refs.add(n.replace(/^([A-Z]+)(\d)/, '$1 $2'));
-      return { distance: t.summary.length * 1000, duration: t.summary.time, refs: [...refs] };
-    } catch { note.keep = false; /* weiter mit OSRM */ }
-  }
-  const coords = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
-  const data = await getJSON(`${OSRM}/route/v1/driving/${coords}?${bearingsParam(stops)}overview=false&steps=true&alternatives=false`);
-  if (data.code !== 'Ok') throw new Error(data.message || data.code);
-  const r = data.routes[0];
-  const refs = new Set();
-  for (const leg of r.legs) for (const st of leg.steps || []) if (st.ref) refs.add(st.ref);
-  return { distance: r.distance, duration: r.duration, refs: [...refs] };
-}
-
-/** Polyline mit 6 Nachkommastellen (Valhalla) → [[lat, lng]] */
-function decodePolyline6(str) {
+/** Polyline mit 5 Nachkommastellen → [[lat, lng]] */
+function decodePolyline(str) {
   const out = [];
   let i = 0;
   let lat = 0;
@@ -243,32 +182,9 @@ function decodePolyline6(str) {
       const v = r & 1 ? ~(r >> 1) : r >> 1;
       if (k === 0) lat += v; else lng += v;
     }
-    out.push([lat / 1e6, lng / 1e6]);
+    out.push([lat / 1e5, lng / 1e5]);
   }
   return out;
-}
-
-/**
- * Route mit Valhalla – kann gesperrte Stellen meiden und Alternativen liefern (nur bei 2 Punkten).
- * avoid: { polygons: [[[lng, lat], …]], locations: [{ lat, lng }] }
- * → [{ coords, distance (m), duration (s), refs: { Straße: Meter } }] (erste = beste)
- */
-export async function valhallaRoute(stops, { alternates = 0, avoid = {} } = {}) {
-  const body = {
-    locations: stops.map((s) => ({ lat: s.lat, lon: s.lng, ...(s.bearing != null ? { heading: Math.round(s.bearing), heading_tolerance: 60 } : {}) })),
-    costing: 'auto', units: 'kilometers', language: 'de-DE', directions_type: 'maneuvers',
-    ...(alternates && stops.length === 2 ? { alternates } : {}),
-    ...(avoid.polygons?.length ? { exclude_polygons: avoid.polygons } : {}),
-    ...(avoid.locations?.length ? { exclude_locations: avoid.locations.map((p) => ({ lat: p.lat, lon: p.lng })) } : {}),
-  };
-  const res = await fetch(`${VALHALLA}/route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json();
-  if (!data.trip) throw new Error(data.error || `Valhalla: HTTP ${res.status}`);
-  return [data.trip, ...(data.alternates || []).map((a) => a.trip)].map((t) => {
-    const refs = {};
-    for (const l of t.legs) for (const m of l.maneuvers || []) for (const n of m.street_names || []) refs[n] = (refs[n] || 0) + m.length * 1000;
-    return { coords: t.legs.flatMap((l) => decodePolyline6(l.shape)), distance: t.summary.length * 1000, duration: t.summary.time, refs };
-  });
 }
 
 /**
@@ -277,30 +193,24 @@ export async function valhallaRoute(stops, { alternates = 0, avoid = {} } = {}) 
  */
 export async function optimizeOrder(points) {
   if (points.length <= 3) return points.slice(1, -1).map((_, i) => i);
-  const coords = points.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
-  const data = await getJSON(`${OSRM}/trip/v1/driving/${coords}?source=first&destination=last&roundtrip=false&overview=false`);
-  if (data.code !== 'Ok') throw new Error(data.message || data.code);
-  // waypoint_index = Position des Punkts in der besten Reihenfolge
-  const pos = data.waypoints.map((w, i) => ({ i, at: w.waypoint_index }));
-  return pos.slice(1, -1).sort((a, b) => a.at - b.at).map((x) => x.i - 1);
+  return ask('order', { stops: points.map(({ lat, lng }) => ({ lat, lng })) });
 }
 
-/** Schulferien eines Bundeslands (OpenHolidays API) → [{ start, end, name }] (Daten als JJJJ-MM-TT, beide einschließlich). */
-export async function fetchSchoolHolidays(region, from, to) {
+/** OpenHolidays API → [{ start, end, name }] (Daten als JJJJ-MM-TT, beide einschließlich). */
+async function fetchHolidays(kind, fallbackName, region, from, to, keep = () => true) {
   const params = new URLSearchParams({ countryIsoCode: 'DE', subdivisionCode: region, languageIsoCode: 'DE', validFrom: from, validTo: to });
-  const data = await getJSON(`https://openholidaysapi.org/SchoolHolidays?${params}`);
-  return data.map((x) => ({ start: x.startDate, end: x.endDate, name: x.name?.find((n) => n.language === 'DE')?.text || x.name?.[0]?.text || 'Ferien' }))
+  const data = await getJSON(`https://openholidaysapi.org/${kind}?${params}`);
+  return data.filter(keep)
+    .map((x) => ({ start: x.startDate, end: x.endDate, name: x.name?.find((n) => n.language === 'DE')?.text || x.name?.[0]?.text || fallbackName }))
     .sort((a, b) => a.start.localeCompare(b.start));
 }
 
-/** Gesetzliche Feiertage eines Bundeslands (bundesweite + landesweite) → [{ start, end, name }] */
-export async function fetchPublicHolidays(region, from, to) {
-  const params = new URLSearchParams({ countryIsoCode: 'DE', subdivisionCode: region, languageIsoCode: 'DE', validFrom: from, validTo: to });
-  const data = await getJSON(`https://openholidaysapi.org/PublicHolidays?${params}`);
-  return data.filter((x) => x.nationwide || (x.subdivisions || []).some((sd) => sd.code === region))
-    .map((x) => ({ start: x.startDate, end: x.endDate, name: x.name?.find((n) => n.language === 'DE')?.text || x.name?.[0]?.text || 'Feiertag' }))
-    .sort((a, b) => a.start.localeCompare(b.start));
-}
+/** Schulferien eines Bundeslands */
+export const fetchSchoolHolidays = (region, from, to) => fetchHolidays('SchoolHolidays', 'Ferien', region, from, to);
+
+/** Gesetzliche Feiertage eines Bundeslands (bundesweite + landesweite) */
+export const fetchPublicHolidays = (region, from, to) => fetchHolidays('PublicHolidays', 'Feiertag', region, from, to,
+  (x) => x.nationwide || (x.subdivisions || []).some((sd) => sd.code === region));
 
 /** Tankstellen im Umkreis (max. 25 km). */
 export async function fetchStations(lat, lng, rad, apiKey) {
@@ -341,7 +251,6 @@ export function samplePoints(coords, stops, everyKm = 12, max = 12) {
   const step = pts.length / max;
   return Array.from({ length: max }, (_, i) => pts[Math.floor(i * step)]);
 }
-
 
 /** Abstand eines Punkts zur Route in km. */
 export const distanceToRoute = (coords, p) => nearestOnLine(p, coords).d / 1000;

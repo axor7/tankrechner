@@ -4,21 +4,22 @@ import { state, model, personById, todayIso } from './state.js';
 import { addDays, resolveLegs, stopTimes, parseTime, weekdayIndex } from './calc.js';
 import { planFor, planOn, absenceOn } from './model.js';
 import { tripResult, dirsNow } from './derived.js';
-import { fmtDate, pickedWeeks } from './ui.js';
-
-const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const WD_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+import { fmtDate, pickedWeeks, WD, WD_LONG, MONTHS } from './ui.js';
 
 // Kein „Krank“: Das wäre eine Gesundheitsangabe. Alte Einträge damit erscheinen als „Abwesend“.
 export const REASONS = { vacation: 'Urlaub', other: 'Abwesend' };
 export const nameOf = (pid) => personById(pid)?.name || '?';
 export const shortLabel = (label) => (label ? String(label).split(',')[0] : '');
 
+/** „Freitag“ */
+export const weekdayLong = (iso) => WD_LONG[weekdayIndex(iso)];
+/** „heute“, „morgen“, „am Freitag“ */
+export const relWhen = (date) => (date === todayIso() ? 'heute' : date === addDays(todayIso(), 1) ? 'morgen' : `am ${weekdayLong(date)}`);
+
 /** „Freitag, 9. Oktober“ */
 export function longDay(iso) {
   const [, m, d] = iso.split('-').map(Number);
-  return `${WD_LONG[weekdayIndex(iso)]}, ${d}. ${MONTHS[m - 1]}`;
+  return `${weekdayLong(iso)}, ${d}. ${MONTHS[m - 1]}`;
 }
 
 /** „12.–24.10.“ bzw. „09.10.“ */

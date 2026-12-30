@@ -10,12 +10,15 @@ import { dirsNow, tripResult } from '../derived.js';
 import { relevantClosures, getTraffic, refreshTraffic } from '../engine.js';
 import { cleanTitle, trafficStamp } from '../traffic.js';
 import { navigationLink } from '../navigate.js';
+import { glance } from '../platform.js';
 import { h, icon, btn, banner, avatar, dot, openSheet, attempt, toast, shareText } from '../kit.js';
 import { road, ring, landscape } from '../road.js';
-import { nameOf, nextRideDate, longDay, driverGaps, datesText, REASONS, shortLabel } from '../plan.js';
-import { fmtDate, fmtEuro, joinNames } from '../ui.js';
+import { nameOf, nextRideDate, longDay, weekdayLong, relWhen, driverGaps, datesText, REASONS, shortLabel } from '../plan.js';
+import { fmtDate, fmtEuro, joinNames, cap, DIR } from '../ui.js';
+import { canShare, consent, demoView, goesAlone, liveView, stopSharing } from '../liveride.js';
+import { clockOf } from '../live.js';
+import { leave, liveScreen, demoBanner } from './live.js';
 
-export const DIR = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
 const DIR_SHORT = { hin: 'Hin', rueck: 'Zurück' };
 const COUNT = ['niemand', 'eine Person', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'];
 
@@ -81,13 +84,13 @@ function startDir(date, dirs) {
 
 function dayText(date) {
   const t0 = todayIso();
-  const weekday = longDay(date).split(',')[0];
+  const weekday = weekdayLong(date);
   if (date === t0) return `Heute, ${weekday}`;
   if (date === addDays(t0, 1)) return `Morgen, ${weekday}`;
   return longDay(date);
 }
 
-const when = (date) => (date === todayIso() ? 'Heute' : date === addDays(todayIso(), 1) ? 'Morgen' : `Am ${longDay(date).split(',')[0]}`);
+const when = (date) => cap(relWhen(date));
 
 /** Ein Satz, der sagt, was für mich gilt. */
 function sentence({ date, dir, dirs, mine, info, driver, inDay, inDir }) {
@@ -132,7 +135,7 @@ function alerts(mine) {
         text: `${datesText(g.dates)}${abs ? `, ${REASONS[abs.reason] || 'Abwesend'}` : ''}`,
         buttons: [
           btn('Nein', { small: true, onClick: () => update((s) => { s.ui.dismissedGaps = [...(s.ui.dismissedGaps || []), key]; }) }),
-          btn('Ja, ich fahre', { kind: 'primary', small: true, onClick: () => attempt(() => { volunteerDrive(mine, g.dates, true); toast('Danke! Du fährst an diesen Tagen.', 'ok'); }) }),
+          btn('Ja, ich fahre', { kind: 'primary', small: true, onClick: () => attempt(() => { volunteerDrive(mine, g.dates, true); toast(`Danke! Du fährst an ${g.dates.length > 1 ? 'diesen Tagen' : 'diesem Tag'}.`, 'ok'); }) }),
         ],
       }));
     }
@@ -184,12 +187,31 @@ function clocks(date, dirs, dir, mine, info, pick) {
   }, known ? [h('span', { class: 'clock-name' }, DIR_SHORT[d]), h('span', { class: 'clock-time' }, times[d] || '–')] : h('span', { class: 'clock-time' }, DIR_SHORT[d]))));
 }
 
+/** „Losfahren“ öffnet die Navigation. Wer dem Teilen zustimmt, startet damit auch den eigenen Standort für die Mitfahrer. */
+function leaveBtn(date, dir, mine, go) {
+  if (!canShare(date, dir) || consent(mine) === false) return btn('Losfahren', { kind: 'yellow', ic: 'navigation', href: go, onClick: () => glance()?.depart(`${date}|${dir}`) });
+  return btn(h('span', { class: 'btn-lines' }, 'Losfahren', h('small', {}, goesAlone() ? 'auch von selbst' : 'mit Standort')), { kind: 'yellow', ic: 'navigation', onClick: () => (consent(mine) ? leave(date, go) : openSheet('live-consent', { date, go })) });
+}
+
+/** Unterwegs: echte statt geplanter Zeiten an die Halte schreiben. Gibt die Nummer des Halts zurück, zu dem das Auto gerade fährt. */
+function liveTimes(date, now, stops) {
+  let next = null;
+  dayTrip(date, 'hin').stops.forEach((s, i) => {
+    const real = s.kind === 'pickup' ? now.find((x) => x.personIds.includes(s.people[0])) : null;
+    if (!real) return;
+    stops[i].time = clockOf(real.etaAt);
+    if (!real.done) next ??= i;
+  });
+  return next;
+}
+
 /** wide: neben der Woche und der Kasse (Tablet, Computer) – dann ohne Kopfzeile. */
 export function renderRide(el, { wide = false, upright = false } = {}) {
-  const mine = me();
-  const date = nextRideDate(mine);
+  const demo = demoView(); // Testfahrt „Standort beim Fahren“: aus Sicht einer anderen Person
+  const mine = demo?.viewer || me();
+  const date = demo?.date || nextRideDate(mine);
   const head = wide && !upright ? null : top(mine);
-  const notes = h('div', { class: 'ride-notes' }, alerts(mine));
+  const notes = h('div', { class: 'ride-notes' }, demoBanner(), demo ? null : alerts(mine));
   if (!date) {
     el.append(h('section', { class: 'ride is-empty' }, landscape(), head, notes,
       h('div', { class: 'ride-text' },
@@ -212,7 +234,9 @@ export function renderRide(el, { wide = false, upright = false } = {}) {
   const share = tripResult(date, dir)?.result.shares[mine] || 0;
   const total = tripResult(date, dir)?.result.total || 0;
   const text = sentence({ date, dir, dirs, mine, info, driver, inDay, inDir });
+  const live = liveView(date, dir, mine);
   const stops = roadStops(date, dir, mine);
+  const car = live?.stops ? liveTimes(date, live.stops, stops) : null;
   const width = roadWidth();
   // Freie Höhe für die Straße: Bildschirm minus Kopf, Uhrzeiten, Satz, Knöpfe und Leiste
   const free = window.innerHeight - (wide ? (upright ? window.innerHeight - 380 : 392) : 494);
@@ -222,22 +246,27 @@ export function renderRide(el, { wide = false, upright = false } = {}) {
   const join = () => attempt(() => setDay(mine, date, Object.fromEntries(dirs.map((d) => [d, true]))));
   const go = driver === mine && inDir ? navigationLink(dayTrip(date, dir)?.stops) : '';
   const place = dayTrip(date, dir)?.stops.find((s) => s.people?.includes(mine))?.place;
-  const actions = !inDay
-    ? [canTake && info.regular !== mine ? btn('Ich fahre', { kind: 'glass', ic: 'steering-wheel', onClick: () => attempt(() => volunteerDrive(mine, [date], true)) }) : null,
+  const actions = live?.role === 'driver'
+    ? [btn('Standort beenden', { kind: 'glass', onClick: stopSharing }), btn('Navigation', { kind: 'yellow', ic: 'navigation', href: go })]
+    : !inDay ? [canTake && info.regular !== mine ? btn('Ich fahre', { kind: 'glass', ic: 'steering-wheel', onClick: () => attempt(() => volunteerDrive(mine, [date], true)) }) : null,
       btn(info.regular === mine ? 'Doch fahren' : 'Doch mitfahren', { kind: 'yellow', onClick: join })]
     : [btn('Ich kann nicht', { kind: 'glass', onClick: () => openSheet('cancel', { date }) }),
       canTake ? btn('Ich fahre', { kind: 'yellow', ic: 'steering-wheel', onClick: () => attempt(() => volunteerDrive(mine, [date], true)) })
-        : go ? btn('Losfahren', { kind: 'yellow', ic: 'navigation', href: go })
+        : go ? leaveBtn(date, dir, mine, go)
           : driver && driver !== mine && inDir ? btn('Bin da', { kind: 'yellow', ic: 'map-pin', onClick: () => shareText({ title: 'Spritfair', text: `Ich bin da und warte${place ? ` (${place})` : ''}.` }) }) : null];
 
+  if (live?.pos) { el.append(liveScreen({ ...live, mine }, { actions, cls: wide ? 'is-wide' : '' })); return; }
   el.append(h('section', { class: `ride is-${dir} ${wide ? 'is-wide' : ''}` }, landscape({ trees: !upright }), head, notes,
     h('div', { class: 'ride-main' },
       h('div', { class: 'ride-info' },
-        h('button', { type: 'button', class: 'ride-day', onclick: () => openSheet('day', { date, dir }) }, h('h1', {}, dayText(date)), icon('chevron-right', { size: 20 })),
-        clocks(date, dirs, dir, mine, info, pick),
-        total > 0.004
+        h('button', { type: 'button', class: 'ride-day', onclick: () => openSheet('day', { date, dir }) }, h('h1', {}, live?.role === 'rider' ? `${nameOf(driver)} ist losgefahren` : dayText(date)), icon('chevron-right', { size: 20 })),
+        live?.role === 'rider'
+          ? h('p', { class: 'clocks single' }, h('span', { class: 'clock-name' }, 'Bei dir um'), h('span', { class: 'on' }, h('span', { class: 'clock-time' }, clockOf(live.etaAt))))
+          : clocks(date, dirs, dir, mine, info, pick),
+        live ? h('p', { class: 'ride-line live-line' }, live.role === 'driver' ? [h('strong', {}, live.title), h('span', {}, live.text)] : `Ab ${clockOf(live.visibleAt)} Uhr auf der Karte zu sehen`)
+        : total > 0.004
           ? h('button', { type: 'button', class: 'ride-line', onclick: () => openSheet('costs', { date, dir }) }, h('span', {}, text), h('span', { class: 'ride-share' }, share > 0.004 ? fmtEuro(share) : 'Kosten', icon('chevron-right', { size: 20 })))
           : h('p', { class: 'ride-line' }, text)),
-      road(stops, { width: upright ? 396 : width, free })),
+      road(stops, { width: upright ? 396 : width, free, car })),
     h('div', { class: 'ride-actions' }, actions)));
 }

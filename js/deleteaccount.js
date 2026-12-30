@@ -27,7 +27,7 @@ function forgetDevice(uid) {
   forgetRoutes();
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key === 'tankrechner:account' || key.startsWith('tankrechner:seen-claims:') || (uid && key.startsWith('tankrechner:draft:') && key.includes(uid))) localStorage.removeItem(key);
+      if (key === 'tankrechner:account' || key === 'tankrechner:standort' || key.startsWith('tankrechner:seen-claims:') || (uid && key.startsWith('tankrechner:draft:') && key.includes(uid))) localStorage.removeItem(key);
     }
   } catch { /* Speicher gesperrt */ }
 }

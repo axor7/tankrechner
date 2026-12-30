@@ -1,16 +1,17 @@
 // Arbeit im Hintergrund (ohne Oberfläche): Route und beste Abholreihenfolge, Teilstrecken für die Abrechnung,
 // Sperrungen & Baustellen, Ausweichrouten, Schulferien/Feiertage, Wochen einfrieren, Daten sichern.
 import { state, update, model, personById, allRoutes, todayIso, replaceState, defaultState, dataGen } from './state.js';
-import { forgetRoutes, reverseGeocode, fetchRoute, fetchRouteInfo, valhallaRoute, optimizeOrder, stateAt, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
+import { forgetRoutes, reverseGeocode, fetchRoute, fetchRouteInfo, fetchOptions, roadsAlong, optimizeOrder, stateAt, fetchSchoolHolidays, fetchPublicHolidays } from './api.js';
 import { regionKey, regionOpen, withRegion, mergePeriods, stateName } from './holidays.js';
-import { plannedStops, routeKey, mondayOf, addDays, hasOwners, insertDetours } from './calc.js';
+import { plannedStops, pointKey, routeKey, mondayOf, addDays, toISODate, hasOwners, insertDetours } from './calc.js';
 import { searchAlternatives, usesClosure } from './detours.js';
 import { effectiveOrder, isActive, activeDetours } from './model.js';
 import { debounce, toast } from './ui.js';
 import { autobahnRefs, roadEvents, alongRoute, isCurrent, isClosure, timeStatus, cleanTitle } from './traffic.js';
 import { isAdmin, inGroup, claims } from './account.js';
 import { me, adminSet, freezePastWeeks } from './actions.js';
-import { weeks as deriveRange, firstMonday } from './derived.js';
+import { weeks as deriveRange, firstMonday, dirsNow } from './derived.js';
+import { shortLabel } from './plan.js';
 import { loadExample } from './example.js';
 import { parseBackup, backupQuestion } from './backup.js';
 import { slimRoute, billedLegs, isBulky } from './slim.js';
@@ -45,7 +46,7 @@ export function fullStops(dir = 'hin', detours = activeDetours(state.detours, to
     if (same) { same.pids.push(pid); same.label += `, ${p.name}`; same.draggable = admin; continue; }
     stops.push({ id: `p:${pid}`, label: p.name, lat: p.address.lat, lng: p.address.lng, color: p.color, pids: [pid], draggable: admin || pid === mine });
   }
-  stops.push({ id: 'dest', label: state.destination.label?.split(',')[0] || 'Ziel', lat: state.destination.lat, lng: state.destination.lng, draggable: admin });
+  stops.push({ id: 'dest', label: shortLabel(state.destination.label) || 'Ziel', lat: state.destination.lat, lng: state.destination.lng, draggable: admin });
   let seq = stops;
   if (dir === 'rueck') {
     const pick = stops.slice(1, -1);
@@ -56,8 +57,6 @@ export function fullStops(dir = 'hin', detours = activeDetours(state.detours, to
   }
   return insertDetours(seq, detours, dir).map((st) => (st.via ? { ...st, label: st.name, draggable: !!st.wp && admin } : st));
 }
-
-const coordsKey = (stops) => stops.map((s) => `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`).join(';');
 
 let routeBusy = false;
 /** Beste Abholreihenfolge berechnen (wenn keine von Hand festgelegt ist) und die ganze Route holen. Nur Admin. */
@@ -71,8 +70,7 @@ export const refreshRoute = debounce(async (force = false) => {
   document.body.classList.add('loading-route');
   try {
     const pickups = persons.filter((p) => p.id !== driver.id && p.address?.lat != null);
-    const pos = (a) => `${a.lat.toFixed(5)},${a.lng.toFixed(5)}`;
-    const tokens = [`start@${pos(driver.address)}`, `ziel@${pos(state.destination)}`, ...pickups.map((p) => `${p.id}@${pos(p.address)}`)];
+    const tokens = [`start@${pointKey(driver.address)}`, `ziel@${pointKey(state.destination)}`, ...pickups.map((p) => `${p.id}@${pointKey(p.address)}`)];
     const optKey = tokens.join(';');
     // Nur jemand entfernt? Dann bleibt die bisherige Reihenfolge (sonst änderte sich die laufende Woche rückwirkend).
     const onlyRemoved = state.optimizedFor && tokens.every((t) => state.optimizedFor.split(';').includes(t));
@@ -84,18 +82,17 @@ export const refreshRoute = debounce(async (force = false) => {
       for (const [k, id] of old.entries()) if (personById(id)?.archived && !order.includes(id)) order.splice(Math.min(k, order.length), 0, id);
       adminSet((s) => { s.optimizedOrder = order; s.optimizedFor = optKey; }, `Beste Abholreihenfolge: ${order.filter((id) => !personById(id)?.archived).map((id) => personById(id)?.name).join(' → ')}`);
     } else if (onlyRemoved && state.optimizedFor !== optKey) update((s) => { s.optimizedFor = optKey; });
-    const dirs = state.roundTrip !== false ? ['hin', 'rueck'] : ['hin'];
-    for (const dir of dirs) {
+    for (const dir of dirsNow()) {
       const stops = fullStops(dir);
       if (stops.length < 2) continue;
-      const key = coordsKey(stops);
+      const key = routeKey(stops);
       const field = dir === 'rueck' ? 'returnRoute' : 'route';
       if (!force && state[field]?.key === key) continue;
       const [r] = await fetchRoute(stops);
       if (gen !== dataGen()) return;
       update((s) => {
         s[field] = { key, distance: r.distance, duration: r.duration, coords: r.coords, legs: r.legs, wpIdx: r.wpIdx };
-        s.routeCache = { ...(s.routeCache || {}), [routeKey(stops)]: billedLegs(r.legs) };
+        s.routeCache = { ...(s.routeCache || {}), [key]: billedLegs(r.legs) };
       });
       hooks.routeReady(dir);
     }
@@ -131,10 +128,9 @@ export function substitutes() {
 export const refreshDriverOrders = debounce(async () => {
   if (!isAdmin() || !state.destination?.lat) return;
   const gen = dataGen();
-  const pos = (a) => `${a.lat.toFixed(5)},${a.lng.toFixed(5)}`;
   for (const sub of substitutes()) {
     const others = model().persons.filter((p) => isActive(p) && p.id !== sub.id && p.address?.lat != null);
-    const key = [`start@${pos(sub.address)}`, `ziel@${pos(state.destination)}`, ...others.map((p) => `${p.id}@${pos(p.address)}`)].join(';');
+    const key = [`start@${pointKey(sub.address)}`, `ziel@${pointKey(state.destination)}`, ...others.map((p) => `${p.id}@${pointKey(p.address)}`)].join(';');
     const cur = state.driverOrders?.[sub.id];
     if (cur?.bestFor === key || orderBusy.has(sub.id) || orderFailed.get(sub.id) === key) continue;
     orderBusy.add(sub.id);
@@ -157,7 +153,7 @@ const loadingRoutes = new Set();
 export function displayRoute(dir, detours) {
   const stops = detours ? fullStops(dir, detours) : fullStops(dir);
   if (stops.length < 2) return null;
-  const key = coordsKey(stops);
+  const key = routeKey(stops);
   const shared = dir === 'rueck' ? state.returnRoute : state.route;
   if (shared?.key === key) return shared;
   if (localRoutes.has(key)) return localRoutes.get(key);
@@ -174,7 +170,7 @@ export function displayRoute(dir, detours) {
 const infos = new Map();
 /** Länge, Fahrzeit und befahrene Straßen einer Stoppfolge (zwischengespeichert). */
 function infoFor(stops) {
-  const key = coordsKey(stops);
+  const key = routeKey(stops);
   let e = infos.get(key);
   if (!e) {
     e = { loading: true };
@@ -229,7 +225,7 @@ export async function findDetours(dir, closure = null) {
     const stops = fullStops(dir, []);
     if (stops.length < 2) throw new Error('Start und Ziel fehlen');
     const res = await searchAlternatives(stops, {
-      dir, closure, fetchRoute, valhallaRoute,
+      dir, closure, fetchRoute, fetchOptions, roadsAlong,
       onProgress: (done, total) => { if (gen === dataGen() && suggestions) { suggestions.done = done; suggestions.total = total; rerender(); } },
     });
     if (gen !== dataGen()) return;
@@ -261,7 +257,7 @@ let traffic = { hin: [], rueck: [], roads: [], at: 0, key: '', loading: false, r
 export const getTraffic = () => traffic;
 
 async function loadTrafficNow(force = false) {
-  const dirs = state.roundTrip !== false ? ['hin', 'rueck'] : ['hin'];
+  const dirs = dirsNow();
   const info = dirs.map((d) => routeInfo(d));
   const routes = Object.fromEntries(dirs.map((d) => [d, displayRoute(d)]));
   const normals = Object.fromEntries(dirs.map((d) => [d, displayRoute(d, [])]));
@@ -313,7 +309,7 @@ export function startTrafficRefresh(wanted) {
   });
 }
 
-const isoDay = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null);
+const isoDay = (d) => (d ? toISODate(d) : null);
 
 /** Sperrungen, die unsere Strecke wirklich betreffen (jetzt oder in den nächsten 3 Tagen).
  *  passes: die aktuelle Route (ggf. mit Umleitung) führt hindurch. */

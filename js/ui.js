@@ -36,7 +36,16 @@ export const fmtL = (v) => `${num1.format(v || 0)} l`;
 export const joinNames = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} und ${xs.at(-1)}` : xs[0] || '');
 /** „1 ausgewählte Woche“, „3 ausgewählte Wochen“ */
 export const pickedWeeks = (n) => `${n} ausgewählte ${n === 1 ? 'Woche' : 'Wochen'}`;
-export const fmtPrice = (v) => (v > 0 ? `${v.toFixed(3).replace('.', ',')} €` : '–');
+/** 6.5 → „6,5“, ohne zu runden */
+export const comma = (v) => String(v).replace('.', ',');
+/** Zahl mit fester Zahl von Nachkommastellen: 6 → „6,0“. min = 0: Nullen am Ende weglassen. */
+export const dec = (v, max = 1, min = max) => Number(v || 0).toLocaleString('de-DE', { minimumFractionDigits: min, maximumFractionDigits: max });
+export const fmtPrice = (v) => (v > 0 ? `${comma(v.toFixed(3))} €` : '–');
+/** Erster Buchstabe groß */
+export const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+export const DIR = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
+export const VIA_TEXT = { cash: 'bar', paypal: 'per PayPal', bank: 'per Überweisung' };
 
 export function fmtDuration(sec) {
   const m = Math.round(sec / 60);
@@ -44,8 +53,9 @@ export function fmtDuration(sec) {
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
 }
 
-const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-const WD_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+export const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+export const WD_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+export const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
 export function fmtDate(iso, { weekday = false, long = false } = {}) {
   const [y, m, d] = iso.split('-').map(Number);

@@ -114,3 +114,12 @@ test('Geplante Fahrten in der Zukunft sind noch nicht fällig', () => {
   assert.equal(weeklyDebts(weeks, {}, true)[0].amount, 10);
   assert.equal(weeklyDebts(weeks, {}, true, '2026-09-27').length, 0);
 });
+
+test('Verlauf: An- und Abmelden steht als Satz da', async () => {
+  const { dayWords } = await import('../js/actions.js');
+  assert.equal(dayWords({ hin: false, rueck: false }), 'nicht dabei');
+  assert.equal(dayWords({ hin: true, rueck: true }), 'dabei');
+  assert.equal(dayWords({ hin: false, rueck: true }), 'nur bei der Rückfahrt dabei');
+  assert.equal(dayWords({ hin: false }), 'bei der Hinfahrt nicht dabei');
+  assert.equal(dayWords({ rueck: true }), 'bei der Rückfahrt dabei');
+});

@@ -27,6 +27,8 @@ export function section(title, content, { action, foot } = {}) {
     foot ? h('p', { class: 'sec-foot' }, foot) : null);
 }
 
+/** Symbol links in einer Zeile */
+export const lead = (ic) => icon(ic, { size: 24 });
 /** Gruppierte Liste (Zeilen untereinander in einer Karte). */
 export const list = (...rows) => h('div', { class: 'list' }, ...rows);
 
@@ -64,7 +66,7 @@ export function seg(options, value, onChange, { disabled = false } = {}) {
 export function btn(label, { kind = 'tinted', ic, onClick, href, small = false, full = false, disabled = false, cls = '' } = {}) {
   const props = { class: `btn ${kind} ${small ? 'small' : ''} ${full ? 'full' : ''} ${cls}`, disabled };
   const kids = [ic ? icon(ic, { size: small ? 20 : 22 }) : null, label];
-  return href ? h('a', { ...props, href, target: '_blank', rel: 'noopener' }, ...kids) : h('button', { ...props, type: 'button', onclick: onClick }, ...kids);
+  return href ? h('a', { ...props, href, target: '_blank', rel: 'noopener', onclick: onClick }, ...kids) : h('button', { ...props, type: 'button', onclick: onClick }, ...kids);
 }
 
 
@@ -143,7 +145,11 @@ export function openSheet(kind, args = {}) {
   current = { kind, args };
   renderSheet({ keepScroll: same, force: true });
   if (d && !d.open && current) d.showModal();
-  if (!same) d?.querySelector('[data-autofocus]')?.focus();
+  if (same) return;
+  // Ohne Eingabefeld auf den Titel, sonst bekommt der Zurück-Pfeil einen Rand, wenn sich die Seite ohne Tippen öffnet
+  const title = d?.querySelector('h1');
+  if (title) title.tabIndex = -1;
+  (d?.querySelector('[data-autofocus]') || title)?.focus();
 }
 
 /** Eine Seite zurück; war es die letzte, schließt sich alles. */

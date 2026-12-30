@@ -1,4 +1,4 @@
-// Adressfeld mit Vorschlägen (Photon) – für Ziel, Startadresse und Abholadressen.
+// Adressfeld mit Vorschlägen – für Ziel, Startadresse und Abholadressen.
 import { searchPlaces } from './api.js';
 import { h, debounce, toast } from './ui.js';
 import { icon } from './icons.js';
