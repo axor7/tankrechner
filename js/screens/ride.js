@@ -93,7 +93,7 @@ function dayText(date) {
 const when = (date) => cap(relWhen(date));
 
 /** Ein Satz, der sagt, was für mich gilt. */
-function sentence({ date, dir, dirs, mine, info, driver, inDay, inDir }) {
+function sentence({ date, dir, mine, info, driver, inDay, inDir }) {
   const riders = (info.riders[dir] || []).filter((p) => p !== driver);
   if (!inDay) {
     const abs = absenceOn(personById(mine), date);
@@ -233,7 +233,7 @@ export function renderRide(el, { wide = false, upright = false } = {}) {
   const inDir = mineIn.includes(dir);
   const share = tripResult(date, dir)?.result.shares[mine] || 0;
   const total = tripResult(date, dir)?.result.total || 0;
-  const text = sentence({ date, dir, dirs, mine, info, driver, inDay, inDir });
+  const text = sentence({ date, dir, mine, info, driver, inDay, inDir });
   const live = liveView(date, dir, mine);
   const stops = roadStops(date, dir, mine);
   const car = live?.stops ? liveTimes(date, live.stops, stops) : null;

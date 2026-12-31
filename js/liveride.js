@@ -6,7 +6,6 @@ import { inGroup, groupId, accountReady } from './account.js';
 import { watchRide } from './cloud.js';
 import { addDays } from './calc.js';
 import { me } from './actions.js';
-import { nameOf } from './plan.js';
 import { liveNative } from './platform.js';
 import { createDrive, rideOf, ON } from './drive.js';
 import { eventText, driverText, simulate } from './live.js';
