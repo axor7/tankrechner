@@ -59,12 +59,16 @@ export function fullStops(dir = 'hin', detours = activeDetours(state.detours, to
 }
 
 let routeBusy = false;
+let routeFailed = null; // { key, at }: hat gerade nicht geklappt, dann nicht bei jeder Änderung neu versuchen und melden
+const wholeRoute = () => dirsNow().map((dir) => routeKey(fullStops(dir))).join('|');
 /** Beste Abholreihenfolge berechnen (wenn keine von Hand festgelegt ist) und die ganze Route holen. Nur Admin. */
 export const refreshRoute = debounce(async (force = false) => {
   if (!isAdmin() || routeBusy) return;
   const persons = model().persons.filter(isActive);
   const driver = personById(state.defaultDriver);
   if (!driver?.address?.lat || !state.destination?.lat) return;
+  const again = routeFailed?.key === wholeRoute();
+  if (again && !force && Math.abs(Date.now() - routeFailed.at) < 60_000) return;
   routeBusy = true;
   const gen = dataGen(); // nach einem Gruppenwechsel nichts mehr schreiben
   document.body.classList.add('loading-route');
@@ -99,8 +103,12 @@ export const refreshRoute = debounce(async (force = false) => {
     if (state.roundTrip === false && state.returnRoute) update((s) => { s.returnRoute = null; });
     // Aus älteren Versionen: Routen mit zu vielen Kartenpunkten einmal verkleinern
     if (isBulky(state.route) || isBulky(state.returnRoute)) update((s) => { s.route = slimRoute(s.route); s.returnRoute = slimRoute(s.returnRoute); });
+    routeFailed = null;
   } catch (e) {
-    if (gen === dataGen()) { console.warn('Route:', e); toast('Die Strecke konnte gerade nicht berechnet werden.', 'error'); }
+    if (gen !== dataGen()) return;
+    console.warn('Route:', e);
+    routeFailed = { key: wholeRoute(), at: Date.now() };
+    if (force || !again) toast('Die Strecke konnte gerade nicht berechnet werden.', 'error'); // je Strecke einmal, nicht jede Minute
   } finally {
     routeBusy = false;
     document.body.classList.remove('loading-route');
@@ -248,6 +256,7 @@ export function clearSuggestions() { suggestions = null; rerender(); }
 /** Nach einem Gruppenwechsel: Zwischenstände der vorigen Gruppe verwerfen. */
 export function resetGroupCaches() {
   suggestions = null;
+  routeFailed = null;
   traffic = { hin: [], rueck: [], roads: [], at: 0, key: '', loading: false, ready: false, error: '' };
 }
 
@@ -305,6 +314,8 @@ export function startTrafficRefresh(wanted) {
   window.addEventListener('online', () => {
     for (const [key, e] of infos) if (e.error) infos.delete(key);
     if (traffic.error) traffic = { ...traffic, key: '', error: '' };
+    if (routeFailed) { routeFailed = { ...routeFailed, at: 0 }; refreshRoute(); }
+    if (orderFailed.size) { orderFailed.clear(); refreshDriverOrders(); }
     tick();
   });
 }
