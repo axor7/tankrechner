@@ -1,6 +1,6 @@
 // Standort beim Fahren: einmal zustimmen (am Steuer) und das Auto auf der Karte (als Mitfahrer).
 /* global L */
-import { h, icon, btn, sheet, registerSheet, openSheet, backSheet, closeSheet, dot, list, banner, toast, initials, personColor } from '../kit.js';
+import { h, icon, btn, sheet, registerSheet, openSheet, backSheet, closeSheet, dot, banner, toast, initials, personColor } from '../kit.js';
 import { me } from '../actions.js';
 import { locate, makeLine, clockOf } from '../live.js';
 import { consent, setConsent, goesAlone, alwaysLabel, askPhone, startSharing, startDemo, stopDemo, demoView, liveTest, liveNow, setLiveHooks } from '../liveride.js';

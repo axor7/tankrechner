@@ -19,6 +19,8 @@ import { renderMoney } from './screens/money.js';
 import { renderGroup } from './screens/group.js';
 import { renderRoute, routeTop, setRouteHooks, pickingVia, addGroupWaypoint, moveGroupWaypoint } from './screens/route.js';
 import { currentFlow, renderFlow } from './screens/start.js';
+import './screens/settings.js';
+import './screens/membership.js';
 import './screens/enter.js';
 import './screens/day.js';
 import './screens/costs.js';
