@@ -216,7 +216,9 @@ registerSheet('fuel', () => {
           title: st.brand || st.name, sub: `${st.address}${st.isOpen ? '' : ', geschlossen'}`, value: fmtPrice(st[fuel]),
           trail: st.id === state.price.stationId ? icon('check', { size: 24 }) : null, chevron: false, onClick: () => stationSelected(st.id),
         })))) : null,
-        stations.length ? note(`Am günstigsten ist es meist zwischen ${best.start} und ${best.end} Uhr. Preise: tankerkoenig.de (CC BY 4.0)`) : null,
+        stations.length ? note(`${best.measured
+          ? `Nach den bisher geladenen Preisen ist es meist zwischen ${best.start} und ${best.end} Uhr am günstigsten.`
+          : `Früher war es meist zwischen ${best.start} und ${best.end} Uhr am günstigsten. Ob das mit den neuen Regeln ab Januar 2027 wieder so ist, zeigt sich erst.`} Preise: tankerkoenig.de (CC BY 4.0)`) : null,
       ] : null,
     ],
   });
