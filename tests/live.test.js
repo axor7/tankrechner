@@ -78,6 +78,20 @@ test('Standort geht nur an die Person, die in den nächsten 10 Minuten abgeholt 
   assert.ok(!log.some((x) => x.to === 'max'));
 });
 
+test('Schwankt die Ankunft um die 10 Minuten, bleibt das Auto auf der Karte, erst nach langem Stau geht es wieder weg', () => {
+  const wobble = (m) => (m < 10 ? m : m < 14 ? 10 + (Math.round(m * 6) % 2 ? 0.3 : -0.3) : m - 4);
+  const log = drive(createTracker(trip(), T0), wobble, { until: 23 }).filter((x) => x.to === 'anna');
+  const first = log.findIndex((x) => x.state.visible);
+  assert.ok(first > 0 && log.slice(first).every((x) => x.state.visible && x.pos), 'verschwindet zwischendurch');
+  assert.equal(log.filter((x) => x.event === 'soon').length, 1);
+
+  const t = createTracker(trip(), T0);
+  drive(t, (m) => m, { until: 10.5 });
+  assert.deepEqual(t.driverState(T0 + 10.5 * MIN).seenBy, ['anna']);
+  drive(t, () => 3, { from: 11, until: 11.5 }); // Umweg: noch 17 Minuten
+  assert.deepEqual(t.driverState(T0 + 11.5 * MIN).seenBy, []);
+});
+
 test('Jede Mitteilung kommt genau einmal: losgefahren, dann in 10 Minuten da, zusammen mit der Karte', () => {
   const log = drive(createTracker(trip(), T0), steady);
   for (const who of ['anna', 'ben']) assert.deepEqual(log.filter((x) => x.to === who && x.event).map((x) => x.event), ['started', 'soon']);

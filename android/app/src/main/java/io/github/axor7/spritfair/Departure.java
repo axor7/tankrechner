@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import com.google.android.gms.common.ConnectionResult;
+import com.google.android.gms.common.GoogleApiAvailability;
 import com.google.android.gms.location.Geofence;
 import com.google.android.gms.location.GeofencingEvent;
 import com.google.android.gms.location.GeofencingRequest;
@@ -28,9 +30,19 @@ public class Departure extends BroadcastReceiver {
     private static final long AROUND = 60 * Outlook.MINUTE; // so lange vor und nach der geplanten Abfahrt
     private static final long AGAIN = 10 * Outlook.MINUTE; // so bald noch einmal, wenn Android gerade nicht achtgeben kann
 
+    /** Das Verlassen von zu Hause melden nur die Google-Play-Dienste. Fehlen sie oder sind sie aus, bleibt „Losfahren“ zum Tippen. */
+    static boolean services(Context context) {
+        return GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS;
+    }
+
+    /** Kann dieses Handy das melden? Nein auch, wenn die „Standortgenauigkeit“ von Google aus ist, das zeigt sich erst beim Versuch. */
+    static boolean supported(Context context) {
+        return services(context) && !Outlook.prefs(context).getBoolean("refused", false);
+    }
+
     /** Geht es ohne Tippen? */
     static boolean possible(Context context) {
-        return permitted(context) && LocationShareService.problem(context) == null;
+        return permitted(context) && supported(context) && LocationShareService.problem(context) == null;
     }
 
     private static boolean permitted(Context context) {
@@ -56,10 +68,11 @@ public class Departure extends BroadcastReceiver {
         long from = ride == null ? 0 : ride.optLong("start") - AROUND;
         SharedPreferences prefs = Outlook.prefs(context);
         if (ride == null || now < from) {
-            if (prefs.contains("fence")) LocationServices.getGeofencingClient(context).removeGeofences(intent(context));
+            if (prefs.contains("fence") && services(context)) LocationServices.getGeofencingClient(context).removeGeofences(intent(context));
             forget(context);
             return ride == null ? 0 : Math.max(now + Outlook.MINUTE, Timetable.before(now, from));
         }
+        if (!services(context)) return now + AGAIN; // sonst zeigt Google dazu eine eigene Mitteilung, in unserem Namen
         long until = ride.optLong("start") + AROUND;
         JSONObject home = ride.optJSONObject("home");
         String key = ride.optString("id") + home + until;
@@ -73,9 +86,23 @@ public class Departure extends BroadcastReceiver {
         // Kein Auslöser beim Anmelden: Wer woanders übernachtet hat, ist nicht gerade losgefahren
         LocationServices.getGeofencingClient(context)
             .addGeofences(new GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(fence).build(), intent(context))
-            .addOnSuccessListener((done) -> prefs.edit().putString("fence", key).apply())
-            .addOnFailureListener((e) -> Timetable.wake(context, Timetable.DEPARTURE, System.currentTimeMillis() + AGAIN)); // Standort ist gerade aus
+            .addOnSuccessListener((done) -> prefs.edit().putString("fence", key).remove("refused").apply())
+            .addOnFailureListener((e) -> refused(context, ride, System.currentTimeMillis()));
         return until;
+    }
+
+    /** Google gibt nicht acht: Standort oder „Standortgenauigkeit“ ist aus. Bald wieder versuchen und zur geplanten Abfahrt einmal fragen. */
+    private static void refused(Context context, JSONObject ride, long now) {
+        SharedPreferences prefs = Outlook.prefs(context);
+        String id = ride.optString("id");
+        long start = ride.optLong("start");
+        boolean asks = LocationShareService.problem(context) == null;
+        if (asks) prefs.edit().putBoolean("refused", true).apply();
+        if (asks && now >= start && !LocationShareService.isRunning() && !id.equals(prefs.getString("asked", ""))) {
+            prefs.edit().putString("asked", id).apply();
+            RideNotice.offer(context, ride, now);
+        }
+        Timetable.wake(context, Timetable.DEPARTURE, now < start ? Math.min(now + AGAIN, start) : now + AGAIN);
     }
 
     /** Nach einem Neustart oder Update hat Android die Anmeldung vergessen. */

@@ -19,7 +19,7 @@ import org.json.JSONObject;
 /**
  * Verbindet js/liveride.js mit dem Standort-Dienst.
  * - state(): { problem, auto, always, view } – was fehlt noch (siehe LocationShareService.problem), geht es ohne Tippen, wie heißt
- *   „Immer zulassen“ auf diesem Handy, was wird gerade geteilt
+ *   „Immer zulassen“ auf diesem Handy (null: ohne Tippen geht es hier nicht), was wird gerade geteilt
  * - ask({ always }): fragt nach Standort und Mitteilungen, mit always nach „Immer zulassen“. Antwortet wie state
  * - allow({ on }): hat zugestimmt (oder nicht mehr)
  * - start({ date }), stop()
@@ -47,7 +47,8 @@ public class LiveRidePlugin extends Plugin implements LocationShareService.Liste
 
     @PluginMethod
     public void allow(PluginCall call) {
-        Outlook.prefs(getContext()).edit().putBoolean("share", call.getBoolean("on", false)).apply();
+        boolean on = call.getBoolean("on", false);
+        if (on != allowed(getContext())) Outlook.prefs(getContext()).edit().putBoolean("share", on).remove("refused").apply(); // neu zugestimmt: noch einmal versuchen (Departure)
         Timetable.planDeparture(getContext());
         call.resolve();
     }
@@ -55,13 +56,14 @@ public class LiveRidePlugin extends Plugin implements LocationShareService.Liste
     @PluginMethod
     public void state(PluginCall call) {
         boolean asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R; // davor fragt Android in einem Fenster und ohne diese Seite
+        Object always = asks ? getContext().getPackageManager().getBackgroundPermissionOptionLabel().toString() : "Immer zulassen";
         String problem = LocationShareService.problem(getContext());
         JSONObject view = LocationShareService.view();
         call.resolve(
             new JSObject()
                 .put("problem", problem == null ? JSObject.NULL : problem)
                 .put("auto", Departure.possible(getContext()))
-                .put("always", asks ? getContext().getPackageManager().getBackgroundPermissionOptionLabel().toString() : "Immer zulassen")
+                .put("always", Departure.supported(getContext()) ? always : JSObject.NULL)
                 .put("view", view == null ? JSObject.NULL : view)
         );
     }

@@ -1,11 +1,13 @@
 // Tippt die Test-APK auf einem laufenden Emulator durch und legt Bildschirmfotos ab: node smoke.mjs <apk> <ordner> [widgets | standort]
 // widgets: nur Widgets und Mitteilungen prüfen · standort: nur den Standort beim Fahren, braucht eine APK mit LIVE=1
 // Ohne Hardware-Beschleunigung ist das virtuelle Handy viel langsamer. Dann wartet SLOW=6 sechsmal so lange auf jede Antwort.
+// PICK='Zustimmen|Beenden' prüft nur, was so heißt.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const [apk, out, only] = process.argv.slice(2);
 const SLOW = +process.env.SLOW || 1;
+const PICK = process.env.PICK && new RegExp(process.env.PICK);
 const PKG = 'io.github.axor7.spritfair';
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 64e6 }).toString().trim();
 const sh = (cmd) => adb('shell', cmd);
@@ -35,7 +37,7 @@ async function connect(driving = false) {
     adb('forward', 'tcp:9222', `localabstract:webview_devtools_remote_${sh(`pidof ${PKG}`)}`);
     const page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find((x) => x.type === 'page' && x.url.includes('/fahrt.html') === driving);
     ws = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
+    await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; setTimeout(() => no(new Error('keine Verbindung')), 15_000); });
     ws.onmessage = (m) => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d); };
     return true;
   }, 60_000);
@@ -55,7 +57,8 @@ const painted = () => until('gezeichnet', async () => { const t = await js(`perf
 const back = async () => { sh('input keyevent 4'); await sleep(900); };
 /** Mitte eines Knopfs außerhalb der App, oder null. */
 const node = (re) => {
-  sh('uiautomator dump /sdcard/ui.xml'); const found = sh('cat /sdcard/ui.xml').match(/<node [^>]*>/g).find((n) => re.test(n)); if (!found) return null;
+  for (let i = 0; ; i++) { try { sh('uiautomator dump /sdcard/ui.xml'); break; } catch (e) { if (i > 5) throw e; } } // solange sich etwas bewegt, gibt Android hier auf
+  const found = sh('cat /sdcard/ui.xml').match(/<node [^>]*>/g).find((n) => re.test(n)); if (!found) return null;
   const [x1, y1, x2, y2] = found.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number); return `${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`;
 };
 const tapNode = (re) => { const at = node(re); if (at) sh(`input tap ${at}`); return !!at; };
@@ -71,6 +74,7 @@ let failed = 0;
 let part = 'app';
 async function check(name, fn, always = false) {
   if (!always && (part === 'aus' || (only && only !== part))) return;
+  if (PICK && !PICK.test(name)) return;
   await closeForeignErrors();
   try { const r = await fn(); console.log(`ok    ${name}${r === undefined || r === true ? '' : `: ${r}`}`); } catch (e) { failed++; console.log(`FEHLT ${name}: ${e.message}`); try { await shot(`fehler-${failed}`); console.log(`      ${focus()}`); } catch { /* egal */ } }
 }
@@ -187,7 +191,7 @@ await check('Countdown vor der Abfahrt', async () => {
   const n = await titled(/^Um \d\d:\d\d Uhr fährst du los$/); await shade('20-countdown'); sh('cmd statusbar collapse'); await sleep(2500); await shot('19-oben'); await shade(); return `${say(n)}, ${wake} Wecker`;
 });
 await check('Losfahren öffnet die Navigation, danach der nächste Halt', async () => {
-  await press('Losfahren'); const n = await titled(/^Um \d\d:\d\d Uhr bei Anna$/);
+  await press('Losfahren'); const n = await titled(/^Um \d\d:\d\d Uhr bei \p{L}+$/u);
   const f = await until('Navigation', () => { const x = focus(); return !/NotificationShade|launcher|=null/i.test(x) && !x.includes(PKG) && x; }, 20_000);
   await sleep(1500); await shot('21-navigation'); await home(); await shot('22-oben'); await shade('23-unterwegs'); return `${say(n)} → ${f.split(' ').pop()}`;
 });
@@ -231,7 +235,7 @@ await check('Zustimmen, losfahren, Navigation kommt nach vorn', async () => {
   await shot('32-noch-ein-schritt'); await click('Weiter'); await until('Einstellungen', () => /permission/i.test(focus())); await sleep(1000);
   if (!tapNode(/text="(Allow all the time|Immer zulassen)"/)) throw new Error('„Immer zulassen“ steht nicht auf der Seite'); await sleep(800); await shot('32-immer-zulassen'); await back();
   await until('Dienst', sharing, 20_000);
-  const f = await outside(); const n = await titled(/^Um \d\d:\d\d Uhr bei Anna$/); if (!/erst geteilt, wenn du unterwegs bist/.test(n.text)) throw new Error(n.text);
+  const f = await outside(); const n = await titled(/^Um \d\d:\d\d Uhr bei \p{L}+$/u); if (!/erst geteilt, wenn du unterwegs bist/.test(n.text)) throw new Error(n.text);
   await sleep(1500); await shot('33-navigation'); await shade('34-bereit'); sh('cmd statusbar collapse'); return `${say(n)} → ${f}`;
 });
 // Android hält die Seite nach 5 Minuten im Hintergrund an, deshalb länger
