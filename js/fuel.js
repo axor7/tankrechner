@@ -3,7 +3,7 @@
 import { state, update, rerender, personById } from './state.js';
 import { FUELS } from './calc.js';
 import { fetchStations, fetchPrices, samplePoints, distanceToRoute } from './api.js';
-import { TYPICAL_CURVE, bestWindow, profileFromObservations, blendProfile } from './fueltimes.js';
+import { bestTime } from './fueltimes.js';
 import { toast } from './ui.js';
 import { dataReady } from './account.js';
 import { same } from './merge.js';
@@ -116,10 +116,5 @@ export function startAutoRefresh() {
   document.addEventListener('account-changed', refreshPrices); // sobald die Daten der Gruppe da sind
 }
 
-/** Wann ist Tanken meist am günstigsten? → { start, end } (Stunden) – eigene Messungen, sonst typischer Verlauf. */
-export function bestFuelTime() {
-  const fuel = liveFuel();
-  const own = fuel ? profileFromObservations(state.observations || [], fuel) : { count: 0, hoursCovered: 0 };
-  const curve = own.count >= 12 && own.hoursCovered >= 6 ? blendProfile(own.curve) : TYPICAL_CURVE;
-  return bestWindow(curve, 2);
-}
+/** Beste Tankzeit für den Kraftstoff der Gruppe, siehe bestTime(). */
+export const bestFuelTime = () => bestTime(state.observations || [], liveFuel());
