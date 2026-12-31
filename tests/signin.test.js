@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { googleStart, googleReturn } from '../js/signin.js';
+import { googleStart, googleReturn, googleInApp } from '../js/signin.js';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
 const page = { origin: 'https://example.org', pathname: '/app/index.html' };
@@ -40,4 +40,15 @@ test('Google: Abbrechen ist kein Fehler, andere Adressen gehen es nichts an', as
   const { storage, state } = await start();
   assert.deepEqual(googleReturn(`#error=access_denied&state=${state}`, { storage, now: 2000 }), { cancelled: true });
   for (const hash of ['', '#join=ABC234', '#access_token=x&refresh_token=y&type=recovery', '#error_code=otp_expired&error_description=x']) assert.equal(googleReturn(hash, { storage }), null);
+});
+
+test('Google in der App: das Handy bekommt nur die Prüfsumme der nonce, Abbrechen ist kein Fehler', async () => {
+  let asked;
+  const token = idToken({ given_name: 'Jörg' });
+  const back = await googleInApp({ signIn: async (options) => { asked = options; return { token }; } }, 'kennung');
+  assert.equal(asked.clientId, 'kennung');
+  assert.deepEqual({ token: back.token, firstName: back.firstName }, { token, firstName: 'Jörg' });
+  assert.equal(createHash('sha256').update(back.nonce).digest('hex'), asked.nonce);
+  assert.equal(await googleInApp({ signIn: async () => ({}) }), null);
+  await assert.rejects(googleInApp({ signIn: async () => { throw new Error('kein Google-Konto'); } }), /kein Google-Konto/);
 });

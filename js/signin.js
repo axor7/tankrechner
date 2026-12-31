@@ -32,6 +32,13 @@ export async function googleStart({ clientId = GOOGLE_CLIENT_ID, page = location
   })}`;
 }
 
+/** In der Android-App: Das Handy zeigt seine Google-Konten selbst (native = googleNative()). → { token, nonce, firstName } oder null (abgebrochen) */
+export async function googleInApp(native, clientId = GOOGLE_CLIENT_ID) {
+  const nonce = random();
+  const { token } = await native.signIn({ clientId, nonce: await sha256(nonce) });
+  return token ? { token, nonce, firstName: firstName(token) } : null;
+}
+
 /** Vorname aus dem Ausweis (geprüft wird er von Supabase, hier geht es nur um die Anrede). */
 function firstName(token) {
   try {

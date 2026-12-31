@@ -10,13 +10,13 @@
 import { state, update, sharedData, applyRemote, onChange, COLORS, defaultState, setProfiles, setServerCopy, serverCopyOf, personById, newDataGen, todayIso } from './state.js';
 import * as cloud from './cloud.js';
 import { NO_NET } from './cloud.js';
-import { googleStart, googleReturn } from './signin.js';
+import { googleStart, googleReturn, googleInApp } from './signin.js';
 import { rejoined } from './model.js';
 import { createSync, profilesToLoad } from './sync.js';
 import { same } from './merge.js';
 import { toast, debounce } from './ui.js';
 import { forgetRoutes } from './api.js';
-import { publicUrl } from './platform.js';
+import { publicUrl, googleNative } from './platform.js';
 
 const META_KEY = 'tankrechner:cloud';
 const BACKUP_KEY = 'tankrechner:local-backup';
@@ -666,7 +666,7 @@ let options = null;
 /** Welche Wege gibt es außer E-Mail und Passwort? → { guest, google }. Leer, bis der Server geantwortet hat. */
 export function signInWays() {
   options ??= cloud.signInOptions()
-    .then((o) => { options = { guest: o.guest, google: o.google && !globalThis.nativeApp }; changed(); }) // in der App fehlt noch der Rückweg von Google
+    .then((o) => { options = { guest: o.guest, google: o.google }; changed(); })
     .catch(() => { options = null; }); // ohne Netz: beim nächsten Mal
   return options;
 }
@@ -705,8 +705,15 @@ export async function continueAsGuest() {
   }
 }
 
-/** Zur Anmeldeseite von Google. Zurück geht es in initAccount(). */
-export async function goToGoogle() { location.assign(await googleStart()); }
+/** Webseite: zur Anmeldeseite von Google, zurück geht es in initAccount(). App: Das Handy fragt nach dem Konto. */
+export async function goToGoogle() {
+  const native = googleNative();
+  if (!native) { location.assign(await googleStart()); return; }
+  const google = await googleInApp(native);
+  if (!google) return; // abgebrochen
+  await finishGoogle(google);
+  changed();
+}
 
 const keepSeat = (what) => `${what} gibt es schon ein Konto bei Spritfair. Melde dich anders an, dann bleibt dein Platz hier erhalten.`;
 
@@ -733,6 +740,7 @@ export async function signOut({ deleted = false } = {}) {
   document.dispatchEvent(new CustomEvent('signing-out', { detail: last }));
   await Promise.allSettled(last);
   await cloud.signOut();
+  googleNative()?.forget().catch(() => {}); // beim nächsten Mal wieder nach dem Konto fragen
   forgetRoutes();
   user = null;
   groups = [];
@@ -753,7 +761,7 @@ export function cancelRecovery() { recovering = false; changed(); }
 
 // ---------- Start ----------
 
-/** Zurück von Google: anmelden oder, wenn schon jemand angemeldet ist, Google mit diesem Konto verbinden. */
+/** Ausweis von Google da: anmelden oder, wenn schon jemand angemeldet ist, Google mit diesem Konto verbinden. */
 async function finishGoogle({ token, nonce, firstName }) {
   const taken = (e) => isGuest() && ['email_exists', 'identity_already_exists'].includes(e.code);
   user = cloud.storedUser();

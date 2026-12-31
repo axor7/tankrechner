@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LiveRidePlugin.class);
         registerPlugin(GlancePlugin.class);
         registerPlugin(PushPlugin.class);
+        registerPlugin(GooglePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Kein weißes Aufblitzen im Dunkelmodus, bis die Seite gezeichnet ist

@@ -10,6 +10,7 @@ const Look = registerPlugin('Look'); // …/LookPlugin.java
 const LiveRide = registerPlugin('LiveRide'); // …/LiveRidePlugin.java
 const Glance = registerPlugin('Glance'); // …/GlancePlugin.java
 const Push = registerPlugin('Push'); // …/PushPlugin.java
+const Google = registerPlugin('Google'); // …/GooglePlugin.java
 
 Look.addListener('night', ({ night }) => { window.systemDark = night; window.applyTheme(); }); // js/theme.js
 
@@ -35,6 +36,8 @@ window.nativeApp = {
   },
   // Mitteilungen bei geschlossener App (js/push.js), alle → { possible, on, allowed, fid, key }
   push: { state: () => Push.state(), on: () => Push.on(), off: () => Push.off() },
+  // Anmelden mit Google (js/signin.js): signIn → { token }, ohne token abgebrochen
+  google: { signIn: (options) => Google.signIn(options), forget: () => Google.forget() },
   glance: {
     set: (outlook) => Glance.set({ outlook }), // JSON aus js/glance.js
     // state, remind: → { minutes, allowed, live: 'on' | 'off' | 'none', canAdd }
