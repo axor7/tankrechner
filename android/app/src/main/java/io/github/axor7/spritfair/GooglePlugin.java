@@ -84,7 +84,7 @@ public class GooglePlugin extends Plugin {
     }
 
     private static String reason(GetCredentialException e) {
-        if (e instanceof NoCredentialException) return "Auf diesem Handy ist kein Google-Konto angemeldet. Füge eins in den Einstellungen hinzu oder nimm E-Mail und Passwort.";
+        if (e instanceof NoCredentialException) return "Google findet auf diesem Handy kein Konto. Füge eins in den Einstellungen hinzu oder nimm E-Mail und Passwort.";
         if (e instanceof GetCredentialProviderConfigurationException || e instanceof GetCredentialUnsupportedException) return "Auf diesem Handy fehlen die Google-Dienste, oder sie sind zu alt. Nimm bitte E-Mail und Passwort.";
         return "Die Anmeldung mit Google hat nicht geklappt. Bitte versuche es noch einmal.";
     }
