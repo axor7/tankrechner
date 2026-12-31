@@ -141,7 +141,14 @@ const notice = () => {
 };
 const titled = (re) => until(`Mitteilung ${re}`, () => { const n = notice(); if (!n || !re.test(n.title)) throw new Error(n ? n.title : 'keine'); return n; }, 20_000);
 const shade = async (name) => { sh('cmd statusbar expand-notifications'); await sleep(2000 * Math.min(SLOW, 4)); if (name) await shot(name); };
-const press = (text) => until(text, async () => { if (await tapStill(new RegExp(`text="${text}"`, 'i'))) return true; tapNode(/content-desc="Expand"/); await sleep(800); return false; }, 15_000);
+/** Nur unsere Mitteilung aufklappen. Aufgeklappte andere schieben sie sonst aus dem Bild. */
+const unfold = () => {
+  sh('uiautomator dump /sdcard/ui.xml'); const box = (n) => n.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number);
+  const all = sh('cat /sdcard/ui.xml').match(/<node [^>]*>/g); const title = all.find((n) => /text="(Um \d\d:\d\d Uhr |Fährst du gerade los)/.test(n)); if (!title) return;
+  const [, top, , bottom] = box(title); const at = all.filter((n) => /content-desc="Expand"/.test(n)).map(box).find(([, y1, , y2]) => y1 < bottom && y2 > top);
+  if (at) sh(`input tap ${(at[0] + at[2]) >> 1} ${(at[1] + at[3]) >> 1}`);
+};
+const press = (text) => until(text, async () => { if (await tapStill(new RegExp(`text="${text}"`, 'i'))) return true; unfold(); await sleep(800); return false; }, 15_000);
 const say = (n) => `${n.title} | ${n.text}${n.live ? ' | live' : ''}`;
 
 await check('Widgets hinzufügen', async () => {
@@ -181,7 +188,7 @@ await check('Countdown vor der Abfahrt', async () => {
 });
 await check('Losfahren öffnet die Navigation, danach der nächste Halt', async () => {
   await press('Losfahren'); const n = await titled(/^Um \d\d:\d\d Uhr bei Anna$/);
-  const f = await until('Navigation', () => { const x = focus(); return !/NotificationShade|launcher/i.test(x) && !x.includes(PKG) && x; }, 20_000);
+  const f = await until('Navigation', () => { const x = focus(); return !/NotificationShade|launcher|=null/i.test(x) && !x.includes(PKG) && x; }, 20_000);
   await sleep(1500); await shot('21-navigation'); await home(); await shot('22-oben'); await shade('23-unterwegs'); return `${say(n)} → ${f.split(' ').pop()}`;
 });
 await check('Halt abhaken, dann beenden', async () => {
@@ -202,7 +209,7 @@ if (!only || only === part) { sh('settings put global auto_time 1'); await front
 part = await js('!!window.nativeApp.live?.test') ? 'standort' : 'aus';
 if (only === 'standort' && part !== only) { console.log('FEHLT Die APK ist ohne LIVE=1 gebaut'); failed++; }
 const sharing = () => { const s = sh(`dumpsys activity services ${PKG}`); return s.includes('LocationShareService') && s.includes('isForeground=true'); };
-const outside = () => until('Navigation', () => { const x = focus(); return !/NotificationShade|launcher|permission/i.test(x) && !x.includes(PKG) && x.split(' ').pop(); }, 20_000);
+const outside = () => until('Navigation', () => { const x = focus(); return !/NotificationShade|launcher|permission|=null/i.test(x) && !x.includes(PKG) && x.split(' ').pop(); }, 20_000);
 /** Uhr auf 20 Minuten vor die nächste Hinfahrt stellen, Auto vor die Haustür. Gibt die Strecke zurück: Minuten seit der Abfahrt → Ort. */
 async function nextDrive() {
   sh('settings put global auto_time 0'); try { adb('root'); await sleep(3000); adb('wait-for-device'); } catch { /* geht auch ohne */ }
