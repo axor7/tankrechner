@@ -2,10 +2,10 @@
 
 /**
  * Typischer Preisaufschlag je Stunde (Cent/Liter über dem Tagestief).
- * Näherung an den in Deutschland seit Jahren beobachteten Tagesverlauf
- * (u. a. Auswertungen von ADAC und Markttransparenzstelle): Spitze am frühen
- * Morgen, mehrere Preissprünge über den Tag, Tief am Abend (ca. 19–22 Uhr).
- * Keine Messwerte, sondern ein Richtwert!
+ * Näherung an den Tagesverlauf in Deutschland bis März 2026 (u. a. Auswertungen von ADAC und
+ * Markttransparenzstelle): Spitze am frühen Morgen, mehrere Preissprünge über den Tag, Tief am Abend.
+ * Von April bis Dezember 2026 durften die Preise nur um 12 Uhr steigen, das Tief lag kurz davor.
+ * Für die Regeln ab Januar 2027 gibt es noch keine Auswertung. Keine Messwerte, sondern ein Richtwert!
  */
 export const TYPICAL_CURVE = [
   9, 10, 10, 11, 11, 12, 13, 14, // 0–7 Uhr
@@ -58,4 +58,24 @@ export function profileFromObservations(obs, fuel) {
 /** Füllt Lücken im Profil mit der typischen Kurve (verschoben aufs gleiche Niveau). */
 export function blendProfile(own, typical = TYPICAL_CURVE) {
   return typical.map((t, h) => (own[h] == null ? t : own[h]));
+}
+
+/**
+ * Der erste volle Tag mit den heutigen Regeln: Die 12-Uhr-Regel endete am 31.12.2026, der Höchstpreis gilt
+ * seit dem 06.01.2027, 12 Uhr. Ältere Messungen zeigen einen anderen Tagesverlauf und zählen nicht mehr.
+ */
+const RULES_SINCE = Date.parse('2027-01-07T00:00:00+01:00');
+
+/**
+ * Wann ist Tanken am günstigsten? → { start, end, measured } (Stunden).
+ * measured: aus eigenen Messungen. Sonst ist es der typische Verlauf von früher.
+ */
+export function bestTime(obs, fuel) {
+  const own = profileFromObservations(obs.filter((o) => o.t >= RULES_SINCE), fuel);
+  if (own.count >= 12 && own.hoursCovered >= 6) {
+    const { start, end } = bestWindow(blendProfile(own.curve));
+    if (own.curve[start] != null && own.curve[(start + 1) % 24] != null) return { start, end, measured: true };
+  }
+  const { start, end } = bestWindow(TYPICAL_CURVE);
+  return { start, end, measured: false };
 }

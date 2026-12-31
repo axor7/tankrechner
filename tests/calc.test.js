@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { legCost, calcTrip, aggregate, settle, directedLegs, isoWeek, mondayOf, weekDates, addDays, singleTripCost } from '../js/calc.js';
-import { bestWindow, profileFromObservations, TYPICAL_CURVE } from '../js/fueltimes.js';
+import { bestTime, bestWindow, profileFromObservations, TYPICAL_CURVE } from '../js/fueltimes.js';
 
 const snap = {
   legs: [{ from: 'A', to: 'S', km: 20 }, { from: 'S', to: 'B', km: 80 }],
@@ -117,6 +117,21 @@ test('Eigene Messungen → Stundenprofil', () => {
   close(p.curve[7], 10);
   close(p.curve[20], 0);
   assert.equal(p.curve[12], null);
+});
+
+test('Beste Tankzeit: Messungen aus der Zeit der 12-Uhr-Regel zählen nicht mehr', () => {
+  // Zwei Tage lang mehrmals gemessen, am günstigsten um 10 und 11 Uhr
+  const measured = (year, month, first) => [first, first + 1].flatMap((d) => [6, 8, 10, 11, 13, 15, 17, 19, 20].map((h) => (
+    { t: new Date(year, month, d, h).getTime(), sid: 'x', fuel: 'e10', price: h === 10 || h === 11 ? 1.7 : 1.85 })));
+  const typical = { start: 19, end: 21, measured: false };
+  assert.deepEqual(bestTime([], 'e10'), typical);
+  assert.deepEqual(bestTime([], null), typical);
+  assert.deepEqual(bestTime(measured(2026, 10, 10), 'e10'), typical);
+  assert.deepEqual(bestTime(measured(2027, 0, 5), 'e10'), typical); // nur ein voller Tag mit den neuen Regeln
+  assert.deepEqual(bestTime(measured(2027, 0, 11), 'e10'), { start: 10, end: 12, measured: true });
+  // Abends nie nachgesehen: Das Abendtief ist dann keine eigene Messung
+  const noEvening = measured(2027, 0, 11).filter((o) => new Date(o.t).getHours() < 19).map((o) => ({ ...o, price: o.price + new Date(o.t).getHours() / 100 }));
+  assert.equal(bestTime(noEvening, 'e10').measured, false);
 });
 
 test('Zusatzkosten (ct/km) werden pro Teilstrecke wie Sprit aufgeteilt', () => {

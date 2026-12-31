@@ -227,7 +227,9 @@ js/screens/ride.js    Fahrt: nächste Fahrt als Straße, Hinweise, Losfahren, Bi
 js/screens/live.js    Standort beim Fahren: zustimmen, Karte mit dem Auto
 js/screens/week.js    Woche: Kreise je Person und Tag
 js/screens/money.js   Kasse: Betrag, Spuren, bezahlen, bestätigen, Verlauf
-js/screens/group.js   Gruppe: Karte, Mitfahrer, Einstellungen, Rechte, Einladen, Verlauf, Daten und Infos
+js/screens/group.js   Gruppe: Karte, Mitfahrer, das Wichtigste
+js/screens/settings.js Einstellungen: Wer fährt, Uhrzeiten, freie Tage, Spritpreis, Autos, Aufteilung, Aussehen, Daten und Infos
+js/screens/membership.js Gruppen wechseln, verlassen, löschen, gemeinsam nutzen; Rechte, Verlauf, Konto
 js/screens/phone.js   Nur in der App: Erinnerung vor der Fahrt, Widgets hinzufügen
 js/screens/enter.js   Plus: Ich kann nicht, Extrafahrt, Geld bekommen
 js/screens/day.js     Ein Tag: wer fährt mit, Karte, Weg für diese Fahrt; Rhythmus und Abwesenheit
