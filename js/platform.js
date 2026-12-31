@@ -49,3 +49,6 @@ export const liveNative = () => app()?.live || null;
 
 /** Mitteilungen bei geschlossener App: { state, on, off } – Website: null. */
 export const pushNative = () => app()?.push || null;
+
+/** Google-Konten des Handys: { signIn, forget } – Website: null, dort geht es über die Anmeldeseite von Google. */
+export const googleNative = () => app()?.google || null;
