@@ -52,7 +52,7 @@ export function setConsent(pid, yes) {
 
 /** Teilt dieses Handy von selbst, sobald ich an einem Fahrtag zu Hause wegfahre? */
 export const goesAlone = () => phone.auto && consent(me()) === true;
-/** So heißt „Immer zulassen“ in den Einstellungen dieses Handys. */
+/** So heißt „Immer zulassen“ in den Einstellungen dieses Handys. null: Ohne Google-Play-Dienste geht es nur mit Tippen. */
 export const alwaysLabel = () => phone.always;
 
 const took = (next) => { phone = next; if (next.view) own = next.view; onChange(); return next; };

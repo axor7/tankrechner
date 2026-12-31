@@ -8,6 +8,7 @@
 import { joinNames } from './ui.js';
 
 export const VISIBLE_MIN = 10; // so lange vor der Abholung ist das Auto auf der Karte zu sehen, und es kommt „in 10 Minuten da“
+const KEEP_MIN = 15; // im Stau: Wer das Auto schon sieht, verliert es erst wieder, wenn es noch länger als das dauert
 
 const MIN = 60_000;
 const LEFT_HOME = 150; // m von der Haustür und …
@@ -155,7 +156,8 @@ export function createTracker(trip, startedAt) {
     list.slice(1).forEach((s, k) => { at += (STOP_MIN + line.stopMin[s.i] - line.stopMin[list[k].i]) * MIN; s.etaAt = at; });
   }
 
-  const sees = (s, now) => phase === 'driving' && !s.done && (s.arrived || s.etaAt - now <= VISIBLE_MIN * MIN);
+  // Merkt sich, wer schon zusieht: Schwankt die Ankunft um die 10 Minuten, würde das Auto sonst auf der Karte kommen und gehen
+  const sees = (s, now) => { s.seen = phase === 'driving' && !s.done && (s.arrived || s.etaAt - now <= (s.seen ? KEEP_MIN : VISIBLE_MIN) * MIN); return s.seen; };
 
   const api = {
     get phase() { return phase; },

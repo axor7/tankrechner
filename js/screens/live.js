@@ -18,13 +18,15 @@ const point = (ic, title, text) => h('div', { class: 'why' }, dot(ic), h('span',
 registerSheet('live-consent', ({ date, go }) => {
   const answer = async (yes) => {
     setConsent(me(), yes);
-    if (yes && await askPhone() && !goesAlone()) openSheet('live-always', { date, go });
+    if (yes && await askPhone() && alwaysLabel() && !goesAlone()) openSheet('live-always', { date, go });
     else proceed(date, go);
   };
   return sheet({
     title: 'Dürfen deine Mitfahrer sehen, wo du bist?', sub: 'So wissen alle, wann sie rausmüssen, und du musst niemandem schreiben.',
     body: [
-      point('navigation', 'Es geht von selbst los', 'Spritfair nutzt deinen Standort auch, wenn die App geschlossen ist, und merkt so, dass du zu Hause wegfährst. Das passiert nur an deinen Fahrtagen, rund um die Abfahrt.'),
+      alwaysLabel()
+        ? point('navigation', 'Es geht von selbst los', 'Spritfair nutzt deinen Standort auch, wenn die App geschlossen ist, und merkt so, dass du zu Hause wegfährst. Das passiert nur an deinen Fahrtagen, rund um die Abfahrt.')
+        : point('navigation', 'Es geht mit „Losfahren“ los', 'Erst wenn du darauf tippst, nutzt Spritfair deinen Standort, auch während die Navigation offen ist.'),
       point('clock', 'Auf der Karte erst 10 Minuten vorher', 'Dein Auto sieht nur die Person, die als Nächstes einsteigt. Vorher steht dort nur, wann du da bist.'),
       point('eye-off', 'Nichts wird gespeichert', 'Nach dem letzten Halt schaltet sich das Teilen von selbst aus. Es läuft nur auf der Hinfahrt.'),
       point('circle-stop', 'Du kannst es jederzeit beenden', 'Solange es läuft, steht das in deinen Mitteilungen.'),

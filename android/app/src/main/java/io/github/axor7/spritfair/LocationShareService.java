@@ -148,7 +148,8 @@ public class LocationShareService extends Service implements DrivePage.Host {
         if (next.equals(pace)) return;
         pace = next;
         long every = next.equals("fast") ? 6_000 : next.equals("slow") ? 20_000 : 15_000;
-        String provider = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && manager.hasProvider(LocationManager.FUSED_PROVIDER)
+        // Ohne Google-Play-Dienste kann der gemeinsame Ortungsdienst stumm bleiben (gesehen auf Android 16), GPS geht immer
+        String provider = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Departure.services(this) && manager.hasProvider(LocationManager.FUSED_PROVIDER)
             ? LocationManager.FUSED_PROVIDER
             : LocationManager.GPS_PROVIDER;
         LocationRequestCompat request = new LocationRequestCompat.Builder(every)
